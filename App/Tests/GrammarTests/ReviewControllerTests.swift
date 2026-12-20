@@ -1,0 +1,329 @@
+import AppKit
+import GrammarCore
+import Testing
+@testable import Grammar
+
+/// A text field in memory.
+final class FakeSurface: TextSurface {
+    var value: String
+    /// The app refuses every write.
+    var readOnly = false
+    var caret = NSRange(location: 0, length: 0)
+
+    init(_ value: String) { self.value = value }
+
+    let anchor = AXUIElementCreateApplication(getpid())
+    var valueElements: [AXUIElement] { [] }
+    var lifeElements: [AXUIElement] { [] }
+    var placesCaretAfterReview: Bool { true }
+    func text() -> String? { value }
+    func selection() -> NSRange? { caret }
+    func select(_ range: NSRange, in text: String) -> Bool { caret = range; return true }
+    /// The app gives no text positions.
+    var noBounds = false
+    /// Every character is 10 pt wide, on one line.
+    func bounds(_ range: NSRange, text: String) -> CGRect? {
+        noBounds ? nil : CGRect(x: 10 * range.location, y: 20, width: 10 * range.length, height: 14)
+    }
+    func lineRects(_ range: NSRange, in text: String) -> [CGRect]? { bounds(range, text: text).map { [$0] } }
+    func hasTextBounds(text: String, visible: NSRange?) -> Bool { true }
+    func visibleCharacterRange() -> NSRange? { nil }
+    func visibleFrame() -> CGRect? { CGRect(x: 0, y: 0, width: 5000, height: 60) }
+    func frame() -> CGRect? { visibleFrame() }
+    func isOneTextRun(_ range: NSRange, text: String) -> Bool { true }
+    func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
+                 pasteOnly: Bool, beforeKeystroke: () -> Void) -> Bool {
+        let ns = value as NSString
+        guard !readOnly, NSMaxRange(range) <= ns.length, ns.substring(with: range) == original else { return false }
+        value = ns.replacingCharacters(in: range, with: replacement)
+        return true
+    }
+    var textFollowsScroll: Bool { false }
+    func carry(_ list: inout FixList, to now: String) -> [Int: Int]? { nil }
+    func learnTextFollowsScroll() {}
+    func owns(_ el: AXUIElement) -> Bool { CFEqual(el, anchor) }
+    func isFocused(pid: pid_t) -> Bool { true }
+    var isSecure: Bool { false }
+    var settlesLate: Bool { false }
+}
+
+struct UnusedCorrector: Corrector {
+    func correct(_ text: String, system: String) async throws -> LLMClient.Reply { throw CancellationError() }
+}
+
+@MainActor
+@Suite(.serialized)
+struct ReviewControllerTests {
+    let surface = FakeSurface("😀 I has a apple and he go home.")
+    let fixes = [("has", "have"), ("a apple", "an apple"), ("go", "goes")]
+    let settings: AppSettings
+    let messages: MessagePresenter
+    let checks: ChecksController
+    let review: ReviewController
+
+    init() {
+        _ = NSApplication.shared
+        let defaults = UserDefaults(suiteName: "GrammarTests")!
+        defaults.removePersistentDomain(forName: "GrammarTests")
+        settings = AppSettings(defaults: defaults)
+        let messages = MessagePresenter(settings: settings)
+        self.messages = messages
+        checks = ChecksController(settings: settings, models: ModelController(settings: settings), messages: messages,
+                                  targetBundle: { nil })
+        review = ReviewController(settings: settings, messages: messages, checks: checks, updateBadge: { nil })
+        checks.review = review
+        review.secureInputIsOn = { false }
+    }
+
+    private var edits: [Edit] {
+        fixes.map { Edit(range: (surface.value as NSString).range(of: $0.0), original: $0.0, replacement: $0.1) }
+    }
+
+    @discardableResult
+    private func open(live: Bool = false, auto: Bool = false, island: Bool = false) -> Int? {
+        let text = surface.value
+        let snap = FieldSnapshot(surface: surface, pid: getpid(), text: text, selection: nil, frame: surface.frame())
+        return review.open(ReviewSession(snapshot: snap, scopeLocation: 0, island: island, fieldText: text, basis: text,
+                                         list: FixList(text: text, edits: edits), modelName: "Test", cloudProvider: nil,
+                                         remoteName: nil,
+                                         checkDuration: 0, liveEligible: live,
+                                         pipeline: CheckPipeline(client: UnusedCorrector()), auto: auto), live: live)
+    }
+
+    @Test func opensWithUnderlines() {
+        open()
+        #expect(review.session?.mode == .underlines)
+        #expect(review.overlay.marks.count == 3)
+        review.cancel()
+        #expect(review.session == nil)
+    }
+
+    @Test func applyOneKeepsTheOthers() {
+        open()
+        review.applyCurrent()
+        #expect(surface.value == "😀 I have a apple and he go home.")
+        #expect(review.session?.list.pendingCount == 2)
+        review.applyCurrent()
+        review.applyCurrent()
+        #expect(surface.value == "😀 I have an apple and he goes home.")
+        #expect(review.session == nil, "the review ends after its last fix")
+    }
+
+    @Test func applyAllWritesEveryFix() {
+        open()
+        review.applyAll()
+        #expect(surface.value == "😀 I have an apple and he goes home.")
+        #expect(review.session == nil)
+        #expect(!messages.isVisible, "no completion toast")
+        #expect(surface.caret.location == (surface.value as NSString).length)
+    }
+
+    @Test func ignoredFixStaysIgnored() {
+        open()
+        let text = surface.value, ignored = edits[0]
+        review.ignoreCurrent()
+        #expect(review.session?.list.pendingCount == 2)
+        #expect(!checks.userFilter(edits, in: text).contains(ignored))
+        review.applyAll()
+        #expect(surface.value == "😀 I has an apple and he goes home.")
+    }
+
+    @Test func typingMovesTheFixesOfALiveReview() {
+        surface.value = "Hello.\n" + surface.value
+        open(live: true)
+        #expect(review.session?.live == true)
+        surface.value = surface.value.replacingOccurrences(of: "Hello.", with: "Hello there.")
+        #expect(review.syncLive())
+        #expect(review.session?.list.pendingCount == 3)
+        review.applyAll()
+        #expect(surface.value == "Hello there.\n😀 I have an apple and he goes home.")
+    }
+
+    @Test func secureInputEndsALiveReview() {
+        open(live: true)
+        review.secureInputIsOn = { true }
+        surface.value += " More"
+        #expect(review.syncLive())
+        #expect(review.session == nil)
+    }
+
+    @Test func typingEndsAReviewThatIsNotLive() {
+        open()
+        surface.value += " More"
+        review.checkFieldUnchanged()
+        #expect(review.session == nil)
+    }
+
+    @Test func refusedWriteEndsTheReviewAndChangesNothing() {
+        open()
+        surface.readOnly = true
+        let before = surface.value
+        review.applyCurrent()
+        #expect(surface.value == before)
+        #expect(review.session == nil)
+        #expect(!review.applying)
+    }
+
+    @Test func escMutesTheField() {
+        var muted: TextSurface?
+        review.onDismissed = { muted = $0 }
+        open()
+        review.handleKey(53)
+        #expect(review.session == nil)
+        #expect(muted === surface)
+    }
+
+    @Test func lateFindingsOfAnOldReviewAreDropped() throws {
+        let old = try #require(open())
+        review.cancel()
+        let new = try #require(open())
+        #expect(old != new)
+        var ran = false
+        review.merge(into: old, why: "test") { _ in ran = true }
+        #expect(!ran)
+        review.merge(into: new, why: "test") { $0.list.skip(at: 0); ran = true }
+        #expect(ran)
+        #expect(review.session?.list.pendingCount == 2)
+        review.cancel()
+    }
+
+    @Test func automaticReviewStaysUpWhenNothingIsPending() {
+        open(live: true, auto: true)
+        review.applyAll()
+        #expect(review.session != nil)
+        #expect(review.session?.list.pendingCount == 0)
+        review.cancel()
+    }
+
+    @Test(arguments: [PopupStyle.card, .bubble])
+    func popupOpensOnAnUnderlineAndStepsThroughTheFixes(style: PopupStyle) {
+        settings.popupStyle = style
+        open()
+        #expect(!review.popup.isVisible, "underlines only until a click")
+        review.openCard(on: 1, word: surface.bounds(edits[1].range, text: surface.value)!)
+        #expect(review.popup.isVisible)
+        #expect(review.session?.list.current == 1)
+        review.moveCurrent(forward: true)
+        #expect(review.session?.list.current == 2)
+        review.closeCard()
+        #expect(!review.popup.isVisible)
+        #expect(review.session != nil, "Esc on the card keeps the underlines")
+        review.cancel()
+    }
+
+    @Test func cardOpensBelowAFieldWithoutTextPositions() {
+        surface.noBounds = true
+        open()
+        #expect(review.session?.mode == .fallback)
+        #expect(review.popup.isVisible)
+        review.closeCard()
+        #expect(review.session == nil, "there are no underlines to go back to")
+        #expect(!review.popup.isVisible)
+    }
+
+    @Test func islandShowsTheReviewAndEndsWithIt() {
+        settings.popupStyle = .island
+        open(island: true)
+        #expect(review.island.isVisible)
+        #expect(!review.popup.isVisible)
+        review.applyCurrent()
+        #expect(review.session?.list.pendingCount == 2)
+        review.endReview()
+        #expect(review.session == nil)
+        review.island.hide(animated: false)
+    }
+
+    @Test func applyingAllClosesIslandWithoutADonePrompt() async throws {
+        settings.popupStyle = .island
+        open(island: true)
+        review.applyAll()
+        #expect(review.session == nil)
+        // `hide()` fades out over 0.2 s. A done prompt would stay on screen for 2.8 s.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!review.island.isVisible)
+        #expect(!messages.isVisible)
+    }
+}
+
+@MainActor
+struct AppSettingsTests {
+    @Test func choicesSurviveARelaunch() {
+        let defaults = UserDefaults(suiteName: "GrammarSettingsTests")!
+        defaults.removePersistentDomain(forName: "GrammarSettingsTests")
+        defer { defaults.removePersistentDomain(forName: "GrammarSettingsTests") }
+        let s = AppSettings(defaults: defaults)
+        #expect(!s.improve)
+        #expect(s.checkOptions(for: nil).level == .grammar)
+        s.improve = true
+        #expect(s.checkOptions(for: nil).level == .full)
+        s.popupStyle = .bubble
+        s.checkLevel = .grammar
+        s.englishVariant = .uk
+        s.snippetsText = "brb = be right back"
+        s.underlineAsYouType = false
+        s.onlineChecksEnabled = false
+        s.setAppMode(.manual, bundleID: "com.example.editor")
+        s.setPaused(true, bundleID: "com.example.notes")
+        let again = AppSettings(defaults: defaults)
+        #expect(again.popupStyle == .bubble)
+        #expect(again.improve)
+        #expect(again.checkLevel == .grammar)
+        #expect(again.checkOptions(for: nil).level == .grammar)
+        #expect(again.englishVariant == .uk)
+        #expect(again.snippetsText == "brb = be right back")
+        #expect(!again.underlineAsYouType)
+        #expect(!again.onlineChecksEnabled && !again.dualMode)
+        #expect(again.appMode("com.example.editor") == .manual)
+        #expect(again.isPaused("com.example.notes"))
+    }
+
+    @Test func appModesDecideWhatRunsWhileTyping() {
+        let defaults = UserDefaults(suiteName: "GrammarModesTests")!
+        defaults.removePersistentDomain(forName: "GrammarModesTests")
+        defer { defaults.removePersistentDomain(forName: "GrammarModesTests") }
+        let s = AppSettings(defaults: defaults)
+        let id = "com.example.notes"
+        #expect(s.autoCheckAllowed(id))
+        s.setAppMode(.manual, bundleID: id)
+        #expect(!s.autoCheckAllowed(id))
+        s.setPaused(true, bundleID: id)
+        #expect(!s.autoCheckAllowed(id))
+        s.setPaused(false, bundleID: id)
+        #expect(s.autoCheckAllowed(id))
+        s.underlineAsYouType = false
+        #expect(!s.autoCheckAllowed(id))
+    }
+
+    @Test func legacyCloudChoiceSurvivesTheDualModeMigration() {
+        let defaults = UserDefaults(suiteName: "GrammarLegacyModelTests")!
+        defaults.removePersistentDomain(forName: "GrammarLegacyModelTests")
+        defer { defaults.removePersistentDomain(forName: "GrammarLegacyModelTests") }
+        defaults.set("cloud", forKey: "modelSource")
+        #expect(AppSettings(defaults: defaults).prefersCloudBase)
+
+        defaults.set("apple", forKey: "modelSource")
+        #expect(!AppSettings(defaults: defaults).prefersCloudBase)
+    }
+
+    @Test func newReportChecksJoinExistingSettingsOnlyOnce() {
+        let suite = "GrammarCheckDefaultsMigrationTests"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["clarity"], forKey: AppSettings.Key.enabledChecks)
+
+        let first = AppSettings(defaults: defaults)
+        #expect(first.enabledChecks.contains(.clarity))
+        #expect(first.enabledChecks.contains(.email))
+        #expect(first.enabledChecks.contains(.writingReports))
+
+        let relaunchedBeforeChange = AppSettings(defaults: defaults)
+        #expect(relaunchedBeforeChange.enabledChecks.contains(.email))
+        #expect(relaunchedBeforeChange.enabledChecks.contains(.writingReports))
+
+        first.setCheck(.email, on: false)
+        let second = AppSettings(defaults: defaults)
+        #expect(!second.enabledChecks.contains(.email))
+        #expect(second.enabledChecks.contains(.writingReports))
+    }
+}

@@ -1,0 +1,13 @@
+{"id":"adv-grammar-runon","text":"Although the draft was long it repeated the same point twice and still left the main result unclear at the end.","expect_any":["Although the draft was long it repeated the same point twice and still left the main result unclear at the end."]}
+{"id":"adv-grammar-parallel","text":"The study measures access, waits, and how long the patients waited.","expect_any":["how long the patients waited"]}
+{"id":"adv-clarity-wordy","text":"The thing that is the most important thing to note is that the results were not the results that were expected.","expect_any":["The thing that is the most important thing to note"]}
+{"id":"adv-clarity-long","text":"Although the committee had reviewed the plans carefully over several weeks it still needed to discuss several important issues about funding staffing accessibility and the final schedule before it could make a decision that everyone could support.","expect_any":["Although the committee had reviewed the plans carefully over several weeks"]}
+{"id":"adv-academic-informal","text":"There's a lot of stuff showing taxes are really big for the NHS.","expect_any":["a lot of stuff","really big","There's"]}
+{"id":"adv-translate-chinese","text":"The 实验 showed a clear effect on waiting times.","expect_any":["实验"]}
+{"id":"adv-translate-chinese-mixed","text":"今天meeting讨论了project的timeline。","expect_any":["今天meeting讨论了project的timeline。"]}
+{"id":"adv-clean-names-numbers","text":"Dr Alice Smith reported a 12.5% rise in 2024 (Smith, 2024).","expect_any":[]}
+{"id":"adv-clean-complex","text":"The committee, which met on Tuesday, approved the 2026 budget after reviewing the evidence.","expect_any":[]}
+{"id":"adv-clean-british","variant":"UK","text":"The colour analysis showed a small but statistically significant difference.","expect_any":[]}
+{"id":"adv-clean-collective","variant":"UK","text":"The team are meeting on Monday to discuss the Welsh budget.","expect_any":[]}
+{"id":"adv-clean-nonnative","text":"In my country, the hospital is very busy, and people wait a long time to see a doctor.","expect_any":[]}
+{"id":"adv-clean-code-link","text":"Visit https://example.com/report and run `make test` before opening the file.","expect_any":[]}

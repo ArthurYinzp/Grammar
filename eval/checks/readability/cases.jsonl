@@ -1,0 +1,6 @@
+{"id":"rd-1","text":"In order to pass, students utilize every resource.","expect":[["In order to","To"],["utilize","use"]]}
+{"id":"rd-2","text":"Due to the fact that it rained, we stayed in.","expect":[["Due to the fact that","Because"]]}
+{"id":"rd-3","text":"A large number of people came prior to the start.","expect":[["A large number of","Many"],["prior to","before"]]}
+{"id":"rd-4","text":"The order arrived to the office on time.","expect":[]}
+{"id":"rd-5","text":"She is able to swim and has the ability to dive.","expect":[["is able to","can"],["has the ability to","can"]]}
+{"id":"rd-6","text":"Utility bills rose; prioritise the rent.","expect":[]}

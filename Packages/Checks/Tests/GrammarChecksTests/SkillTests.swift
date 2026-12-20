@@ -1,0 +1,212 @@
+import Foundation
+import GrammarCore
+import Testing
+@testable import GrammarChecks
+
+@Suite struct SkillTests {
+    @Test func bundledSkillsLoadAndIncludeTheShippedRuleSets() throws {
+        let catalog = BundledSkills.load()
+        #expect(catalog.problems.isEmpty)
+        let expected: Set<String> = [
+            "academic-style", "business-clarity", "common-spelling", "conciseness-plus", "email-clarity", "email-tone",
+            "grammar-essentials", "inclusive-language", "plain-language", "punctuation-spacing",
+            "repetition-redundancy",
+        ]
+        #expect(Set(catalog.skills.map(\.document.id)) == expected)
+        #expect(catalog.skills.reduce(0) { $0 + $1.document.rules.count } >= 350)
+        #expect(catalog.skills.first { $0.document.id == "inclusive-language" }?.document.rules.count == 44)
+        #expect(catalog.skills.first { $0.document.id == "plain-language" }?.document.rules.count == 17)
+        #expect(catalog.skills.first { $0.document.id == "grammar-essentials" }?.document.rules.count == 72)
+        #expect(catalog.skills.first { $0.document.id == "email-clarity" }?.document.rules.count == 31)
+    }
+
+    @Test func templateIsValidAndShowsAllThreeRuleClasses() throws {
+        let template = try #require(BundledSkills.files().first { $0.lastPathComponent == "_template.skill.json" })
+        let definition = try SkillCatalog.parse(Data(contentsOf: template), file: template)
+        #expect(Set(definition.document.rules.map(\.type)) == Set(SkillRuleKind.allCases))
+        #expect(definition.compiledRules.count == definition.document.rules.count)
+        #expect(definition.document.enabled == false)
+        #expect(definition.document.id == "my-skill")
+    }
+
+    @Test func bundledPlainLanguageReplacesWordyPhrases() throws {
+        let catalog = BundledSkills.load()
+        let check = try #require(catalog.skills.first { $0.document.id == "plain-language" }).check
+        let findings = check.ruleFindings(in: "In order to finish, we utilize the tools.")
+        #expect(findings.map(\.edit.replacement) == ["To", "use"])
+        #expect(findings.allSatisfy { $0.category == .readability })
+    }
+
+    @Test func bundledEnglishPacksCoverKeyPatterns() throws {
+        let catalog = BundledSkills.load()
+        func check(_ id: String) throws -> SkillCheck {
+            try #require(catalog.skills.first { $0.document.id == id }).check
+        }
+
+        #expect(try check("common-spelling").ruleFindings(in: "I recieve it definately tommorow.")
+            .map(\.edit.replacement) == ["receive", "definitely", "tomorrow"])
+        let grammar = try check("grammar-essentials").ruleFindings(in: "A apple is a orange. We was late.")
+        #expect(grammar.map(\.edit.replacement) == ["An apple", "an orange", "We were"])
+        #expect(try check("email-clarity").ruleFindings(in: "Please kindly revert back at your earliest convenience.")
+            .map(\.edit.replacement) == ["Please", "reply", "when you can"])
+        #expect(try check("email-tone").ruleFindings(in: "I just wanted to clarify ASAP.")
+            .map(\.edit.replacement) == ["To clarify", "as soon as possible"])
+        #expect(try check("conciseness-plus").ruleFindings(in: "We are able to make a decision on a daily basis.")
+            .map(\.edit.replacement) == ["can", "decide", "daily"])
+        #expect(try check("repetition-redundancy").ruleFindings(in: "the the end result")
+            .map(\.edit.replacement) == ["the", "result"])
+        #expect(try #require(catalog.skills.first { $0.document.id == "academic-style" }).trigger == .onDemand)
+        #expect(try #require(catalog.skills.first { $0.document.id == "business-clarity" }).trigger == .onDemand)
+    }
+
+    /// Correct sentences a bundled rule would have broken without its context guard.
+    @Test func bundledRulesLeaveCorrectSentencesAlone() throws {
+        let catalog = BundledSkills.load()
+        func edits(_ id: String, _ text: String) throws -> [String] {
+            try #require(catalog.skills.first { $0.document.id == id }).check.ruleFindings(in: text).map(\.edit.replacement)
+        }
+        for (id, text) in [
+            ("grammar-essentials", "He could of course come later."),
+            ("grammar-essentials", "The might of the empire faded."),
+            ("grammar-essentials", "You and he are late."),
+            ("grammar-essentials", "Tom and she are here."),
+            ("grammar-essentials", "The gift was given to many people."),
+            ("grammar-essentials", "It was open to late arrivals."),
+            ("grammar-essentials", "Fix your wrong answers first."),
+            ("grammar-essentials", "One of you was late."),
+            ("punctuation-spacing", "Edit the .gitignore file."),
+            ("punctuation-spacing", "It costs .5 dollars."),
+            ("punctuation-spacing", "The meeting is at 10:30."),
+            ("punctuation-spacing", "See std::vector for details."),
+            ("punctuation-spacing", "Is this ok ?:"),
+            ("conciseness-plus", "At the moment of impact, the car stopped."),
+            ("conciseness-plus", "We will conduct an investigation into the matter."),
+            ("conciseness-plus", "Do not make an assumption about this."),
+            ("conciseness-plus", "We provide assistance to students."),
+            ("email-clarity", "The shop is further to the north."),
+            ("email-clarity", "I was just checking in at the hotel."),
+            ("email-tone", "We are awaiting your response."),
+            ("plain-language", "The majority of the students passed."),
+            ("plain-language", "The majority of them passed."),
+            ("inclusive-language", "Click the disabled button."),
+        ] {
+            #expect(try edits(id, text) == [], "\(id): \(text)")
+        }
+        // The mistakes themselves are still found.
+        for (id, text, fix) in [
+            ("grammar-essentials", "I could of gone.", "could have"),
+            ("grammar-essentials", "It is to late.", "too late"),
+            ("grammar-essentials", "You was late.", "You were"),
+            ("grammar-essentials", "I think your wrong.", "you're wrong"),
+            ("punctuation-spacing", "Hello , Sam", ","),
+            ("punctuation-spacing", "Hello,Sam", ", "),
+            ("plain-language", "The majority of students passed.", "Most"),
+            ("inclusive-language", "We help the disabled.", "disabled people"),
+            ("conciseness-plus", "I am busy at the moment.", "now"),
+        ] {
+            #expect(try edits(id, text) == [fix], "\(id): \(text)")
+        }
+    }
+
+    @Test func phrasePreservesCaseAndWholeWords() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "phrase-test", name: "Phrase test", category: "style",
+            rules: [SkillRule(id: "direct", type: .phrase, find: "very good", replace: "excellent",
+                              reason: "More direct.")]))
+        let findings = definition.check.ruleFindings(in: "Very good. VERY GOOD. A very goodness.")
+        #expect(findings.map(\.edit.original) == ["Very good", "VERY GOOD"])
+        #expect(findings.map(\.edit.replacement) == ["Excellent", "EXCELLENT"])
+    }
+
+    @Test func termUsesExactCanonicalCasing() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "term-test", name: "Term test", category: "style",
+            rules: [SkillRule(id: "github", type: .term, find: "github", replace: "GitHub",
+                              reason: "Canonical spelling.")]))
+        let findings = definition.check.ruleFindings(in: "github, Github and GITHUB; githubx.")
+        #expect(findings.map(\.edit.original) == ["github", "Github", "GITHUB"])
+        #expect(findings.map(\.edit.replacement) == ["GitHub", "GitHub", "GitHub"])
+    }
+
+    @Test func regexSupportsCaptureGroupsAndFlags() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "regex-test", name: "Regex test", category: "style",
+            rules: [
+                SkillRule(id: "spaces", type: .regex, find: "(?<=\\p{L}) {2,}(?=\\p{L})",
+                          replace: " ", reason: "One space.", caseSensitive: true),
+                SkillRule(id: "join", type: .regex, find: "\\b([a-z]+)-(\\d+)\\b",
+                          replace: "$1 $2", reason: "Separate the code."),
+            ]))
+        let findings = definition.check.ruleFindings(in: "two  words and item-42.")
+        #expect(findings.map(\.edit.replacement) == [" ", "item 42"])
+    }
+
+    @Test func ruleMetadataSurvives() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "metadata-test", name: "Metadata test", category: "grammar", severity: .suggestion,
+            priority: 40,
+            rules: [SkillRule(id: "manual", type: .phrase, find: "less", replace: "fewer",
+                              reason: "Countable nouns take fewer.", canAutoApply: false, severity: .error)]))
+        let finding = try #require(definition.check.ruleFindings(in: "less items").first)
+        #expect(finding.severity == .error)
+        #expect(!finding.canAutoApply)
+        #expect(definition.check.descriptor.priority == 40)
+        #expect(finding.ruleID == "metadata-test/manual")
+    }
+
+    @Test func contextGuardsAndAlternativesAreRetained() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "context-test", name: "Context test", category: "grammar",
+            rules: [
+                SkillRule(id: "its-ready", type: .regex, find: "\\bits\\b", replace: "it's",
+                          reason: "Use “it's” for “it is”.", before: "\\b(?:think|hope|believe)\\s*$",
+                          alternatives: ["it is", "it's"]),
+            ]))
+        let findings = definition.check.ruleFindings(in: "I hope its ready. Its ready.")
+        #expect(findings.count == 1)
+        #expect(findings.first?.edit.replacement == "it's")
+        #expect(findings.first?.alternatives == ["it is"])
+    }
+
+    @Test func invalidRegexIsReportedWithItsRule() throws {
+        let document = SkillDocument(
+            id: "bad-regex", name: "Bad regex", category: "style",
+            rules: [SkillRule(id: "broken", type: .regex, find: "(", replace: "x", reason: "Broken.")])
+        #expect(throws: SkillValidationError.self) { try SkillDefinition(document: document) }
+    }
+
+    @Test func duplicateRuleIDsAndDuplicateSkillIDsAreRejected() throws {
+        let duplicateRules = SkillDocument(
+            id: "duplicate-rules", name: "Duplicate rules", category: "style",
+            rules: [
+                SkillRule(id: "same", type: .phrase, find: "a", replace: "b", reason: "A."),
+                SkillRule(id: "same", type: .phrase, find: "c", replace: "d", reason: "C."),
+            ])
+        #expect(throws: SkillValidationError.self) { try SkillDefinition(document: duplicateRules) }
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("grammar-skill-tests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let json = """
+        {"schemaVersion":1,"id":"same-id","name":"One","category":"style","rules":[
+          {"id":"r","type":"phrase","find":"a","replace":"b","reason":"A."}
+        ]}
+        """
+        try Data(json.utf8).write(to: folder.appendingPathComponent("one.json"))
+        try Data(json.utf8).write(to: folder.appendingPathComponent("two.json"))
+        let catalog = SkillCatalog.load(from: folder)
+        #expect(catalog.skills.count == 1)
+        #expect(catalog.problems.count == 1)
+        #expect(catalog.problems[0].message.contains("already used"))
+    }
+
+    @Test func editingRulesChangesTheCacheKey() throws {
+        let first = try SkillDefinition(document: SkillDocument(
+            id: "changed", name: "Changed", category: "style",
+            rules: [SkillRule(id: "one", type: .phrase, find: "a", replace: "b", reason: "First.")]))
+        let second = try SkillDefinition(document: SkillDocument(
+            id: "changed", name: "Changed", category: "style",
+            rules: [SkillRule(id: "one", type: .phrase, find: "a", replace: "c", reason: "Second.")]))
+        #expect(first.check.cacheKey != second.check.cacheKey)
+    }
+}

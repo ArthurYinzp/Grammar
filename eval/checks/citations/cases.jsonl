@@ -1,0 +1,8 @@
+{"id":"ci-1","style":"cardiffHarvard","text":"Taxes fund care (Smith, 2020). Others agree (Lee 2021).","expect":[[", "," "]]}
+{"id":"ci-2","style":"cardiffHarvard","text":"As shown (Khan & Ali 2017), costs rose.","expect":[[" & "," and "]]}
+{"id":"ci-3","style":"apa","text":"As shown (Khan and Ali, 2017), costs rose (Lee 2021).","expect":[[" and "," & "],[" ",", "]]}
+{"id":"ci-4","style":"cardiffHarvard","text":"Body (Smith 2020).\n\nReferences\nSmith, J. (2020). The NHS. Cardiff: UWP.","expect":[["(2020)","2020"]]}
+{"id":"ci-5","style":"apa","text":"Body (Smith, 2020).\n\nReferences\nSmith, J. 2020. The NHS. Cardiff: UWP.","expect":[[" 2020"," (2020)"]]}
+{"id":"ci-6","text":"Only one citation (Smith, 2020) and no list.","expect":[]}
+{"id":"ci-7","text":"A (Lee 2020). B (Kim 2019). C (Roe 2018). D (Doe, 2017).","expect":[[", "," "]]}
+{"id":"ci-8","style":"mla","text":"The poem turns here (Smith 45).","expect":[]}

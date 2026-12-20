@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "business-clarity",
+  "name": "Business writing clarity",
+  "description": "Plainer, more direct alternatives to common English business jargon and clichés.",
+  "category": "style",
+  "severity": "suggestion",
+  "trigger": "onDemand",
+  "priority": 16,
+  "enabled": true,
+  "rules": [
+    {"id":"game-changer","type":"phrase","find":"game-changer","replace":"major improvement","reason":"Say what changed and why it matters.","canAutoApply":false,"alternatives":["significant improvement","major change"]},
+    {"id":"game-changer-space","type":"phrase","find":"game changer","replace":"major improvement","reason":"Say what changed and why it matters.","canAutoApply":false,"alternatives":["significant improvement","major change"]},
+    {"id":"move-the-needle","type":"phrase","find":"move the needle","replace":"make a meaningful difference","reason":"Use the concrete outcome instead of a metaphor.","canAutoApply":false},
+    {"id":"low-hanging-fruit","type":"phrase","find":"low-hanging fruit","replace":"easy opportunities","reason":"Use a plainer description of the opportunities.","canAutoApply":false},
+    {"id":"outside-the-box","type":"phrase","find":"think outside the box","replace":"think creatively","reason":"“Think creatively” is direct and plain.","canAutoApply":false},
+    {"id":"next-level","type":"phrase","find":"take it to the next level","replace":"improve it further","reason":"Say what improvement you mean.","canAutoApply":false},
+    {"id":"same-page","type":"phrase","find":"on the same page","replace":"aligned","reason":"“Aligned” is shorter in business writing.","canAutoApply":false},
+    {"id":"bandwidth","type":"phrase","find":"do not have the bandwidth","replace":"do not have the capacity","reason":"Use the literal capacity word in formal writing.","canAutoApply":false},
+    {"id":"deep-dive","type":"phrase","find":"deep dive","replace":"detailed review","reason":"“Detailed review” is clearer and less idiomatic.","canAutoApply":false},
+    {"id":"end-of-the-day","type":"phrase","find":"at the end of the day","replace":"ultimately","reason":"“Ultimately” is shorter and more direct.","canAutoApply":false},
+    {"id":"all-said-done","type":"phrase","find":"when all is said and done","replace":"ultimately","reason":"“Ultimately” is shorter and more direct.","canAutoApply":false},
+    {"id":"last-but-not-least","type":"phrase","find":"last but not least","replace":"finally","reason":"“Finally” gets to the final point directly.","canAutoApply":false},
+    {"id":"fast-paced-world","type":"phrase","find":"in today's fast-paced world","replace":"today","reason":"Remove the stock opening and get to the claim.","canAutoApply":false},
+    {"id":"grand-scheme","type":"phrase","find":"in the grand scheme of things","replace":"overall","reason":"“Overall” is shorter and clearer.","canAutoApply":false},
+    {"id":"all-intents","type":"phrase","find":"for all intents and purposes","replace":"effectively","reason":"“Effectively” is shorter and more direct.","canAutoApply":false},
+    {"id":"goes-without-saying","type":"phrase","find":"it goes without saying that","replace":"clearly,","reason":"Remove the stock phrase and state the point.","canAutoApply":false},
+    {"id":"needless-to-say","type":"phrase","find":"needless to say","replace":"clearly","reason":"Remove the filler and state the point.","canAutoApply":false},
+    {"id":"push-the-envelope","type":"phrase","find":"push the envelope","replace":"take a calculated risk","reason":"Say more directly what is being proposed.","canAutoApply":false},
+    {"id":"piece-of-cake","type":"phrase","find":"piece of cake","replace":"straightforward","reason":"Use a clearer, more professional description.","canAutoApply":false},
+    {"id":"hit-the-ground-running","type":"phrase","find":"hit the ground running","replace":"start effectively","reason":"Say the expected outcome without an idiom.","canAutoApply":false}
+  ]
+}

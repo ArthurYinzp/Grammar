@@ -1,0 +1,3 @@
+{"id":"ac-1","text":"There's a lot of stuff that shows taxes are really big for the NHS.","expect_any":["a lot of stuff","really big","There's"]}
+{"id":"ac-2","text":"Isn't it obvious that everyone agrees with this policy?","expect_any":["Isn't it obvious that everyone agrees"]}
+{"id":"ac-3","text":"Evidence suggests that increased taxation may fund additional spending.","expect_any":[]}

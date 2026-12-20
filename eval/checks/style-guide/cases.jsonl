@@ -1,0 +1,4 @@
+{"id":"sg-1","guide":"e-mail -> email\nGitHub","text":"Send an e-mail with the github link.","expect":[["e-mail","email"],["github","GitHub"]]}
+{"id":"sg-2","guide":"utilise -> use","text":"We utilise the tools daily.","expect":[["utilise","use"]]}
+{"id":"sg-3","guide":"GitHub","text":"GitHub is where the code lives.","expect":[]}
+{"id":"sg-4","guide":"web site -> website","text":"Our Web site is new.","expect":[["Web site","Website"]]}

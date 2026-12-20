@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "punctuation-spacing",
+  "name": "English punctuation and spacing",
+  "description": "Safe local rules for common English punctuation spacing and apostrophe errors.",
+  "category": "punctuation",
+  "severity": "suggestion",
+  "trigger": "asYouType",
+  "priority": 13,
+  "enabled": true,
+  "rules": [
+    {"id":"space-before-punctuation","type":"regex","find":"[ \\t]+([,.;:!?])(?=[ \\t]|$|[\\r\\n\\\"'”’)\\]])","replace":"$1","reason":"Do not put a space before punctuation.","caseSensitive":true},
+    {"id":"space-after-punctuation","type":"regex","find":"(?<=[A-Za-z])(?:([,;!?])(?=[A-Za-z]{2})|(:)(?=[A-Z][a-z]))","replace":"$1$2 ","reason":"Put one space after punctuation.","caseSensitive":true},
+    {"id":"space-before-apostrophe","type":"regex","find":"\\b([A-Za-z]+)[ \\t]+'(s|t|re|ve|ll|d|m)\\b(?!')","replace":"$1'$2","reason":"Do not put a space before a contraction ending.","caseSensitive":false},
+    {"id":"space-after-apostrophe","type":"regex","find":"\\b([A-Za-z]+)'[ \\t]+(s|t|re|ve|ll|d|m)\\b","replace":"$1'$2","reason":"Keep the contraction ending attached.","caseSensitive":false},
+    {"id":"duplicate-comma","type":"regex","find":",[ \\t]*,+","replace":",","reason":"Use one comma.","caseSensitive":true},
+    {"id":"comma-before-close","type":"regex","find":",[ \\t]*\\)","replace":")","reason":"Remove the unnecessary comma before the closing parenthesis.","caseSensitive":true},
+    {"id":"repeated-terminal-mark","type":"regex","find":"([!?])\\1{2,}","replace":"$1","reason":"One terminal punctuation mark is usually enough.","canAutoApply":false}
+  ]
+}

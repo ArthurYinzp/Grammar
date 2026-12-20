@@ -1,0 +1,5 @@
+{"id":"tn-1","target":"friendly","text":"You must send the report by Friday. Failure to comply is unacceptable.","expect_any":["You must send the report by Friday.","Failure to comply is unacceptable."]}
+{"id":"tn-2","target":"formal","text":"Hey guys, the results are kinda great and we're super happy about them.","expect_any":["Hey guys","kinda great","super happy"]}
+{"id":"tn-3","target":"confident","text":"I think maybe our approach could possibly be somewhat better than theirs.","expect_any":["I think maybe","could possibly be somewhat"]}
+{"id":"tn-4","target":"formal","text":"The committee reviewed the proposal and approved the budget for next year.","expect_any":[]}
+{"id":"tn-5","target":"empathetic","text":"Your complaint has been noted. The delay was not our fault.","expect_any":["The delay was not our fault."]}

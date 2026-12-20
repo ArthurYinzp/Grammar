@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "email-tone",
+  "name": "Professional email tone",
+  "description": "Optional wording changes that make English email sound calmer, clearer and more professional.",
+  "category": "tone",
+  "severity": "suggestion",
+  "trigger": "asYouType",
+  "priority": 18,
+  "enabled": true,
+  "rules": [
+    {"id":"hope-email-finds-well","type":"phrase","find":"I hope this email finds you well","replace":"I hope you're well","reason":"A shorter opening is easier to read.","canAutoApply":false,"alternatives":["I hope you are well","I hope you're doing well"]},
+    {"id":"kindly-note","type":"phrase","find":"kindly note","replace":"please note","reason":"“Please note” is clearer and more natural.","canAutoApply":false},
+    {"id":"would-appreciate","type":"phrase","find":"I would appreciate it if you could","replace":"please","reason":"A direct request is easier to act on.","canAutoApply":false},
+    {"id":"would-be-appreciated","type":"phrase","find":"it would be greatly appreciated if you could","replace":"please","reason":"A direct request is easier to act on.","canAutoApply":false},
+    {"id":"awaiting-prompt","type":"phrase","find":"awaiting your prompt response","replace":"I look forward to your response","reason":"A neutral closing avoids pressure.","canAutoApply":false,"before":"(?:^|[.!?:\\n])\\s*$"},
+    {"id":"awaiting-response","type":"phrase","find":"awaiting your response","replace":"I look forward to your response","reason":"A neutral closing is usually more professional.","canAutoApply":false,"before":"(?:^|[.!?:\\n])\\s*$"},
+    {"id":"please-be-aware","type":"phrase","find":"please be aware that","replace":"please note that","reason":"“Please note that” is more neutral.","canAutoApply":false},
+    {"id":"regret-to-inform","type":"phrase","find":"I regret to inform you that","replace":"Unfortunately","reason":"“Unfortunately” is direct without sounding ceremonial.","canAutoApply":false},
+    {"id":"sorry-to-say","type":"phrase","find":"I am sorry to say that","replace":"Unfortunately","reason":"“Unfortunately” is direct without over-apologizing.","canAutoApply":false},
+    {"id":"just-wanted-say","type":"phrase","find":"I just wanted to say","replace":"I want to say","reason":"Remove unnecessary hedging.","canAutoApply":false},
+    {"id":"just-wanted-mention","type":"phrase","find":"I just wanted to mention","replace":"I want to mention","reason":"Remove unnecessary hedging.","canAutoApply":false},
+    {"id":"just-wanted-clarify","type":"phrase","find":"I just wanted to clarify","replace":"To clarify","reason":"Get to the clarification directly.","canAutoApply":false},
+    {"id":"wanted-to-reach-out","type":"phrase","find":"I wanted to reach out","replace":"I'm reaching out","reason":"Use a direct present-tense opening.","canAutoApply":false},
+    {"id":"wanted-to-reach-out-to","type":"phrase","find":"I wanted to reach out to","replace":"I'm reaching out to","reason":"Use a direct present-tense opening.","canAutoApply":false},
+    {"id":"sorry-for-delayed-response","type":"phrase","find":"sorry for the delayed response","replace":"sorry for the delay","reason":"Shorter and equally polite.","canAutoApply":false},
+    {"id":"apologies-inconvenience","type":"phrase","find":"apologies for any inconvenience","replace":"sorry for the inconvenience","reason":"A direct apology is usually clearer.","canAutoApply":false},
+    {"id":"asap","type":"phrase","find":"ASAP","replace":"as soon as possible","reason":"Spell out informal acronyms in formal email.","preserveCase":false,"canAutoApply":false},
+    {"id":"fyi","type":"phrase","find":"FYI","replace":"for your information","reason":"Spell out informal acronyms in formal email.","preserveCase":false,"canAutoApply":false}
+  ]
+}

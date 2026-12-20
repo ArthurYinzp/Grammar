@@ -1,0 +1,8 @@
+{"id":"inc-1","text":"The chairman opened the meeting and thanked the firemen.","expect":[["chairman","chair"],["firemen","firefighters"]]}
+{"id":"inc-2","text":"Mankind has always built man-made tools.","expect":[["Mankind","Humankind"],["man-made","artificial"]]}
+{"id":"inc-3","text":"Add the domain to the whitelist, not the blacklist.","expect":[["whitelist","allowlist"],["blacklist","blocklist"]]}
+{"id":"inc-4","text":"He is wheelchair-bound since the accident.","expect":[["wheelchair-bound","who uses a wheelchair"]]}
+{"id":"inc-5","text":"The chairmanship rotates every year among the members.","expect":[]}
+{"id":"inc-6","text":"Our spokesperson and the chair agreed on the plan.","expect":[]}
+{"id":"inc-7","text":"Freshmen meet the postman at nine.","expect":[["Freshmen","First-year students"],["postman","postal worker"]]}
+{"id":"inc-8","text":"Manchester United played well, and Manpreet scored.","expect":[]}

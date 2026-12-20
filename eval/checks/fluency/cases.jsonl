@@ -1,0 +1,6 @@
+{"id":"fl-1","text":"We will discuss about the results in the next meeting.","expect_any":["discuss about"]}
+{"id":"fl-2","text":"I want to make a research on renewable energy policy.","expect_any":["make a research"]}
+{"id":"fl-3","text":"He explained me the method very patiently.","expect_any":["explained me"]}
+{"id":"fl-4","text":"According to my opinion, the plan has many problems.","expect_any":["According to my opinion"]}
+{"id":"fl-5","text":"The study examines how funding affects waiting times in hospitals.","expect_any":[]}
+{"id":"fl-6","text":"The price of the house is very expensive in London now.","expect_any":["price of the house is very expensive","very expensive"]}

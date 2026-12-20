@@ -1,0 +1,3 @@
+{"id":"tr-1","text":"The 实验 showed a clear effect on waiting times.","expect_any":["实验"]}
+{"id":"tr-2","text":"We need more 资金 for the hospitals in Wales.","expect_any":["资金"]}
+{"id":"tr-3","text":"The experiment showed a clear effect.","expect_any":[]}
