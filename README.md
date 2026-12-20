@@ -16,6 +16,8 @@
 
 ![Grammar checks a sample note and shows suggested fixes](docs/images/screenshot.jpg)
 
+> **Origin:** Grammar was originally cloned from [mebokihq/meboki](https://github.com/mebokihq/meboki) and has since been substantially modified.
+
 ## Features
 
 - **Works in any app:** native text fields, Safari, Chrome and web editors such as Gmail, Notion, Slack, x.com and Obsidian.
