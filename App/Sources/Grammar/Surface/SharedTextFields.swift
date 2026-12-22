@@ -49,6 +49,11 @@ enum SharedTextFields {
     }
 
     private static func remember(_ el: AXUIElement, counts: Bool) {
+        SurfaceProcessCleanup.register("SharedTextFields") { pid in
+            lock.withLock {
+                verdicts.removeAll { AXElementRingBuffer.pid(of: $0.element) == pid }
+            }
+        }
         lock.lock(); defer { lock.unlock() }
         verdicts.removeAll { CFEqual($0.element, el) }
         verdicts.append(Verdict(element: el, counts: counts))

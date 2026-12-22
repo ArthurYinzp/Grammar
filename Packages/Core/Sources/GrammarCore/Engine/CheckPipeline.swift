@@ -158,10 +158,12 @@ public actor CheckPipeline {
 
     /// Checks `text`. `control` lets a `CheckScheduler` stop the pass between requests (it throws
     /// `CancellationError` then). `partial` gets the edits found so far after each paragraph.
-    public func check(_ text: String, scope: Scope = Scope(), control: PassControl? = nil,
+    /// Optional `options` and `client` apply atomically to this pass without cross-await mutation races.
+    public func check(_ text: String, scope: Scope = Scope(), options overrideOptions: CheckOptions? = nil,
+                      client overrideClient: (any Corrector)? = nil, control: PassControl? = nil,
                       partial: (@Sendable (Result) -> Void)? = nil) async throws -> Result {
         // Settings for the whole pass, even if they change while it waits on the model.
-        let options = self.options, client = self.client
+        let options = overrideOptions ?? self.options, client = overrideClient ?? self.client
         let system = Prompt.system(for: options)
         let ns = text as NSString
         let paragraphs = ProofreadEngine.chunks(of: text)
@@ -199,9 +201,14 @@ public actor CheckPipeline {
             var sentences: [NSRange]
             var foreign: Set<Int>
         }
+        var planCache: [Int: Plan?] = [:]
         func plan(_ p: Int) -> Plan? {
+            if let cached = planCache[p] { return cached }
             let pr = paragraphs[p]
-            guard pr.length <= maxChunkLength, !ProtectedTokens.covers(protected, pr) else { return nil }
+            guard pr.length <= maxChunkLength, !ProtectedTokens.covers(protected, pr) else {
+                planCache[p] = .some(nil)
+                return nil
+            }
             let sentences = Self.sentences(in: ns, range: pr)
             let languages = LanguageDetector.sentenceLanguages(paragraph: pr, sentences: sentences, blanked: blanked,
                                                                detect: { detect($0) }, field: fieldLanguage,
@@ -211,10 +218,11 @@ public actor CheckPipeline {
             let foreign = Set(languages.indices.filter { i in
                 if options.skips(languages[i]) { return true }
                 let s = ns.substring(with: sentences[i])
-                return AdvancedCheck.isTranslationCandidate(s) && !AdvancedCheck.isEnglish(s)
+                return ScriptChecks.isTranslationCandidate(s) && !ScriptChecks.isEnglish(s)
             })
-            if foreign.count == sentences.count { return nil }
-            return Plan(sentences: sentences, foreign: foreign)
+            let computed: Plan? = foreign.count == sentences.count ? nil : Plan(sentences: sentences, foreign: foreign)
+            planCache[p] = .some(computed)
+            return computed
         }
         func units(_ plan: Plan) -> [Unit] {
             resolve(plan.sentences, ns: ns, prompt: options.prompt).map { u in
@@ -363,7 +371,8 @@ public actor CheckPipeline {
                 }
                 let typed = scope.typing ? scope.cursor.flatMap { Self.wordBeingTyped(in: ns, caret: $0) } : nil
                 found[p] = ProofreadEngine.edits(chunk: chunk, corrected: ruled, options: options,
-                                                 protected: ProtectedTokens.clip(protected, to: pr), foreign: foreignRanges)
+                                                 protected: ProtectedTokens.clip(protected, to: pr),
+                                                 foreign: foreignRanges, applyRules: false)
                     .map { var e = $0; e.range.location += pr.location; return e }
                     .filter { e in typed.map { !Self.touchesWord(e.range, $0) } ?? true }
             }
@@ -404,27 +413,13 @@ public actor CheckPipeline {
 
     // MARK: Sentences and units
 
-    /// Trimmed sentence ranges (absolute UTF-16) inside paragraph `range`. Together they hold every
-    /// non-space character of the paragraph; only the whitespace between them is left out.
+    /// Trimmed sentence ranges (absolute UTF-16) inside paragraph `range`. Forwarding alias to `SentenceSplitter`.
     public static func sentences(in ns: NSString, range: NSRange) -> [NSRange] {
-        var out: [NSRange] = []
-        ns.enumerateSubstrings(in: range, options: [.bySentences, .substringNotRequired]) { _, r, _, _ in
-            if let t = trimmed(ns, r) { out.append(t) }
-        }
-        // Whatever the tokenizer left out (it shouldn't) would be missed by the check: fall back to one unit.
-        let visible = ns.substring(with: range).filter { !$0.isWhitespace }.utf16.count
-        let inSentences = out.map { ns.substring(with: $0).filter { !$0.isWhitespace }.utf16.count }.reduce(0, +)
-        if out.isEmpty || inSentences != visible { return [range] }
-        return out
+        SentenceSplitter.sentences(in: ns, range: range)
     }
 
     static func trimmed(_ ns: NSString, _ r: NSRange) -> NSRange? {
-        var lo = r.location, hi = NSMaxRange(r)
-        let ws = CharacterSet.whitespacesAndNewlines
-        func isSpace(_ i: Int) -> Bool { UnicodeScalar(ns.character(at: i)).map(ws.contains) ?? false }
-        while lo < hi, isSpace(lo) { lo += 1 }
-        while hi > lo, isSpace(hi - 1) { hi -= 1 }
-        return hi > lo ? NSRange(location: lo, length: hi - lo) : nil
+        SentenceSplitter.trimmed(ns, r)
     }
 
     struct Unit: Equatable {
@@ -453,59 +448,20 @@ public actor CheckPipeline {
         return units
     }
 
-    /// The word the caret sits right after (Latin letters, digits, apostrophes, hyphens), when nothing word-like
-    /// follows the caret: the word that may still be being typed. Nil when the caret is after a space, punctuation,
-    /// or committed Chinese text (IME commits complete characters), or inside a word.
     static func wordBeingTyped(in ns: NSString, caret: Int) -> NSRange? {
-        guard caret > 0, caret <= ns.length else { return nil }
-        func isWord(_ i: Int) -> Bool {
-            guard let u = UnicodeScalar(ns.character(at: i)) else { return true }  // a surrogate half: emoji or rare letter
-            if AdvancedCheck.isChinese(u) { return false }
-            return CharacterSet.alphanumerics.contains(u) || "'’-_".unicodeScalars.contains(u)
-        }
-        guard isWord(caret - 1), caret == ns.length || !isWord(caret) else { return nil }
-        var start = caret - 1
-        while start > 0, isWord(start - 1) { start -= 1 }
-        return NSRange(location: start, length: caret - start)
+        SentenceSplitter.wordBeingTyped(in: ns, caret: caret)
     }
 
-    /// True when an edit's range changes the word or adds text right next to it.
     static func touchesWord(_ range: NSRange, _ word: NSRange) -> Bool {
-        range.location <= NSMaxRange(word) && NSMaxRange(range) >= word.location
+        SentenceSplitter.touchesWord(range, word)
     }
 
-    /// A cached unit's correction with its sentence end put back when the model dropped it but the next
-    /// sentence still starts as written. Dropping the period only makes sense together with a change at the
-    /// next sentence's start ("product. like" → "product like"); the cache keeps each sentence's half of such
-    /// a fix on its own, so once the next sentence changes and is checked again, the dropped period would
-    /// otherwise come back alone ("product. Like" → "product Like"). `written`/`fixed`: the unit as written
-    /// and as cached; `nextWritten`/`nextFixed`: the unit after it in the same paragraph.
     static func keepingSentenceEnd(_ written: String, _ fixed: String, nextWritten: String, nextFixed: String) -> String {
-        // The next sentence's start changed too ("Like" → "like", "\"Like" → "\"like"): a real join, leave it.
-        // Compared on the first letter or digit, so a leading quote or bracket doesn't hide the change.
-        let a = nextWritten.first { $0.isLetter || $0.isNumber }
-        let b = nextFixed.first { $0.isLetter || $0.isNumber }
-        guard let first = a, b == first else { return fixed }
-        return restoringEnd(written, fixed)
+        SentenceSplitter.keepingSentenceEnd(written, fixed, nextWritten: nextWritten, nextFixed: nextFixed)
     }
 
-    /// `fixed` with the sentence end of `written` put back when the model dropped it (or put a comma or
-    /// semicolon in its place). Used when a unit is cached: a unit never ends inside a join (`store` joins the
-    /// sentences a fix spans), so a dropped end there is never part of a fix. Otherwise the cache would keep
-    /// it, and a later reply for the next sentence that lowercases its start would turn it into a join the
-    /// model never proposed ("early. Then" → "early then").
     static func restoringEnd(_ written: String, _ fixed: String) -> String {
-        let enders = CharacterSet(charactersIn: ".!?…")
-        let w = written.trimmingCharacters(in: .whitespacesAndNewlines)
-        let ending = String(String.UnicodeScalarView(w.unicodeScalars.reversed().prefix { enders.contains($0) }.reversed()))
-        guard !ending.isEmpty else { return fixed }
-        // Trailing whitespace of the correction stays where it is.
-        let body = fixed.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
-        let tail = String(fixed.dropFirst(body.count))
-        guard let last = body.unicodeScalars.last, !enders.contains(last) else { return fixed }
-        // A comma or semicolon the model put in place of the period goes too.
-        let kept = body.replacingOccurrences(of: "[,;:]+$", with: "", options: .regularExpression)
-        return kept + ending + tail
+        SentenceSplitter.restoringEnd(written, fixed)
     }
 
     /// Runs of uncached sentences next to each other: one request each. The run at (or nearest) the cursor goes first.
@@ -635,170 +591,5 @@ public actor CheckPipeline {
         }
 
         mutating func removeAll() { map.removeAll() }
-    }
-}
-
-/// Shared between a `CheckScheduler` and the pass it started: the scheduler stops the pass when the text
-/// changes, and reads which text the pass is waiting on, to cancel that request when the text is gone.
-public final class PassControl: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stopped = false
-    private var inFlight: String?
-
-    public init() {}
-
-    public var isStopped: Bool { lock.withLock { stopped } }
-    public func stop() { lock.withLock { stopped = true } }
-
-    /// The text of the request the pass is waiting on, if any.
-    public var inFlightText: String? { lock.withLock { inFlight } }
-    func setInFlight(_ text: String?) { lock.withLock { inFlight = text } }
-}
-
-/// Runs `CheckPipeline` passes as the user types: waits for a typing pause, runs one pass at a time,
-/// and drops passes for text that's gone.
-///
-/// - Each `textChanged` restarts the pause timer (`delay`, ~450 ms).
-/// - A running pass is stopped before its next request. The request it's waiting on is cancelled too
-///   when its text is no longer in the field (the user edited that sentence); otherwise it finishes and
-///   its result is cached for the next pass.
-/// - `onUpdate` gets partial results after each paragraph and a final one (`done`). It's called off the
-///   main thread. The receiver must still check that `Update.text` is the field's current text before
-///   showing anything: an update can race with the next keystroke.
-public actor CheckScheduler {
-    public struct Update: Sendable {
-        /// Increases with every `textChanged`, `checkNow` and `cancel`; only the latest matters.
-        public var generation: Int
-        /// The text the result's ranges refer to.
-        public var text: String
-        public var result: CheckPipeline.Result?
-        /// A check that failed as a whole (server down, bad key).
-        public var error: String?
-        /// True for the last update of a pass.
-        public var done: Bool
-    }
-
-    public let pipeline: CheckPipeline
-    public let delay: Duration
-    public let adaptiveDebounce: Bool
-    private let onPassStart: (@Sendable (String) -> Void)?
-    private let onUpdate: @Sendable (Update) -> Void
-    private var generation = 0
-    private var debounce: Task<Void, Never>?
-    private var pass: Task<Void, Never>?
-    private var control: PassControl?
-
-    public init(pipeline: CheckPipeline, delay: Duration = .milliseconds(450),
-                adaptiveDebounce: Bool = false,
-                onPassStart: (@Sendable (String) -> Void)? = nil,
-                onUpdate: @escaping @Sendable (Update) -> Void) {
-        self.pipeline = pipeline
-        self.delay = delay
-        self.adaptiveDebounce = adaptiveDebounce
-        self.onPassStart = onPassStart
-        self.onUpdate = onUpdate
-    }
-
-    /// Computes a typing-aware debounce from `base`:
-    /// - Right after sentence-ending punctuation, a newline, or freshly committed Chinese text (IME commit):
-    ///   checks sooner (~60% of `base`, min 200ms).
-    /// - Mid-word (`wordBeingTyped != nil`): waits slightly longer (`base + 200ms`) to avoid speculative
-    ///   mid-word model calls.
-    public static func adaptiveDelay(base: Duration, text: String, scope: CheckPipeline.Scope) -> Duration {
-        guard scope.typing, base > .zero else { return base }
-        let ns = text as NSString
-        let caret = min(max(0, scope.cursor ?? ns.length), ns.length)
-        if CheckPipeline.wordBeingTyped(in: ns, caret: caret) != nil {
-            return base + .milliseconds(200)
-        }
-        if isAfterSentenceBoundary(in: ns, caret: caret) || isAfterCommittedChinese(in: ns, caret: caret) {
-            let comps = base.components
-            let totalMs = comps.seconds * 1_000 + comps.attoseconds / 1_000_000_000_000_000
-            let fasterMs = max(200, (totalMs * 3) / 5)
-            return .milliseconds(min(totalMs, fasterMs))
-        }
-        return base
-    }
-
-    private static func isAfterCommittedChinese(in ns: NSString, caret: Int) -> Bool {
-        guard caret > 0 else { return false }
-        let before = ns.substring(to: caret).trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
-        guard let last = before.unicodeScalars.last else { return false }
-        return AdvancedCheck.isChinese(last)
-    }
-
-    private static func isAfterSentenceBoundary(in ns: NSString, caret: Int) -> Bool {
-        guard caret > 0 else { return false }
-        let before = ns.substring(to: caret)
-        guard before.rangeOfCharacter(from: .letters) != nil else { return false }
-        if before.last == "\n" || before.last == "\r" { return true }
-        let trimmed = before.trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'”’)]»」』"))
-        guard let last = trimmed.last else { return false }
-        return ".!?。！？".contains(last)
-    }
-
-    /// The field's text changed: check it after a typing pause.
-    public func textChanged(_ text: String, scope: CheckPipeline.Scope = .init()) {
-        let wait = adaptiveDebounce ? Self.adaptiveDelay(base: delay, text: text, scope: scope) : delay
-        schedule(text, scope: scope, after: wait)
-    }
-
-    /// Check now, without waiting for a pause (focus moved to a field, the hotkey).
-    public func checkNow(_ text: String, scope: CheckPipeline.Scope = .init()) {
-        schedule(text, scope: scope, after: .zero)
-    }
-
-    /// Stop everything (the field lost focus, the app was paused). Cancels the request in flight.
-    public func cancel() {
-        generation += 1
-        debounce?.cancel()
-        debounce = nil
-        control?.stop()
-        pass?.cancel()
-    }
-
-    public var currentGeneration: Int { generation }
-
-    private func schedule(_ text: String, scope: CheckPipeline.Scope, after wait: Duration) {
-        generation += 1
-        let gen = generation
-        debounce?.cancel()
-        if let control {
-            control.stop()
-            if let waiting = control.inFlightText, !text.contains(waiting) { pass?.cancel() }
-        }
-        debounce = Task { [weak self] in
-            if wait > .zero {
-                do { try await Task.sleep(for: wait) } catch { return }
-            }
-            await self?.start(gen, text: text, scope: scope)
-        }
-    }
-
-    private func start(_ gen: Int, text: String, scope: CheckPipeline.Scope) {
-        guard gen == generation else { return }
-        let previous = pass
-        let control = PassControl()
-        self.control = control
-        pass = Task { [pipeline, onPassStart, onUpdate] in
-            // One pass at a time: a stopped pass ends after its current request.
-            await previous?.value
-            guard !control.isStopped, !Task.isCancelled else { return }
-            onPassStart?(text)
-            do {
-                let r = try await pipeline.check(text, scope: scope, control: control) { partial in
-                    if !control.isStopped { onUpdate(Update(generation: gen, text: text, result: partial, error: nil, done: false)) }
-                }
-                if !control.isStopped {
-                    onUpdate(Update(generation: gen, text: text, result: r, error: nil, done: true))
-                }
-            } catch {
-                // Stopped or cancelled passes end quietly; anything else is a real failure.
-                if !control.isStopped, !Task.isCancelled {
-                    onUpdate(Update(generation: gen, text: text, result: nil,
-                                    error: error.localizedDescription, done: true))
-                }
-            }
-        }
     }
 }

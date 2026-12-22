@@ -235,7 +235,7 @@ private struct WelcomePage: View {
                 feature("keyboard", 0xFF375F, String(localized: "One shortcut"),
                         String(localized: "Press \(settings.hotkey.display) to check the field you're typing in, or just the selected text."))
                 feature("lock.shield", 0x30B850, String(localized: "Private by design"),
-                        String(localized: "Apple Intelligence checks spelling and basic grammar on this Mac. Optionally add DeepSeek or your own Ollama server for deeper review."))
+                        String(localized: "Apple Intelligence checks spelling and basic grammar on this Mac. Optionally add DeepSeek with your own API key for deeper review."))
             }
             .frame(maxWidth: 440, alignment: .leading)
             .padding(.top, 34)

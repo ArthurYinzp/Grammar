@@ -70,14 +70,19 @@ struct NestedBlocksStrategy: SurfaceStrategy {
     private static func textLength(_ n: BNode) -> Int { (AX.text(n.ref) as NSString?)?.length ?? 0 }
 
     /// Roots that were searched for a block list and held none, and when.
-    private static var misses: [(root: AXUIElement, at: Date)] = []
+    private static let missesLock = NSLock()
+    nonisolated(unsafe) private static var misses: [(root: AXUIElement, at: Date)] = []
 
     private static func knownNotBlocks(_ root: AXUIElement) -> Bool {
+        missesLock.lock()
+        defer { missesLock.unlock() }
         misses.removeAll { Date().timeIntervalSince($0.at) > 5 }
         return misses.contains { CFEqual($0.root, root) }
     }
 
     private static func rememberNotBlocks(_ root: AXUIElement) {
+        missesLock.lock()
+        defer { missesLock.unlock() }
         misses.append((root, Date()))
         if misses.count > 8 { misses.removeFirst() }
     }

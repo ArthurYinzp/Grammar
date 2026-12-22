@@ -206,6 +206,8 @@ public struct ChatCompletionsStream: Sendable {
     }
 }
 
+extension ChatCompletionsClient: RemoteChatClient {}
+
 /// The client for a cloud model.
 public enum CloudClient {
     public static func make(model: CloudModel, apiKey: String) -> any Corrector {

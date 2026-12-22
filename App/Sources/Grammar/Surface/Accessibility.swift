@@ -148,25 +148,7 @@ enum AX {
     /// back from AX as one tall rect, so it is split by asking for each character and grouping by line.
     /// Nil when AX gives no bounds.
     static func lineRects(_ el: AXUIElement, range: NSRange, in text: String) -> [CGRect]? {
-        let ns = text as NSString
-        guard range.length > 0, NSMaxRange(range) <= ns.length, let whole = bounds(el, range, text: text) else { return nil }
-        let first = ns.rangeOfComposedCharacterSequence(at: range.location)
-        guard let f = bounds(el, first, text: text), whole.height > f.height * 1.5 else { return [whole] }
-        var lines: [CGRect] = []
-        var i = range.location
-        while i < NSMaxRange(range) {
-            let c = ns.rangeOfComposedCharacterSequence(at: i)
-            i = NSMaxRange(c)
-            // Spaces at a line end can report odd rects; the words around them are enough.
-            if ns.substring(with: c).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
-            guard let r = bounds(el, c, text: text) else { continue }
-            if let last = lines.last, abs(last.midY - r.midY) < min(last.height, r.height) / 2 {
-                lines[lines.count - 1] = last.union(r)
-            } else {
-                lines.append(r)
-            }
-        }
-        return lines.isEmpty ? [whole] : lines
+        AXGeometry.lineRects(for: range, in: text) { bounds(el, $0, text: text) }
     }
 
     /// The part of `el` the user can see: its frame clipped to its scroll area and window. Nil if unknown.
@@ -211,8 +193,12 @@ enum AX {
                 return onScreen
             }
             // Once per field: the check then covers the whole field (slow on a long page), so say why.
-            if fallbackLogged.map({ !CFEqual($0, el) }) ?? true {
+            let shouldLog = fallbackLoggedLock.withLock { () -> Bool in
+                if let prev = fallbackLogged, CFEqual(prev, el) { return false }
                 fallbackLogged = el
+                return true
+            }
+            if shouldLog {
                 Log.write("visible range: whole field (\((text as NSString).length) UTF-16); leaves gave none: \(why.suffix(4).joined(separator: "; "))")
             }
         }
@@ -220,6 +206,7 @@ enum AX {
     }
 
     /// The last field whose visible range fell back to the whole field (logged once).
+    private static let fallbackLoggedLock = NSLock()
     nonisolated(unsafe) private static var fallbackLogged: AXUIElement?
 
     /// A multi-line text area the user can type in (the checking-as-you-type target), an editable web area
@@ -262,19 +249,7 @@ enum AX {
     /// rects (some web and Electron fields answer every range with the field's or the caret's rect).
     /// `visible` (the field's visible characters, when known) keeps the probe on screen.
     static func hasTextBounds(_ el: AXUIElement, text: String, visible: NSRange? = nil) -> Bool {
-        let ns = text as NSString
-        let all = NSRange(location: 0, length: ns.length)
-        var search = visible.map { NSIntersectionRange($0, all) } ?? all
-        if ns.rangeOfCharacter(from: .letters, range: search).location == NSNotFound { search = all }
-        let f = ns.rangeOfCharacter(from: .letters, range: search)
-        guard f.location != NSNotFound else { return false }
-        let first = ns.rangeOfComposedCharacterSequence(at: f.location)
-        let last = ns.rangeOfComposedCharacterSequence(
-            at: ns.rangeOfCharacter(from: .letters, options: .backwards, range: search).location)
-        guard let a = bounds(el, first, text: text) else { return false }
-        guard last != first else { return true }
-        guard let b = bounds(el, last, text: text) else { return false }
-        return a != b
+        AXGeometry.hasTextBounds(in: text, visible: visible) { bounds(el, $0, text: text) }
     }
 
     static func isSecureField(_ el: AXUIElement) -> Bool {
@@ -519,7 +494,7 @@ enum AX {
                         pasteOnly: Bool = false, beforeKeystroke: () -> Void = {},
                         normalize: @escaping (String) -> String = { $0 },
                         focusHolders: [AXUIElement] = [], access: FieldAccess? = nil,
-                        onUntouched: () -> Void = {}) -> Bool {
+                        heartbeat: () -> Void = {}) -> WriteOutcome {
         // How the field is read and selected: `AX.text` / `AX.select` on `el`, or the surface's own (`access`).
         let readRaw: () -> String? = access?.read ?? { text(el) }
         let selectRange: (NSRange, String) -> Bool = access?.select ?? { select(el, $0, in: $1) }
@@ -530,23 +505,22 @@ enum AX {
         // characters by itself; the identity for every other field).
         let read = { readRaw().map(normalize) }
         let tag = "edit @\(range.location)+\(range.length) \(Log.pair(original, replacement))"
-        lastPasteBlocked = false
         guard let raw = readRaw() else {
             Log.write("\(tag): can't read value")
-            return false
+            return .failed
         }
         let before = normalize(raw)
         let bns = before as NSString
         guard NSMaxRange(range) <= bns.length, bns.substring(with: range) == original else {
             Log.write("\(tag): field no longer has the original text there: \(Log.snippet(before, around: range))")
-            return false
+            return .textChanged
         }
-        // Quotes compared folded: apps that curl a pasted quote (Slack: "doesn't" → "doesn’t") wrote the fix all the
-        // same. One UTF-16 unit either way, so the prefix still ends where the replacement does.
-        let prefix = QuoteFolding.fold(bns.substring(to: range.location) + replacement)
+        // Quotes and NBSP compared folded (`QuoteFolding`): apps that curl a pasted quote (Slack: "doesn't" →
+        // "doesn’t") wrote the fix all the same. Also verify the immediate boundary right after `range` so a Smart
+        // Paste space injected into a word or doubling a space isn't silently accepted as a clean write.
         let applied: (String?) -> Bool = { v in
-            guard let v, v != before else { return false }
-            return QuoteFolding.fold(v).hasPrefix(prefix)
+            guard let v else { return false }
+            return Edit.matchesAppliedWrite(before: before, after: v, range: range, replacement: replacement)
         }
 
         var written = false
@@ -559,15 +533,9 @@ enum AX {
             // land elsewhere while reading back as the range asked for.
             triedAccessibility = selectRange(range, raw)
             written = triedAccessibility && setSelectedText(el, replacement)
-            // The value decides, not the AX result: some apps (Telegram) apply the write and still return an
-            // error. `applied` is the same strict check either way; a reported failure just gets a shorter wait.
-            // Apply must feel immediate. Most accessibility writes show up on the first read; the short caps here
-            // only cover the first write into a field that ignores AX (later writes paste directly). The fallback
-            // still runs only when the field still holds exactly its original text, so a write is never duplicated
-            // over a changed field.
             if waitForField(written ? 0.15 : 0.08, { applied($0.map(normalize)) }) {
                 Log.write("\(tag): ok (accessibility" + (written ? ")" : ", though the app reported an error)"))
-                return true
+                return .written
             }
         }
 
@@ -575,7 +543,7 @@ enum AX {
         let now = read()
         guard now == before else {
             Log.write("\(tag): write=\(written), value changed unexpectedly: \(Log.snippet(now ?? "<nil>", around: range))")
-            return false
+            return .failed
         }
         // Our panels go first: while one of them is key, the target app may report no focused field (Electron,
         // e.g. Obsidian), and the keystrokes must reach the field anyway. The focus check itself stays strict.
@@ -583,23 +551,21 @@ enum AX {
         // Keystrokes go to the frontmost app: it must be the field's (our panels never activate).
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else {
             Log.write("\(tag): write=\(written), field unchanged but its app isn't in front; no paste fallback")
-            return false
+            return .untouchedFocusLost
         }
         guard waitForFocus(el, pid: pid, timeout: 0.5, orHolders: focusHolders) else {
             Log.write("\(tag): write=\(written), field unchanged and no longer focused (\(focusDescription(pid: pid))); no paste fallback")
-            onUntouched()
-            return false
+            return .untouchedFocusLost
         }
         guard selectRange(range, raw) else {
             Log.write("\(tag): write=\(written), field unchanged, and can't select the range for the paste fallback")
-            onUntouched()
-            return false
+            return .untouchedSelectionFailed
         }
-        let ok: Bool
+        let outcome: WriteOutcome
         if replacement.isEmpty {
-            guard range.length > 0 else { return true }
+            guard range.length > 0 else { return .written }
             postKey(51)  // Delete removes the selected range
-            ok = waitForField(1.5, { applied($0.map(normalize)) })
+            outcome = waitForField(1.5, { applied($0.map(normalize)) }) ? .written : .failed
         } else {
             // A second paste route runs only after a grace period with the field exactly as before (a slow app may
             // still take the first paste), then with the field focused, in front, and the range selected and proven
@@ -624,11 +590,12 @@ enum AX {
                 }
                 return true
             }
-            ok = paste(replacement, pid: pid, tag: tag,
-                       landed: { waitForField(1.5, { applied($0.map(normalize)) }) },
-                       settle: settle, readyForSecondTry: readyForSecondTry,
-                       onePaste: { read().map { ($0 as NSString).length == expectedLength } ?? false })
+            outcome = paste(replacement, pid: pid, tag: tag, heartbeat: heartbeat,
+                            landed: { waitForField(1.5, { applied($0.map(normalize)) }) },
+                            settle: settle, readyForSecondTry: readyForSecondTry,
+                            onePaste: { read().map { ($0 as NSString).length == expectedLength } ?? false })
         }
+        let ok = outcome.isWritten
         if !replacement.isEmpty { Clipboard.shared.pasteSettled(ok) }
         let after = Log.snippet(read() ?? "<nil>", around: range)
         Log.write("\(tag): " + (ok ? "ok (paste fallback)" : "paste fallback failed: \(after)"))
@@ -639,7 +606,7 @@ enum AX {
             PasteOnly.forget(kind)
             Log.write("write: the paste didn't show up either; the next write tries Accessibility again")
         }
-        return ok
+        return outcome
     }
 
     static func postKey(_ code: CGKeyCode, flags: CGEventFlags = []) {
@@ -659,49 +626,35 @@ enum AX {
         postKey(9, flags: .maskCommand)  // 9 = V
     }
 
-    /// The last `replace` pasted and neither ⌘V nor the app's Paste menu item reached the field (another app may
-    /// hold ⌘V as a global shortcut, such as a clipboard manager). Read by the apply's error message. Main thread.
-    nonisolated(unsafe) static var lastPasteBlocked = false
-
-    /// Pastes `text` over the proven selection and reports whether it showed up (`landed`). ⌘V goes first; when it
-    /// doesn't show up (another app holds ⌘V as a global shortcut: a clipboard manager's "paste from history"
-    /// takes the key before the app sees it), the app's own Paste menu item is pressed through Accessibility, which
-    /// no shortcut can catch. An app where only the menu worked uses the menu first from then on (`MenuPaste`), so
-    /// the wait for ⌘V is paid once.
-    ///
-    /// Never two pastes in one field: the second route runs only after `settle` saw the field stay exactly as before
-    /// for a grace period (a paste that shows up late counts as the first route's success) and `readyForSecondTry`
-    /// proved focus, front app and selection again; a menu press that timed out (the app may still run it) never
-    /// gets ⌘V after it; and a second route counts only when the text changed by exactly one paste (`onePaste`).
-    /// The key guard is touched before each slow step, so it never takes the apply for stuck (`KeyGuardPolicy`).
-    private static func paste(_ text: String, pid: pid_t, tag: String, landed: () -> Bool,
-                              settle: () -> PasteSettle, readyForSecondTry: () -> Bool,
-                              onePaste: () -> Bool) -> Bool {
+    /// Pastes `text` over the proven selection and reports a typed `WriteOutcome` (`.written`, `.pasteBlocked`, or `.failed`).
+    private static func paste(_ text: String, pid: pid_t, tag: String, heartbeat: () -> Void,
+                              landed: () -> Bool, settle: () -> PasteSettle,
+                              readyForSecondTry: () -> Bool, onePaste: () -> Bool) -> WriteOutcome {
         func viaKeys() -> Bool {
-            KeyGuard.shared.touch()
+            heartbeat()
             pasteNow(text)
             return landed()
         }
         func viaMenu() -> MenuPasteResult {
-            KeyGuard.shared.touch()
-            guard let item = MenuPaste.item(pid: pid) else {
+            heartbeat()
+            guard let item = MenuPaste.item(pid: pid, heartbeat: heartbeat) else {
                 Log.write("\(tag): no Paste menu item found in pid \(pid)")
                 return .noItem
             }
-            KeyGuard.shared.touch()
+            heartbeat()
             Clipboard.shared.ensure(text)
             AXUIElementSetMessagingTimeout(item, 1.0)
             let start = Date()
             let result = AXUIElementPerformAction(item, kAXPressAction as CFString)
             let ms = Int(Date().timeIntervalSince(start) * 1000)
             Log.write("\(tag): pressed the app's Paste menu item (\(ms) ms\(result == .success ? "" : ", AX error \(result.rawValue)"))")
-            KeyGuard.shared.touch()
+            heartbeat()
             if landed() { return .landed }
             return result == .cannotComplete ? .mayLandLate : .failed
         }
         /// After a route that didn't show up in time. `late`: it showed up during the grace period after all.
         func mayTrySecond(late: inout Bool) -> Bool {
-            KeyGuard.shared.touch()
+            heartbeat()
             switch settle() {
             case .landedLate:
                 Log.write("\(tag): the paste showed up late; no second try")
@@ -711,51 +664,45 @@ enum AX {
                 Log.write("\(tag): the field changed after the paste; no second try")
                 return false
             case .quiet:
-                KeyGuard.shared.touch()
+                heartbeat()
                 return readyForSecondTry()
             }
         }
-        func secondCounts(_ route: String) -> Bool {
+        func secondCounts(_ route: String) -> WriteOutcome {
             guard onePaste() else {
                 Log.write("\(tag): the \(route) paste showed up, but the text changed by more than one paste; reported as failed")
-                return false
+                return .failed
             }
-            return true
+            return .written
         }
 
         var late = false
         if MenuPaste.prefersMenu(pid: pid) {
             switch viaMenu() {
             case .landed:
-                return true
+                return .written
             case .mayLandLate:
                 Log.write("\(tag): the menu press timed out and may still run; no ⌘V after it")
-                return false
+                return .failed
             case .failed, .noItem:
                 break
             }
-            guard mayTrySecond(late: &late) else { return late }
-            guard viaKeys() else {
-                lastPasteBlocked = true
-                return false
-            }
-            guard secondCounts("⌘V") else { return false }
+            guard mayTrySecond(late: &late) else { return late ? .written : .failed }
+            guard viaKeys() else { return .pasteBlocked }
+            guard secondCounts("⌘V") == .written else { return .failed }
             MenuPaste.forget(pid: pid)
             Log.write("\(tag): ⌘V worked again in pid \(pid); later pastes there send ⌘V first")
-            return true
+            return .written
         }
 
-        if viaKeys() { return true }
+        if viaKeys() { return .written }
         Log.write("\(tag): ⌘V didn't show up in the field; trying the app's Paste menu item after a grace period")
-        guard mayTrySecond(late: &late) else { return late }
-        guard viaMenu() == .landed else {
-            lastPasteBlocked = true
-            return false
-        }
-        guard secondCounts("menu") else { return false }
+        guard mayTrySecond(late: &late) else { return late ? .written : .failed }
+        guard viaMenu() == .landed else { return .pasteBlocked }
+        guard secondCounts("menu") == .written else { return .failed }
         MenuPaste.learn(pid: pid)
         Log.write("\(tag): ok through the Paste menu item; another app may hold ⌘V. Later pastes in pid \(pid) use the menu first")
-        return true
+        return .written
     }
 
     enum PasteSettle { case quiet, landedLate, changed }
@@ -765,7 +712,3 @@ enum AX {
         NSWorkspace.shared.frontmostApplication.map { $0.bundleIdentifier ?? $0.localizedName ?? "pid \($0.processIdentifier)" } ?? "none"
     }
 }
-
-/// The app's own Paste menu item (the item whose shortcut is ⌘V with no other modifier, so any interface language
-/// works), pressed through Accessibility when ⌘V doesn't reach the field. Apps where only the menu worked are
-/// remembered while Grammar runs and use it first; a process that quits is forgotten.

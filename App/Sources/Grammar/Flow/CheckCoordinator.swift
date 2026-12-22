@@ -103,7 +103,7 @@ final class CheckCoordinator {
     private func allowedApp() -> NSRunningApplication? {
         let front = NSWorkspace.shared.frontmostApplication.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
         // Off in this app (Settings › Apps, §5.8, or popover › Pause in {App}): nothing is read.
-        if let front, settings.effectiveAppMode(front.bundleIdentifier) == .off {
+        if let front, settings.appMode(front.bundleIdentifier) == .off {
             let name = front.localizedName ?? String(localized: "this app")
             if settings.isOffByDefault(front.bundleIdentifier), let category = AppRules.category(of: front.bundleIdentifier) {
                 // A password manager or remote desktop on the built-in list.
@@ -152,7 +152,7 @@ final class CheckCoordinator {
         let options = settings.checkOptions(for: front.bundleIdentifier)
         Log.write("check: \(options.variant.rawValue), \(options.level.rawValue)"
             + (options.casual ? ", casual" : "") + (options.protectTokens ? ", protect" : "")
-            + (backend.remoteName.map { ", remote \($0) \(models.remoteModelName)" } ?? "")
+            + (backend.cloudProvider.map { ", cloud \($0.name) \(models.remoteModelName)" } ?? "")
             + (models.usingApple ? ", \(AppleModel.displayName)" : ""))
         // The pipeline's cache makes a second check, and the re-checks of a live review, send only the sentences
         // that changed.
@@ -230,17 +230,16 @@ final class CheckCoordinator {
         if result.foreignChunks > 0 {
             Log.write("check: \(result.foreignChunks) non-English paragraph(s), not sent")
         }
-        guard !list.isEmpty else {
+        guard !list.isEmpty || (rate?.hasHighlights == true) else {
             if isCurrent(id), !cloudFailed { messages.clear() }
             return false
         }
         var session = ReviewSession(snapshot: snap, scopeLocation: pass.scopeLocation,
-                                    island: settings.effectivePopupStyle == .island,
+                                    island: settings.popupStyle == .island,
                                     fieldText: snap.text, basis: snap.text, list: list, modelName: job.modelName,
                                     cloudProvider: job.backend.cloudProvider,
-                                    remoteName: job.backend.remoteName,
                                     checkDuration: Date().timeIntervalSince(job.started),
-                                    liveEligible: settings.effectiveUnderlineAsYouType && job.wholeField,
+                                    liveEligible: settings.underlineAsYouType && job.wholeField,
                                     pipeline: job.pipeline)
         if reviewed != nil {
             session.aiRate = rate

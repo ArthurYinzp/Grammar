@@ -1,7 +1,7 @@
 import GrammarCore
 import SwiftUI
 
-/// Settings › Privacy (design_code.md §8.6): the hero card and what leaves the Mac (remote Ollama or DeepSeek).
+/// Settings › Privacy (design_code.md §8.6): the hero card and what leaves the Mac (DeepSeek when enabled).
 struct PrivacyPane: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var settings: AppSettings
@@ -21,11 +21,10 @@ struct PrivacyPane: View {
                     }
                 } else {
                     SettingsRow("Text sent to the internet") {
-                        Pill(settings.ollamaEnabled && settings.validatedOllamaURL != nil
-                             ? String(localized: "Searches only") : String(localized: "Never"), kind: .success)
+                        Pill(String(localized: "Never"), kind: .success)
                     }
                 }
-                if model.savedKeys.contains(.deepSeek), !settings.ollamaEnabled {
+                if model.savedKeys.contains(.deepSeek) {
                     SettingsDivider()
                     SettingsRow(leading: {
                         VStack(alignment: .leading, spacing: 2) {
@@ -61,19 +60,15 @@ struct PrivacyPane: View {
         }
     }
 
-    /// Automatic/hotkey checks leave this Mac (remote non-loopback Ollama or enabled DeepSeek).
+    /// Automatic/hotkey checks leave this Mac when DeepSeek is enabled.
     private var activeRemoteDestination: String? {
-        if settings.ollamaEnabled {
-            guard let url = settings.validatedOllamaURL, !OllamaClient.isLoopback(url) else { return nil }
-            return "Ollama"
-        }
         if model.savedKeys.contains(.deepSeek), settings.onlineChecksEnabled { return settings.cloudProvider.name }
         return nil
     }
 
     /// DeepSeek key saved with automatic online checks switched off: manual Document/Paragraph buttons still send.
     private var hasOnDemandDeepSeek: Bool {
-        !settings.ollamaEnabled && model.savedKeys.contains(.deepSeek) && !settings.onlineChecksEnabled
+        model.savedKeys.contains(.deepSeek) && !settings.onlineChecksEnabled
     }
 
     private var heroTitle: String {
@@ -83,19 +78,12 @@ struct PrivacyPane: View {
         if hasOnDemandDeepSeek {
             return String(localized: "Typing checks stay on this Mac")
         }
-        if settings.ollamaEnabled, settings.validatedOllamaURL != nil {
-            return String(localized: "Checks run on this Mac")
-        }
         return String(localized: "Your text never leaves this Mac")
     }
 
     private var heroSubtitle: String? {
         if hasOnDemandDeepSeek {
             return String(localized: "Document panel and paragraph action buttons still send to DeepSeek when you click them.")
-        }
-        // The model is local, but the document panel's searches need the publication indexes.
-        if settings.ollamaEnabled, activeRemoteDestination == nil, settings.validatedOllamaURL != nil {
-            return String(localized: "Only the source and similarity searches you start send short queries to Crossref and OpenAlex.")
         }
         return nil
     }

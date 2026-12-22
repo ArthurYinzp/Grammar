@@ -42,6 +42,16 @@ final class FieldWatcher {
         installObserver(pid: pid)
     }
 
+    deinit {
+        timer?.invalidate()
+        mouseWork?.cancel()
+        monitors.forEach { NSEvent.removeMonitor($0) }
+        if let observer {
+            for (el, name) in registered { AXObserverRemoveNotification(observer, el, name as CFString) }
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+        }
+    }
+
     /// Removes every monitor and observer. Call when the session ends.
     func stop() {
         timer?.invalidate()

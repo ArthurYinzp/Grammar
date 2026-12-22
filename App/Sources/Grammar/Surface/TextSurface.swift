@@ -2,6 +2,38 @@ import AppKit
 import ApplicationServices
 import GrammarCore
 
+/// Outcome of a verified replacement in a field or surface (`AX.replace` / `TextSurface.replace`), eliminating
+/// out-of-band boolean flags (`lastWriteLeftFieldUntouched`, `AX.lastPasteBlocked`).
+enum WriteOutcome: Equatable, Sendable {
+    /// The edit was written and verified in the field.
+    case written
+    /// The app could not select the range while the field remained focused and provably unchanged (skippable in Apply All).
+    case untouchedSelectionFailed
+    /// Focus left the field while it remained unchanged (Apply All must stop rather than skip).
+    case untouchedFocusLost
+    /// The field's text changed before writing (or no longer held `expected`/`original`).
+    case textChanged
+    /// Neither ⌘V nor the app's Paste menu item reached the field (e.g. clipboard manager intercepting ⌘V).
+    case pasteBlocked
+    /// Any other failed write (field unreadable, post-write mismatch, etc.).
+    case failed
+
+    var isWritten: Bool { self == .written }
+    var isUntouchedSelectionFailure: Bool { self == .untouchedSelectionFailed }
+}
+
+/// Behavioural traits that differ across editor/surface types, bundled as one value so decorators forward them cleanly.
+struct SurfaceCapabilities: Equatable, Sendable {
+    var placesCaretAfterReview = true
+    var textFollowsScroll = false
+    var settlesLate = false
+    var focusGrace: TimeInterval = 0
+    var recreatesOffscreenParagraphs = false
+    var followsSmallChangesInApplyAll = false
+    var skipsUntouchedFailuresInApplyAll = false
+    var popupGlidesAfterApply = true
+}
+
 /// The text Grammar checks and writes: one field, or one document made of several fields.
 ///
 /// The check flow (the hotkey check, the automatic check, the review session and its watcher) talks to a
@@ -48,7 +80,10 @@ protocol TextSurface: AnyObject {
     /// `range` refers to (what the review believes the surface holds): a surface whose text can change without an
     /// edit (`textFollowsScroll`) refuses to write unless it still holds exactly that.
     func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
-                 pasteOnly: Bool, beforeKeystroke: () -> Void) -> Bool
+                 pasteOnly: Bool, beforeKeystroke: () -> Void, heartbeat: () -> Void) -> WriteOutcome
+    /// Bundled read-only traits for this surface. Default computes from the individual trait properties so existing
+    /// surfaces stay concise while decorator surfaces (`GeckoBlocksSurface`) can forward all traits at once.
+    var capabilities: SurfaceCapabilities { get }
     /// The text changes without any edit: the surface lists only what's on screen, so scrolling adds and removes
     /// text (LibreOffice). A live review follows it before measuring (`ReviewController.syncLive`).
     var textFollowsScroll: Bool { get }
@@ -82,12 +117,8 @@ protocol TextSurface: AnyObject {
     /// an edge of the window): the list takes that change (`FixList.textEdited`, fixes it touches leave) and
     /// Apply all goes on. Off: a nil from `carry` stops Apply all (a single field whose text moved with the scroll).
     var followsSmallChangesInApplyAll: Bool { get }
-    /// Apply all skips a group whose write failed while the paragraph was verified untouched
-    /// (`lastWriteLeftFieldUntouched`) and goes on with the next group. Off: any failed write stops it.
+    /// Apply all skips a group whose write failed while the paragraph was verified untouched and still focused.
     var skipsUntouchedFailuresInApplyAll: Bool { get }
-    /// The last `replace` failed with its field proven unchanged (it can't select the range, or the field isn't
-    /// focused), so nothing was written and nothing can have landed elsewhere.
-    var lastWriteLeftFieldUntouched: Bool { get }
     /// `edits` (relative to the checked scope, which starts at `scopeLocation` in `text`) without what the app
     /// won't let anyone select, such as list labels (`ParagraphLabels`). The default changes nothing.
     func writableEdits(_ edits: [Edit], in text: String, scopeLocation: Int) -> [Edit]
@@ -103,9 +134,27 @@ extension TextSurface {
     var recreatesOffscreenParagraphs: Bool { false }
     var followsSmallChangesInApplyAll: Bool { false }
     var skipsUntouchedFailuresInApplyAll: Bool { false }
-    var lastWriteLeftFieldUntouched: Bool { false }
     func writableEdits(_ edits: [Edit], in text: String, scopeLocation: Int) -> [Edit] { edits }
     var popupGlidesAfterApply: Bool { true }
+
+    var capabilities: SurfaceCapabilities {
+        SurfaceCapabilities(
+            placesCaretAfterReview: placesCaretAfterReview,
+            textFollowsScroll: textFollowsScroll,
+            settlesLate: settlesLate,
+            focusGrace: focusGrace,
+            recreatesOffscreenParagraphs: recreatesOffscreenParagraphs,
+            followsSmallChangesInApplyAll: followsSmallChangesInApplyAll,
+            skipsUntouchedFailuresInApplyAll: skipsUntouchedFailuresInApplyAll,
+            popupGlidesAfterApply: popupGlidesAfterApply
+        )
+    }
+
+    func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
+                 pasteOnly: Bool, beforeKeystroke: () -> Void) -> WriteOutcome {
+        replace(pid: pid, range: range, original: original, replacement: replacement, expected: expected,
+                pasteOnly: pasteOnly, beforeKeystroke: beforeKeystroke, heartbeat: {})
+    }
 }
 
 /// One element is the whole text: every app before multi-field documents, unchanged. Each call is the
@@ -144,24 +193,22 @@ final class SingleFieldSurface: TextSurface {
     func frame() -> CGRect? { AX.frame(element) }
     func isOneTextRun(_ range: NSRange, text: String) -> Bool { AX.isOneTextRun(element, range, text: text) }
 
-    /// `expected` isn't compared: a single field's text only changes by an edit, and `AX.replace` checks the
-    /// original is still at `range` (as it always did; some apps report their value slightly differently).
+    /// When the field's text follows the scroll (learned at runtime, e.g. Obsidian CodeMirror), refuses to write
+    /// unless the field still holds `expected`. Otherwise `AX.replace` checks the original is still at `range`.
     func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
-                 pasteOnly: Bool, beforeKeystroke: () -> Void) -> Bool {
-        lastWriteLeftFieldUntouched = false
-        var untouched = false
-        let ok = AX.replace(in: element, pid: pid, range: range, original: original, replacement: replacement,
-                            pasteOnly: pasteOnly, beforeKeystroke: beforeKeystroke,
-                            onUntouched: { untouched = true })
-        // Skippable only while the field still has focus: with focus gone every later write would fail too.
-        if !ok, untouched, AX.isFocused(element, pid: pid) { lastWriteLeftFieldUntouched = true }
-        return ok
+                 pasteOnly: Bool, beforeKeystroke: () -> Void, heartbeat: () -> Void) -> WriteOutcome {
+        if textFollowsScroll, text() != expected {
+            Log.write("edit @\(range.location)+\(range.length) \(Log.pair(original, replacement)): "
+                      + "the scroll-following field changed since the check; not written")
+            return .textChanged
+        }
+        return AX.replace(in: element, pid: pid, range: range, original: original, replacement: replacement,
+                          pasteOnly: pasteOnly, beforeKeystroke: beforeKeystroke, heartbeat: heartbeat)
     }
     /// Chrome editors sometimes won't select one fix's range (Slack, 2026-11-22: "there" → "their" at the end of
     /// a list item stopped Apply all after 34 of 45 writes). The field is proven unchanged then, so Apply all skips
     /// that fix and goes on.
     var skipsUntouchedFailuresInApplyAll: Bool { true }
-    private(set) var lastWriteLeftFieldUntouched = false
     /// False until the review sees the field's text change with a scroll (`learnTextFollowsScroll`): editors that
     /// keep only the lines near the screen in their field, such as Obsidian's CodeMirror.
     var textFollowsScroll: Bool { ScrollFollowingFields.contains(element) }
@@ -206,30 +253,32 @@ enum SurfaceResolver {
                                                 MarkerEditorStrategy()]
 
     static func surface(for focused: AXUIElement, pid: pid_t) -> TextSurface {
+        resolve(for: focused, pid: pid).surface
+    }
+
+    static func resolve(for focused: AXUIElement, pid: pid_t) -> (name: String, surface: TextSurface) {
         for s in strategies {
-            if let surface = s.surface(for: focused, pid: pid) { return surface }
+            if let surface = s.surface(for: focused, pid: pid) { return (s.name, surface) }
         }
-        return SingleFieldSurface(focused)
+        return ("single field", SingleFieldSurface(focused))
+    }
+
+    /// True when `el` is either a standard editable text area or a read-only marker-backed web editor
+    /// (`MarkerEditorStrategy`, e.g. Proton Docs / Lexical on Safari 27).
+    static func isCheckableElement(_ el: AXUIElement) -> Bool {
+        if AX.isEditableTextArea(el) { return true }
+        return MarkerEditorStrategy.canRecognize(el)
     }
 }
 
 /// Fields whose text was seen to follow the scroll, so a new surface for the same field (the next check, the next
-/// review) knows it at once. The last 32, compared with `CFEqual`; used on the main thread only.
+/// review) knows it at once. The last 32, compared with `CFEqual`.
 enum ScrollFollowingFields {
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var elements: [AXUIElement] = []
+    private static let buffer = AXElementRingBuffer(capacity: 32, cleanupKey: "ScrollFollowingFields")
 
-    static func contains(_ el: AXUIElement) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        return elements.contains { CFEqual($0, el) }
-    }
-
-    static func add(_ el: AXUIElement) {
-        lock.lock(); defer { lock.unlock() }
-        guard !elements.contains(where: { CFEqual($0, el) }) else { return }
-        elements.append(el)
-        if elements.count > 32 { elements.removeFirst(elements.count - 32) }
-    }
+    static func contains(_ el: AXUIElement) -> Bool { buffer.contains(el) }
+    static func add(_ el: AXUIElement) { buffer.add(el) }
+    static func reset() { buffer.removeAll() }
 }
 
 /// Monaco code editors (VS Code and its forks, vscode.dev). The editor keeps the whole text (with screen reader
@@ -245,12 +294,12 @@ struct MonacoStrategy: SurfaceStrategy {
 
     func surface(for focused: AXUIElement, pid: pid_t) -> TextSurface? {
         guard AX.isMonacoInput(focused) else { return nil }
-        // Its selection is the editor's echo, not what was set (`AX.selectByEcho`).
-        EchoSelectionFields.add(focused)
         var cur = focused
         for _ in 0..<4 {
             guard let parent = AX.element(cur, kAXParentAttribute) else { break }
             if AX.domClasses(parent).contains("overflow-guard") {
+                // Only record echo selection once the Monaco container is confirmed.
+                EchoSelectionFields.add(focused)
                 return SingleFieldSurface(focused, clip: parent)
             }
             cur = parent

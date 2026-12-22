@@ -8,6 +8,10 @@ final class AccessibilityAccess {
 
     private var timer: Timer?
 
+    deinit {
+        timer?.invalidate()
+    }
+
     /// The system prompt, and the page of System Settings where it is given.
     func request() {
         _ = AX.isTrusted(prompt: true)

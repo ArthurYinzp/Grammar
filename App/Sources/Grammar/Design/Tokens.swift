@@ -59,6 +59,14 @@ extension DS {
     static var catRewrite: Color { palette.catRewrite }
     static let ok = dynamic("ok", light: .hex(0x22B14C), dark: .hex(0x30D158))
 
+    /// AI sentence risk highlight colors (high = coral/spelling, medium = amber/punctuation).
+    static var aiHigh: Color { catSpelling }
+    static var aiMedium: Color { catPunctuation }
+    static var aiHighFill: Color { catSpelling.opacity(0.20) }
+    static var aiMediumFill: Color { catPunctuation.opacity(0.16) }
+    static var aiHighBorder: Color { catSpelling.opacity(0.55) }
+    static var aiMediumBorder: Color { catPunctuation.opacity(0.48) }
+
     /// Island colors: dark in both themes.
     static let hud = dynamic("hud", light: .hex(0x0D0C10), dark: .hex(0x000000))
     static let hudText = Color(nsColor: .hex(0xF5F5F7))
@@ -253,7 +261,6 @@ extension DS {
         // Apple's built-in model: a warm-to-violet gradient with a neutral glyph (`ModelGlyph`), never the Apple logo.
         case "apple": pair = (0xFF8A3D, 0x9B5CFF)
         case "deepseek": pair = (0x4D6BFE, 0x1F5EFF)
-        case let id where id == "ollama" || id.hasPrefix("ollama:"): pair = (0xC75000, 0xA63D00)
         default: pair = (0x8E8E93, 0x636366)
         }
         return LinearGradient(colors: [Color(nsColor: .hex(pair.0)), Color(nsColor: .hex(pair.1))],

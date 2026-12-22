@@ -50,6 +50,9 @@ enum CanvasWake {
         }
         lock.unlock()
         guard due else { return false }
+        SurfaceProcessCleanup.register("CanvasWake") { terminated in
+            lock.withLock { asked[terminated] = nil }
+        }
         // AppKit answers "not implemented" (-25208) but turns its accessibility tree on all the same.
         let result = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid),
                                                   "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)

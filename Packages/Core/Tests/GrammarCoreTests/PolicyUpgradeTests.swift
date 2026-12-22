@@ -54,26 +54,21 @@ import Testing
         #expect(list.fixes[0].isUserRule)
     }
 
-    @Test func writingPolicyRespectsSpellingAndSeparatesOllamaFromCloud() {
+    @Test func writingPolicyRespectsSpellingAndCloudGate() {
         #expect(WritingPolicy.effectiveCheckLevel(stored: .spelling, improve: true) == .spelling)
         #expect(WritingPolicy.effectiveCheckLevel(stored: .spelling, improve: false) == .spelling)
         #expect(WritingPolicy.effectiveCheckLevel(stored: .full, improve: false) == .grammar)
         #expect(WritingPolicy.effectiveCheckLevel(stored: .full, improve: true) == .full)
 
-        #expect(WritingPolicy.resolveRemoteMode(ollamaEnabled: true, ollamaUsable: true,
-                                                onlineChecksEnabled: false, hasDeepSeek: false) == .ollama)
-        #expect(WritingPolicy.resolveRemoteMode(ollamaEnabled: true, ollamaUsable: false,
-                                                onlineChecksEnabled: true, hasDeepSeek: true) == .off)
-        #expect(WritingPolicy.resolveRemoteMode(ollamaEnabled: false, ollamaUsable: false,
-                                                onlineChecksEnabled: false, hasDeepSeek: true) == .off)
-        #expect(WritingPolicy.resolveRemoteMode(ollamaEnabled: false, ollamaUsable: false,
-                                                onlineChecksEnabled: true, hasDeepSeek: true) == .cloud)
+        #expect(WritingPolicy.resolveRemoteMode(onlineChecksEnabled: false, hasDeepSeek: true) == .off)
+        #expect(WritingPolicy.resolveRemoteMode(onlineChecksEnabled: true, hasDeepSeek: false) == .off)
+        #expect(WritingPolicy.resolveRemoteMode(onlineChecksEnabled: true, hasDeepSeek: true) == .cloud)
 
         let spellingKinds = WritingPolicy.enabledAdvancedKinds(level: .spelling, improve: true, clarityOn: true, academicOn: true)
         #expect(spellingKinds == [.translation])
 
-        let lowPower = PowerPolicy.resolve(lowPowerMode: true, isOllama: false)
-        #expect(lowPower.debounceMilliseconds > PowerPolicy.resolve(lowPowerMode: false, isOllama: false).debounceMilliseconds)
+        let lowPower = PowerPolicy.resolve(lowPowerMode: true)
+        #expect(lowPower.debounceMilliseconds > PowerPolicy.resolve(lowPowerMode: false).debounceMilliseconds)
         #expect(lowPower.remoteLanes == 1)
     }
 
@@ -174,7 +169,7 @@ import Testing
             storedAppModes: [:], learnedCodeApps: [],
             variant: .us, storedCheckLevel: .full, improve: true, casualMode: true,
             protectTokens: true, oxfordComma: true, clarityOn: true, academicOn: true,
-            ollamaEnabled: false, ollamaUsable: false, onlineChecksEnabled: true, hasDeepSeek: true
+            onlineChecksEnabled: true, hasDeepSeek: true
         )
         #expect(chatPolicy.domain == .chat)
         #expect(!chatPolicy.allowAcademic)
@@ -186,7 +181,7 @@ import Testing
             storedAppModes: [:], learnedCodeApps: [],
             variant: .uk, storedCheckLevel: .full, improve: true, casualMode: true,
             protectTokens: true, oxfordComma: true, clarityOn: true, academicOn: true,
-            ollamaEnabled: false, ollamaUsable: false, onlineChecksEnabled: true, hasDeepSeek: true
+            onlineChecksEnabled: true, hasDeepSeek: true
         )
         #expect(academicPolicy.domain == .academic)
         #expect(academicPolicy.allowAcademic)
@@ -319,5 +314,39 @@ import Testing
         let mixed = try await pipe.check("We was running the 实验 yesterday.")
         #expect(mixed.requests == 1)
         #expect(Diff.apply(mixed.edits, to: "We was running the 实验 yesterday.") == "We were running the 实验 yesterday.")
+    }
+
+    @Test func aiRateRunsDirectlyWithLargeModelAndNeverOnAppleOnlyOrSpellingOnly() {
+        // With DeepSeek enabled, AI rate is included even when Improve is off (default).
+        let deepSeekDefault = WritingPolicy.resolve(
+            bundleID: "com.apple.Notes",
+            storedAppModes: [:], learnedCodeApps: [],
+            variant: .us, storedCheckLevel: .full, improve: false, casualMode: true,
+            protectTokens: true, oxfordComma: false, clarityOn: true, academicOn: true,
+            onlineChecksEnabled: true, hasDeepSeek: true
+        )
+        #expect(deepSeekDefault.remoteMode == .cloud)
+        #expect(deepSeekDefault.includeAIRate)
+
+        // Apple-only (remote == .off) never enables AI rate.
+        let appleOnly = WritingPolicy.resolve(
+            bundleID: "com.apple.Notes",
+            storedAppModes: [:], learnedCodeApps: [],
+            variant: .us, storedCheckLevel: .full, improve: true, casualMode: true,
+            protectTokens: true, oxfordComma: false, clarityOn: true, academicOn: true,
+            onlineChecksEnabled: false, hasDeepSeek: false
+        )
+        #expect(appleOnly.remoteMode == .off)
+        #expect(!appleOnly.includeAIRate)
+
+        // Spelling-only mode never enables AI rate.
+        let spellingOnly = WritingPolicy.resolve(
+            bundleID: "com.apple.Notes",
+            storedAppModes: [:], learnedCodeApps: [],
+            variant: .us, storedCheckLevel: .spelling, improve: true, casualMode: true,
+            protectTokens: true, oxfordComma: false, clarityOn: true, academicOn: true,
+            onlineChecksEnabled: true, hasDeepSeek: true
+        )
+        #expect(!spellingOnly.includeAIRate)
     }
 }

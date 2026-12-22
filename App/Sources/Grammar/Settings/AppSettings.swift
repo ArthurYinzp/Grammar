@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import GrammarChecks
 import GrammarCore
@@ -71,29 +72,17 @@ final class AppSettings: ObservableObject {
         let keys = defaults.data(forKey: Key.popupKeys).flatMap { try? JSONDecoder().decode(PopupKeyMap.self, from: $0) }
             ?? .default
         popupKeys = keys
-        PopupKeyMap.current = keys
         logEnabled = defaults.bool(forKey: Key.logEnabled)
         logSnippets = defaults.bool(forKey: Key.logSnippets)
         showInMenuBar = defaults.object(forKey: Key.showInMenuBar) as? Bool ?? true
         lastSettingsPane = defaults.string(forKey: Key.lastSettingsPane) ?? "general"
-        let tone = ColorTone(rawValue: defaults.string(forKey: Key.colorTone) ?? "") ?? .muted
-        colorTone = tone
-        DS.tone = tone
-        let opacity = (defaults.object(forKey: Key.popupOpacity) as? Double).map { min(1, max(0, $0)) }
+        colorTone = ColorTone(rawValue: defaults.string(forKey: Key.colorTone) ?? "") ?? .muted
+        popupOpacity = (defaults.object(forKey: Key.popupOpacity) as? Double).map { min(1, max(0, $0)) }
             ?? DS.popupOpacityDefault
-        popupOpacity = opacity
-        DS.popupOpacity = opacity
-        PopupLook.shared.opacity = opacity
-        let curve = (defaults.object(forKey: Key.underlineCurve) as? Double).map { min(1, max(0, $0)) }
+        underlineCurve = (defaults.object(forKey: Key.underlineCurve) as? Double).map { min(1, max(0, $0)) }
             ?? DS.underlineCurveDefault
-        underlineCurve = curve
-        DS.underlineCurve = curve
         cloudModelIDs = defaults.dictionary(forKey: Key.cloudModelIDs) as? [String: String] ?? [:]
         onlineChecksEnabled = defaults.object(forKey: Key.onlineChecksEnabled) as? Bool ?? true
-        ollamaEnabled = defaults.object(forKey: Key.ollamaEnabled) as? Bool ?? false
-        ollamaBaseURL = defaults.string(forKey: Key.ollamaBaseURL) ?? OllamaClient.defaultBaseURLString
-        ollamaModel = defaults.string(forKey: Key.ollamaModel) ?? OllamaClient.defaultModel
-        ollamaKeepAlive = defaults.string(forKey: Key.ollamaKeepAlive) ?? OllamaClient.defaultKeepAlive
         onboardingDone = defaults.bool(forKey: Key.onboardingDone)
         var enabled = defaults.stringArray(forKey: Key.enabledChecks).map { Set($0.map(CheckID.init(rawValue:))) }
             ?? StandardChecks.defaultEnabled
@@ -146,10 +135,6 @@ final class AppSettings: ObservableObject {
         static let legacyModelSource = "modelSource"
         static let cloudModelIDs = "cloudModelIDs"
         static let onlineChecksEnabled = "onlineChecksEnabled"
-        static let ollamaEnabled = "ollamaEnabled"
-        static let ollamaBaseURL = "ollamaBaseURL"
-        static let ollamaModel = "ollamaModel"
-        static let ollamaKeepAlive = "ollamaKeepAlive"
         static let onboardingDone = "onboardingDone"
         static let enabledChecks = "enabledChecks"
         static let checkDefaultsVersion = "checkDefaultsVersion"
@@ -162,6 +147,48 @@ final class AppSettings: ObservableObject {
         static let paragraphBar = "paragraphBar"
         static let audience = "audience"
         static let rubricText = "rubricText"
+        static let whatsNewLastVersion = "whatsNewLastVersion"
+    }
+
+    /// Last version shown by the What's New window (persisted in this settings store's `defaults`).
+    var whatsNewLastVersion: String? {
+        get { defaults.string(forKey: Key.whatsNewLastVersion) }
+        set { defaults.set(newValue, forKey: Key.whatsNewLastVersion) }
+    }
+
+    /// Applies appearance and popup-key settings to process-wide UI tokens. Called by the live app
+    /// (`AppDelegate`) rather than `init`, so isolated test/preview `AppSettings(defaults:)` instances never
+    /// mutate global UI state.
+    func applyAppearanceGlobals(notifyUnderline: Bool = false) {
+        PopupKeyMap.current = popupKeys
+        DS.tone = colorTone
+        DS.popupOpacity = popupOpacity
+        PopupLook.shared.opacity = popupOpacity
+        DS.underlineCurve = underlineCurve
+        if notifyUnderline {
+            NotificationCenter.default.post(name: .underlineLookChanged, object: nil)
+        }
+    }
+
+    /// Single coalesced publisher firing whenever any writing, check, or privacy setting changes (replaces 13+
+    /// manual per-property Combine subscriptions in `AppDelegate`).
+    var writingConfigDidChange: AnyPublisher<Void, Never> {
+        let streams: [AnyPublisher<Void, Never>] = [
+            $improve.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $checkLevel.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $casualMode.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $protectTokens.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $oxfordComma.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $onlineChecksEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $enabledChecks.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $targetTone.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $dictionaryText.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $styleGuideText.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $skillToggles.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+        ]
+        return Publishers.MergeMany(streams)
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
     }
 
     // MARK: Checks (GrammarChecks)
@@ -317,7 +344,6 @@ final class AppSettings: ObservableObject {
     @Published var popupKeys: PopupKeyMap {
         didSet {
             defaults.set(try? JSONEncoder().encode(popupKeys), forKey: Key.popupKeys)
-            PopupKeyMap.current = popupKeys
         }
     }
 
@@ -360,31 +386,25 @@ final class AppSettings: ObservableObject {
     }
 
     /// Settings › Appearance: how vivid the brand and category colors are (`ColorTone`). Default `.muted`.
-    /// Sets `DS.tone`, which every brand and category color reads when it's drawn.
     @Published var colorTone: ColorTone {
         didSet {
-            DS.tone = colorTone
             defaults.set(colorTone.rawValue, forKey: Key.colorTone)
         }
     }
 
     /// Settings › Appearance: how opaque the correction popups are, 0 (most transparent) … 1 (solid). Default
-    /// `DS.popupOpacityDefault`, the standard glass. Sets `DS.popupOpacity`, read when a popup is drawn.
+    /// `DS.popupOpacityDefault`, the standard glass.
     @Published var popupOpacity: Double {
         didSet {
-            DS.popupOpacity = popupOpacity
-            PopupLook.shared.opacity = popupOpacity
             defaults.set(popupOpacity, forKey: Key.popupOpacity)
         }
     }
 
     /// Settings › Appearance: how curvy the wavy underline is, 0 (flattest, still wavy, the default) … 1
-    /// (the full wave). Sets `DS.underlineCurve`, read when the underline overlay draws.
+    /// (the full wave).
     @Published var underlineCurve: Double {
         didSet {
-            DS.underlineCurve = underlineCurve
             defaults.set(underlineCurve, forKey: Key.underlineCurve)
-            NotificationCenter.default.post(name: .underlineLookChanged, object: nil)
         }
     }
 
@@ -402,51 +422,18 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(onlineChecksEnabled, forKey: Key.onlineChecksEnabled) }
     }
 
-    /// Remote Ollama server (e.g. over Tailscale). When on, Ollama is preferred for base and on-demand checks;
-    /// never falls back silently to DeepSeek.
-    @Published var ollamaEnabled: Bool {
-        didSet { defaults.set(ollamaEnabled, forKey: Key.ollamaEnabled) }
-    }
-
-    @Published var ollamaBaseURL: String {
-        didSet { defaults.set(ollamaBaseURL, forKey: Key.ollamaBaseURL) }
-    }
-
-    @Published var ollamaModel: String {
-        didSet { defaults.set(ollamaModel, forKey: Key.ollamaModel) }
-    }
-
-    @Published var ollamaKeepAlive: String {
-        didSet { defaults.set(ollamaKeepAlive, forKey: Key.ollamaKeepAlive) }
-    }
-
-    var validatedOllamaURL: URL? {
-        let raw = ollamaBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let url = URL(string: raw),
-              let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
-              url.host != nil else { return nil }
-        return url
-    }
-
     /// The onboarding window was finished or closed once. Until then a launch shows it.
     @Published var onboardingDone: Bool {
         didSet { defaults.set(onboardingDone, forKey: Key.onboardingDone) }
     }
 
-    // All features are enabled, so the effective values are the stored settings.
-
-    var effectivePopupStyle: PopupStyle { popupStyle }
     /// Respects explicit user check level (`.spelling` stays `.spelling`); caps `.full` to `.grammar` when Improve is off.
     var effectiveCheckLevel: CheckLevel {
         WritingPolicy.effectiveCheckLevel(stored: checkLevel, improve: improve)
     }
-    var effectiveCasualMode: Bool { casualMode }
-    var effectiveUnderlineAsYouType: Bool { underlineAsYouType }
-    func effectiveAppMode(_ bundleID: String?) -> AppMode { appMode(bundleID) }
 
     /// Single resolved writing policy snapshot for a given app and optional text context.
-    func policy(for bundleID: String?, text: String = "", ollamaUsable: Bool = false, hasDeepSeek: Bool = false,
+    func policy(for bundleID: String?, text: String = "", hasDeepSeek: Bool = false,
                 lowPowerMode: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) -> WritingPolicy {
         WritingPolicy.resolve(
             bundleID: bundleID,
@@ -462,8 +449,6 @@ final class AppSettings: ObservableObject {
             clarityOn: isCheckOn(.clarity),
             academicOn: isCheckOn(.academic),
             translationOn: true,
-            ollamaEnabled: ollamaEnabled,
-            ollamaUsable: ollamaUsable,
             onlineChecksEnabled: onlineChecksEnabled,
             hasDeepSeek: hasDeepSeek,
             lowPowerMode: lowPowerMode
@@ -477,9 +462,8 @@ final class AppSettings: ObservableObject {
     /// The DeepSeek model: it reviews next to Apple's model, or checks alone where Apple's model can't answer.
     var cloudModel: CloudModel { cloudModel(for: .deepSeek) }
 
-    /// The remote/private half of dual mode. Public cloud DeepSeek requires `onlineChecksEnabled`;
-    /// explicitly enabled private Ollama runs independently of the public cloud switch.
-    var dualMode: Bool { onlineChecksEnabled || ollamaEnabled }
+    /// The cloud half of dual mode: requires `onlineChecksEnabled`.
+    var dualMode: Bool { onlineChecksEnabled }
 
     /// The DeepSeek model dual mode uses.
     var dualModel: CloudModel { cloudModel }
@@ -550,14 +534,14 @@ final class AppSettings: ObservableObject {
     /// paused).
     func autoCheckAllowed(_ bundleID: String?) -> Bool {
         guard let bundleID else { return false }
-        return effectiveUnderlineAsYouType && effectiveAppMode(bundleID).allowsAutoCheck
+        return underlineAsYouType && appMode(bundleID).allowsAutoCheck
     }
 
     /// Casual mode for an app: set to Casual in Settings › Apps, or a chat app with the switch on.
     func isCasual(_ bundleID: String?) -> Bool {
         guard let bundleID else { return false }
-        return effectiveAppMode(bundleID) == .casual
-            || (effectiveCasualMode && AppRules.chatApps.contains(bundleID))
+        return appMode(bundleID) == .casual
+            || (casualMode && AppRules.chatApps.contains(bundleID))
     }
 
     /// What a check in `bundleID` uses (design_code.md §8.2, §8.4).

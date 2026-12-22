@@ -2,10 +2,12 @@ import AppKit
 import ApplicationServices
 import GrammarCore
 
+/// Field kinds that ignore the Accessibility write and take only the paste (`PasteOnlyFields` in Core), learned
+/// while Grammar runs so the 1 s wait for the Accessibility write is paid once per kind, not on every Apply.
+/// A process that quits is forgotten.
 enum PasteOnly {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var fields = PasteOnlyFields()
-    nonisolated(unsafe) private static var observer: NSObjectProtocol?
 
     static func kind(of el: AXUIElement, pid: pid_t) -> PasteOnlyFields.Kind {
         PasteOnlyFields.Kind(pid: pid, role: AX.string(el, kAXRoleAttribute) ?? "?",
@@ -13,39 +15,23 @@ enum PasteOnly {
     }
 
     static func contains(_ kind: PasteOnlyFields.Kind) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return fields.contains(kind)
+        lock.withLock { fields.contains(kind) }
     }
 
     /// Called after a paste fallback ran (the field was proven unchanged first).
     static func record(_ kind: PasteOnlyFields.Kind, triedAccessibility: Bool, pasted: Bool) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        let learned = fields.record(kind, triedAccessibility: triedAccessibility, fieldUnchanged: true, pasted: pasted)
-        if learned, observer == nil {
-            observer = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: nil) { note in
-                guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-                lock.lock()
-                fields.forget(pid: app.processIdentifier)
-                lock.unlock()
+        let learned = lock.withLock {
+            fields.record(kind, triedAccessibility: triedAccessibility, fieldUnchanged: true, pasted: pasted)
+        }
+        if learned {
+            SurfaceProcessCleanup.register("PasteOnly") { pid in
+                lock.withLock { fields.forget(pid: pid) }
             }
         }
         return learned
     }
 
     static func forget(_ kind: PasteOnlyFields.Kind) {
-        lock.lock()
-        fields.forget(kind)
-        lock.unlock()
+        lock.withLock { fields.forget(kind) }
     }
 }
-
-/// The clipboard around the paste fallback: the user's clipboard is saved right before Grammar's first paste and
-/// goes back once the apply ends, a moment later so the app has read ⌘V (`ClipboardLease`, unit-tested). An apply
-/// holds it like the key guard (`holding`, or `begin` / `end` paired by `defer`), so every way out of an apply
-/// restores. Whatever the user copies meanwhile wins. Main thread only.
-///
-/// Grammar's pasted text is marked transient (nspasteboard.org), so clipboard managers leave it out of their
-/// history; the restored contents carry the same mark, so they don't appear there a second time.

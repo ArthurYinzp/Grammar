@@ -24,8 +24,9 @@ import Testing
     }
 
     @Test func advancedReviewRunsWheneverDeepSeekIsAvailable() {
-        #expect(!ModelBackend.runsAdvancedReview(cloudKey: false))
-        #expect(ModelBackend.runsAdvancedReview(cloudKey: true))
+        #expect(WritingPolicy.resolveRemoteMode(onlineChecksEnabled: true, hasDeepSeek: false) == .off)
+        #expect(WritingPolicy.resolveRemoteMode(onlineChecksEnabled: false, hasDeepSeek: true) == .off)
+        #expect(WritingPolicy.resolveRemoteMode(onlineChecksEnabled: true, hasDeepSeek: true) == .cloud)
         // With Apple available: Apple is the basic checker, DeepSeek is the advanced reviewer.
         #expect(ModelBackend.choose(apple: .available, cloudKey: true) == .apple)
         // Without Apple: DeepSeek's base pipeline runs too, so basic and advanced are both preserved.

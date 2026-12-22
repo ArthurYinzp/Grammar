@@ -60,7 +60,6 @@ final class CompositeSurface: TextSurface {
     private var history: [(map: SegmentMap, ids: [Int])] = []
     /// A text `map(for:)` couldn't find, and when: asked again right away, it doesn't read everything again.
     private var miss: (text: String, at: Date)?
-    private(set) var lastWriteLeftFieldUntouched = false
 
     init?(container: AXUIElement, anchor: AXUIElement, pid: pid_t, members: @escaping () -> [AXUIElement]?,
           isMember: @escaping (AXUIElement) -> Bool, traits: Traits = Traits()) {
@@ -202,36 +201,35 @@ final class CompositeSurface: TextSurface {
     /// Writes only when the document still holds exactly `expected`, the text `range` refers to: the paragraphs on
     /// screen change while scrolling, and the same words in another paragraph must never take the fix.
     func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
-                 pasteOnly: Bool, beforeKeystroke: () -> Void) -> Bool {
+                 pasteOnly: Bool, beforeKeystroke: () -> Void, heartbeat: () -> Void) -> WriteOutcome {
         let tag = "edit @\(range.location)+\(range.length) \(Log.pair(original, replacement))"
-        lastWriteLeftFieldUntouched = false
         guard refresh() else {
             Log.write("\(tag): can't read the document's paragraphs")
-            return false
+            return .failed
         }
         guard map.text == expected else {
             Log.write("\(tag): the document changed since the check (scrolled or edited); not written")
-            return false
+            return .textChanged
         }
         let ns = map.text as NSString
         guard NSMaxRange(range) <= ns.length, ns.substring(with: range) == original else {
             Log.write("\(tag): document no longer has the original text there: \(Log.snippet(map.text, around: range))")
-            return false
+            return .textChanged
         }
         guard let (i, local) = map.local(range) else {
             Log.write("\(tag): the range reaches over a paragraph break; not written")
-            return false
+            return .failed
         }
-        let ok = AX.replace(in: elements[i], pid: pid, range: local, original: original, replacement: replacement,
-                            pasteOnly: pasteOnly, beforeKeystroke: beforeKeystroke,
-                            focusHolders: traits.focusHolders + (traits.oneEditingHost ? elements : []),
-                            onUntouched: { [self] in lastWriteLeftFieldUntouched = true })
-        if ok {
+        let outcome = AX.replace(in: elements[i], pid: pid, range: local, original: original, replacement: replacement,
+                                 pasteOnly: pasteOnly, beforeKeystroke: beforeKeystroke,
+                                 focusHolders: traits.focusHolders + (traits.oneEditingHost ? elements : []),
+                                 heartbeat: heartbeat)
+        if outcome.isWritten {
             // What the document holds now, for `carry` (the review's text after this write).
             let segment = (map.segments[i] as NSString).replacingCharacters(in: local, with: replacement)
             remember(map.replacing(segment: i, with: segment), ids: elements.map(id))
         }
-        return ok
+        return outcome
     }
 
     var textFollowsScroll: Bool { true }

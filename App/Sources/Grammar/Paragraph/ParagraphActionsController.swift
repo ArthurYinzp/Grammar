@@ -13,6 +13,8 @@ final class ParagraphActionsController {
     var onClose: (() -> Void)?
     /// "Add a DeepSeek key" was pressed.
     var onOpenModels: (() -> Void)?
+    /// The paragraph was replaced in the field: record own-write suppression so delayed AX events don't re-check.
+    var onReplaced: ((pid_t, AXUIElement, TextSurface, String) -> Void)?
     /// The app of the paragraph is in front, and no password field has the keyboard. Tests answer for themselves.
     var mayWrite: (pid_t) -> Bool = { pid in
         NSWorkspace.shared.frontmostApplication?.processIdentifier == pid && !AX.secureInputIsOn
@@ -42,6 +44,7 @@ final class ParagraphActionsController {
     /// Something the user should know before replacing, or why replacing failed.
     private(set) var note: String?
     private(set) var task: Task<Void, Never>?
+    private var runID: UInt64 = 0
 
     init(settings: AppSettings, messages: MessagePresenter, registry: ParagraphActionRegistry = .standard,
          client: @escaping () -> (any JSONCompleting)?,
@@ -86,6 +89,7 @@ final class ParagraphActionsController {
     }
 
     private func stop() {
+        runID &+= 1
         task?.cancel()
         task = nil
     }
@@ -95,6 +99,7 @@ final class ParagraphActionsController {
     func run(_ a: any ParagraphAction) {
         guard let t = target, let client = client() else { return }
         stop()
+        let currentRunID = runID
         action = a
         activeProvider = providerName()
         let resolvedModel = modelName()
@@ -111,7 +116,7 @@ final class ParagraphActionsController {
             } catch {
                 face = .failed(error.localizedDescription)
             }
-            guard let self, !Task.isCancelled else { return }
+            guard let self, !Task.isCancelled, self.runID == currentRunID, self.target != nil else { return }
             if case .result(let r, _) = face, !r.versions.isEmpty { self.note = self.warning(t) }
             self.face = face
             self.draw()
@@ -163,15 +168,15 @@ final class ParagraphActionsController {
         // The popup gives the keyboard back before anything is written: a paste must reach the field.
         let window = popup.windowNumber
         popup.hide()
-        ReviewController.waitUntilOffScreen([window])
-        let ok = KeyGuard.shared.holding {
-            Clipboard.shared.holding {
-                t.surface.replace(pid: t.pid, range: edit.range, original: edit.original, replacement: edit.replacement,
-                                  expected: t.text, pasteOnly: false, beforeKeystroke: {})
-            }
-        }
-        Log.write("paragraph: \(ok ? "replaced" : "not written")")
-        if ok {
+        SurfaceWriteCoordinator.waitUntilOffScreen([window])
+        let outcome = SurfaceWriteCoordinator.replace(
+            in: t.surface, pid: t.pid, range: edit.range,
+            original: edit.original, replacement: edit.replacement, expected: t.text
+        )
+        Log.write("paragraph: \(outcome.isWritten ? "replaced" : "not written (\(outcome))")")
+        if outcome.isWritten {
+            let expectedAfterWrite = (t.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+            onReplaced?(t.pid, t.surface.anchor, t.surface, expectedAfterWrite)
             close()
             messages.toast(.success, String(localized: "Paragraph replaced."), detail: String(localized: "⌘Z undoes in the app"), near: t.surface.frame())
         } else {

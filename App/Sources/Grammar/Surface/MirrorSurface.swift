@@ -111,39 +111,40 @@ final class MirrorSurface: TextSurface {
     /// Writes only while the field still holds exactly `expected`: the copy is replaced by another stretch of the
     /// document when the caret moves far, and the same words there must never take the fix. Paste only.
     func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
-                 pasteOnly: Bool, beforeKeystroke: () -> Void) -> Bool {
-        lastWriteLeftFieldUntouched = false
+                 pasteOnly: Bool, beforeKeystroke: () -> Void, heartbeat: () -> Void) -> WriteOutcome {
         guard text() == expected else {
             Log.write("edit @\(range.location)+\(range.length) \(Log.pair(original, replacement)): "
                       + "the document text around the caret changed since the check; not written")
-            return false
+            return .textChanged
         }
-        if AX.replace(in: element, pid: pid, range: range, original: original, replacement: replacement,
-                      pasteOnly: true, beforeKeystroke: beforeKeystroke, normalize: Self.normalize,
-                      onUntouched: { [self] in lastWriteLeftFieldUntouched = true }) {
-            return true
+        let outcome = AX.replace(in: element, pid: pid, range: range, original: original, replacement: replacement,
+                                 pasteOnly: true, beforeKeystroke: beforeKeystroke, normalize: Self.normalize,
+                                 heartbeat: heartbeat)
+        if outcome.isWritten { return .written }
+        // Proven untouched (Docs wouldn't select the range, or focus moved): nothing was pasted, so no moved write.
+        if outcome == .untouchedSelectionFailed || outcome == .untouchedFocusLost || outcome == .textChanged {
+            return outcome
         }
-        // Proven untouched (Docs wouldn't select the range): nothing was pasted, so there is no moved write to find.
-        if lastWriteLeftFieldUntouched { return false }
         // Docs may move the copy's window right after a paste, so the check above (everything before the fix
         // unchanged) can fail for a write that went in. It counts only when the text as written lines up with the
         // new window and the written range lies in what both hold.
         let written = (expected as NSString).replacingCharacters(in: range, with: replacement)
         let writtenRange = NSRange(location: range.location, length: (replacement as NSString).length)
         for _ in 0..<10 {
+            heartbeat()
             if let now = text() {
-                if now == written { return true }
+                if now == written { return .written }
                 if let a = TextWindow.alignment(old: written, new: now, evenWhenSmall: true), a.edit == nil,
                    NSLocationInRange(writtenRange.location, a.overlap),
                    NSMaxRange(writtenRange) <= NSMaxRange(a.overlap), a.overlap.length >= 200 {
                     Log.write("edit @\(range.location)+\(range.length): written; the text around the caret moved "
                               + "(\(a.shift >= 0 ? "+" : "")\(a.shift)) right after it")
-                    return true
+                    return .written
                 }
             }
             Thread.sleep(forTimeInterval: 0.05)
         }
-        return false
+        return outcome
     }
 
     /// The copy holds a window of whole paragraphs that Docs moves on its own (a write near the top shrank it from
@@ -156,7 +157,6 @@ final class MirrorSurface: TextSurface {
     /// stopped every Apply all at its first write). The field is proven unchanged then, so Apply all skips that
     /// fix and goes on.
     var skipsUntouchedFailuresInApplyAll: Bool { true }
-    private(set) var lastWriteLeftFieldUntouched = false
     /// Docs also trims or adds one paragraph at an edge of its window between writes (2026-11-22: 93 characters
     /// left the end after the 16th write, and Apply all stopped). One `TextChange` describes that, so Apply all
     /// follows it: fixes it touches leave, the rest keep going. Every write still needs the copy to hold exactly
@@ -506,13 +506,16 @@ struct MirrorStrategy: SurfaceStrategy {
 }
 
 extension MirrorParts {
-    /// One set of parts per editor page, kept while the same page is focused (main thread only).
+    /// One set of parts per editor page, kept while the same page is focused.
+    private static let cacheLock = NSLock()
     nonisolated(unsafe) private static var last: (root: AXUIElement, parts: MirrorParts)?
 
     static func cached(root: AXUIElement) -> MirrorParts {
-        if let last, CFEqual(last.root, root) { return last.parts }
+        if let hit = cacheLock.withLock({ last.flatMap { CFEqual($0.root, root) ? $0.parts : nil } }) {
+            return hit
+        }
         let p = MirrorParts(root: root)
-        last = (root, p)
+        cacheLock.withLock { last = (root, p) }
         return p
     }
 }

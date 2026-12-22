@@ -189,10 +189,11 @@ public enum EditFilter {
         return wordBefore && wordAfter
     }
 
+    private static let numberRegex = try! NSRegularExpression(pattern: "[+\\-−$€£¥#~]?\\d+(?:[.,:/]\\d+)*[%+]?")
+
     /// Numbers with their sign or currency, separators and a trailing % or +: "500,000+", "$5", "10:30", "-6", "3/4".
-    static func numberRanges(in text: String) -> [NSRange] {
-        let re = try! NSRegularExpression(pattern: "[+\\-−$€£¥#~]?\\d+(?:[.,:/]\\d+)*[%+]?")
-        return re.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map(\.range)
+    public static func numberRanges(in text: String) -> [NSRange] {
+        numberRegex.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map(\.range)
     }
 
     static func digits(_ s: String) -> String { String(s.unicodeScalars.filter { CharacterSet.decimalDigits.contains($0) }.map(Character.init)) }

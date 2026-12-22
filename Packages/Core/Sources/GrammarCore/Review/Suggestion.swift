@@ -221,6 +221,44 @@ public enum SuggestionValidator {
         return .accepted(clean)
     }
 
+    /// Lightweight re-check for edits that already passed `validate(...)` during locate: verifies the range still
+    /// matches `text`, enforces current `protected` ranges and `protectedWords` (e.g. after cache hit or setting
+    /// change), without re-running full number/citation/proper-name regex scans.
+    public static func revalidateProtected(_ edit: Edit, category: FixCategory, in text: String,
+                                           protected: [NSRange] = [], protectedWords: [String] = []) -> Edit? {
+        let ns = text as NSString
+        guard edit.range.location >= 0, NSMaxRange(edit.range) <= ns.length,
+              ns.substring(with: edit.range) == edit.original,
+              edit.original != edit.replacement else { return nil }
+        var working = edit
+        if category == .translation {
+            let others = protected.filter { !AdvancedCheck.containsChinese(ns.substring(with: $0)) }
+            for tokenRange in others where ProtectedTokens.touches(working.range, [tokenRange]) {
+                let token = ns.substring(with: tokenRange)
+                let contained = tokenRange.location >= working.range.location
+                    && NSMaxRange(tokenRange) <= NSMaxRange(working.range)
+                guard contained, working.replacement.contains(token) else { return nil }
+            }
+        } else if ProtectedTokens.touches(working.range, protected) {
+            if let trimmed = trimUnchangedOuterTokens(working, in: ns),
+               !ProtectedTokens.touches(trimmed.range, protected) {
+                working = trimmed
+            } else {
+                return nil
+            }
+        }
+        if !protectedWords.isEmpty {
+            let origLower = working.original.lowercased()
+            let replLower = working.replacement.lowercased()
+            for word in protectedWords.map({ $0.lowercased() }).filter({ !$0.isEmpty })
+            where containsWord(word, in: origLower) && !containsWord(word, in: replLower) {
+                return nil
+            }
+        }
+        working.original = ns.substring(with: working.range)
+        return working
+    }
+
     /// Trims identical leading and trailing whitespace-delimited tokens from `edit` while keeping a non-empty
     /// changed span. Used when an LLM includes an unchanged protected token (e.g. a URL or identifier) at the
     /// edge of its quote for uniqueness.

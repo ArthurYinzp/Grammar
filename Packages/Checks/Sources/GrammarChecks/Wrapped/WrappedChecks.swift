@@ -28,9 +28,7 @@ public struct ProofreadCheck: Check {
     }
 
     public func run(_ input: CheckInput) async throws -> CheckOutput {
-        if let client { await pipeline.setClient(client, sameModel: true) }
-        if let options { await pipeline.setOptions(options) }
-        let r = try await pipeline.check(input.text, scope: scope)
+        let r = try await pipeline.check(input.text, scope: scope, options: options, client: client)
         let findings = r.edits.map { e -> Finding in
             let c = FixClassifier.classify(e, in: input.text)
             return Finding(edit: e, category: c, reason: FixClassifier.reason(for: e, category: c, in: input.text), check: .proofread)
@@ -45,19 +43,25 @@ public struct ProofreadCheck: Check {
 public struct DeepSeekAdvancedCheck: Check {
     public let client: any JSONCompleting
     public let lanes: Int
+    public let provider: String
+    public let checker: AdvancedChecker?
 
-    public init(client: any JSONCompleting, lanes: Int = 1) {
+    public init(client: any JSONCompleting, lanes: Int = 1, provider: String = "deepseek",
+                checker: AdvancedChecker? = nil) {
         self.client = client
         self.lanes = max(1, lanes)
+        self.provider = provider
+        self.checker = checker
     }
 
     public var descriptor: CheckDescriptor {
         CheckDescriptor(id: .dualReview, output: .findings, scope: .paragraph, trigger: .onDemand,
-                        engine: .cloudLLM, privacy: .sendsTo(provider: "deepseek"), priority: -1)
+                        engine: .cloudLLM, privacy: .sendsTo(provider: provider), priority: -1)
     }
 
     public func run(_ input: CheckInput) async throws -> CheckOutput {
-        let result = try await AdvancedChecker(client: client, lanes: lanes).check(
+        let active = checker ?? AdvancedChecker(client: client, lanes: lanes)
+        let result = try await active.check(
             input.text, within: input.within, protectBlocks: input.protectBlocks,
             context: input.context.advancedContext)
         let findings = result.fixes.map { fix in

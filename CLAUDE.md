@@ -12,7 +12,7 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 
 - **Hotkey:** **⌃⌥G** checks the focused field, or the selection if there is one.
 - **One-shot manual review:** a hotkey check waits for the base pipeline, enabled writing/span checks and the remote reviewer, merges them, and consolidates non-overlapping pending fixes within each sentence into one edit before opening the review. Applying Grammar's own fixes does not immediately re-check the corrected sentence; a live re-check runs only after the user types again.
-- **Automatic check** (`ActiveSurfaceHub` / `FocusTracker`, needs a usable model and "Underline mistakes as I type"): one shared AX observer captures an immutable text/selection snapshot per focus or edit event; caret-only moves reuse the text and refresh only the selection. The focused editable text area is checked after a typing pause or on focus. Underlines only; Esc mutes the field until focus moves; ignored fixes stay ignored (`IgnoredFixes`).
+- **Automatic check** (`ActiveSurfaceHub` / `FocusTracker`, needs a usable model and "Underline mistakes as I type"): one shared AX observer captures an immutable text/selection snapshot per focus or edit event; caret-only moves reuse the text and refresh only the selection. The focused editable text area is checked after a typing pause or on focus. Underlines only; Esc mutes the field until focus moves; ignored fixes stay ignored (`SuppressionStore`).
 - **Live review:** after a whole-field check, typing keeps the review: fixes follow the text and edited sentences are checked again after a pause (`CheckScheduler`). With a selection, typing ends the review.
 - **Fix keys** (defaults; every one can be changed in Settings › Shortcuts, `PopupKeyMap` in Core): ⏎ applies all, ⇧⏎ this one, ⇥ ignores, ← → move, Esc closes. Esc with no popup, or leaving the field, clears the underlines.
 - **Skipped automatically:** single-line fields (except prose fields that only report as single-line: the Messages composer, Reminders titles and notes; `AX.isProseTextField`), apps set to Manual or Off (`AppRules`: terminals and code editors Manual, password managers and remote desktops Off), fields that hold nothing but code (`CodeDetector`; a field with prose and code is checked, its code blocks protected), and text that isn't English (`CheckOptions.skips`, from `LanguageDetector`'s sentence labels): Grammar checks English only.
@@ -28,8 +28,8 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 ### UI
 
 - **Popups** (Settings › General): glass card, anchored bubble, or island (a dark capsule under the menu bar that takes ⏎ ⇧⏎ ⇥ ← → Esc and passes other keys on). Card and bubble show messages and the done line as glass toasts.
-- **Menu bar:** left-click opens the popover (status, Check focused field, Underline as I type, Pause in {App}, Improve, model row, and Ollama monitor when Ollama is enabled); right-click opens the context menu.
-- **Settings** (⌘,): General, Appearance (`ColorTone`, `DS.tone`; popup opacity `DS.popupOpacity`, underline wave `DS.underlineCurve`), Writing, Skills, Models (Apple Intelligence; Ollama; DeepSeek key, model, balance), Apps (On / Casual / Manual / Off), Shortcuts, Privacy, About.
+- **Menu bar:** left-click opens the popover (status, Check focused field, Underline as I type, Pause in {App}, Improve, model row); right-click opens the context menu.
+- **Settings** (⌘,): General, Appearance (`ColorTone`, `DS.tone`; popup opacity `DS.popupOpacity`, underline wave `DS.underlineCurve`), Writing, Skills, Models (Apple Intelligence; DeepSeek key, model, balance), Apps (On / Casual / Manual / Off), Shortcuts, Privacy, About.
 - **Skills** (Settings › Skills): editable `*.skill.json` files in `~/Library/Application Support/Grammar/Skills`, shipped from `GrammarChecks/Resources/Skills`. Schema v1 has `phrase`, `term` and ICU `regex` classes, optional `before`/`after` context regexes and alternative replacements. More than 350 bundled English rules cover spelling, grammar, punctuation, email clarity/tone, conciseness, business and academic wording, inclusive language, plain language and repetition. `SkillCatalog` validates and precompiles rules; `SkillCheck: ParagraphCheck` runs them through the same registry, protected-token filters and cache as built-in checks. `SkillsStore` seeds bundled files, keeps unmodified built-ins updated, preserves user edits, watches the folder and is the single activation point. Algorithmic checks (email structure, writing reports, readability metrics, citations, AI-style signals, cloud prompts) stay in the app engine.
 - **English only:** the interface and the checks are English. `LanguageDetector` is only a generic boundary check: English enters the check, clearly non-English text is skipped (`TextLanguage`: english, other, unsure), and ambiguous/short text stays on the English path. There are no per-language thresholds or language-specific post-filters.
 - **Writing settings:** the English variant (US/UK) picks the prompt once per session. Check for, Casual mode and Protect names/code/links are post-filters on the reply (`EditFilter`), never prompt text. Oxford comma (default off) is one too: off drops fixes that add a serial comma, on keeps them and drops removals (`SerialComma`).
@@ -54,7 +54,7 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 
 ### Paragraph actions (`Paragraph/`)
 
-- A thin bar on the left of the paragraph with the caret (`ParagraphGutterController`, subscribed to the shared `ActiveSurfaceHub` snapshots; Settings › General, default on; On and Casual apps) or ⌃⌥P opens a streamlined list (`ParagraphActionsController`, `ParagraphActionMenu`): 2 checks (AI rate and humanize, Reader reactions) and 5 rewrites (Improve, Shorter, Formal, Casual, Academic). No text bounds: no bar, ⌃⌥P only. The paragraph goes to the selected remote model (Ollama or DeepSeek) only when an action is chosen; without one the list is off.
+- A thin bar on the left of the paragraph with the caret (`ParagraphGutterController`, subscribed to the shared `ActiveSurfaceHub` snapshots; Settings › General, default on; On and Casual apps) or ⌃⌥P opens a streamlined list (`ParagraphActionsController`, `ParagraphActionMenu`): 2 checks (AI rate and humanize, Reader reactions) and 5 rewrites (Improve, Shorter, Formal, Casual, Academic). No text bounds: no bar, ⌃⌥P only. The paragraph goes to DeepSeek only when an action is chosen; without a saved key the list is off.
 - Each action is a `ParagraphAction` (`Packages/Checks/Sources/GrammarChecks/Paragraph`, one file per kind, listed in `ParagraphActionRegistry`). `ParagraphVersions.usable` drops versions that lose a link, code or mention. Replace writes through `TextSurface.replace`, only while the field still holds exactly the text the list was opened on.
 
 ### Updates
@@ -88,71 +88,41 @@ App/Sources/Grammar/             menu-bar app (AppKit + SwiftUI), target "Gramma
     CheckCoordinator      the hotkey check (⌃⌥G): gates → snapshot → pipeline, checks, review → opens a review or says why not
     ActiveSurfaceHub      one shared FocusTracker; caches and broadcasts immutable text/selection snapshots with a generation
     AutomaticCheck        checking while typing: consumes shared snapshots, CheckScheduler, mute, learned Manual
-    ChecksController      what a check is made of (pipeline, AdvancedChecker, span checks), the user's filters, late findings (`follow`)
+    ChecksController      what a check is made of (pipeline, AdvancedChecker, span checks), the user's filters, late findings (`follow` via `ReviewFollowTarget`)
+    SurfaceWriteCoordinator  shared safe-write wrapper (`KeyGuard` + `Clipboard` + off-screen sync + `noteOwnWrite`)
+    AIRiskOverlay         shared AI-risk sentence overlay, `HighlightPanel`, and `AIHighlightLayout`
     SnippetExpander       ⌃⌥E
     MessagePresenter      toasts, or messages in the island; owns both panels
     (views and panels)    GlassCardView, BubbleView, IslandView, PopupController, UnderlineOverlay, ToastPanel, FieldWatcher, KeyGuard, Panels
-  Review/                 one finished check on screen; the only code that writes fixes into a field
+  Review/                 one finished check on screen
     ReviewSession         its state (a value: snapshot, FixList, mode, live)
-    ReviewController      opening, popups, navigation, ending; +Underlines (measure, redraw, watcher events), +Live (typing), +Apply (writes)
-    FocusGrace            waits for focus to settle on a surface
+    ReviewRuntime         per-session transient timers/watchers (`ReviewSessionRuntime`) and shared `EarlyTranslationTracker`
+    ReviewCardBuilder     pure builders for `CardState` and `IslandReview`
+    ReviewController      opening, popups, navigation, ending; +Underlines (measure, redraw, watcher events), +Live (typing), +Apply (writes), +Suppressions (ignore/mute/dictionary)
+    FocusGrace            cancellable `FocusGraceToken` waiting for focus to settle on a surface
   Paragraph/              the bar beside the caret's paragraph, its action list and result card (⌃⌥P)
   Skills/                 SkillsStore: Application Support folder, bundled-file sync, live reload, activation, Settings actions
-  Models/                 ModelController (backend choice, Apple availability, DeepSeek key, balance, test), AppleIntelligence, APIKeyStore
-  Surface/                reading and writing fields: Accessibility (AX, Clipboard, Log), TextSurface + SurfaceResolver and one file per
-                          strategy (Composite, NestedBlocks, GeckoBlocks, Mirror, MarkerEditor, DormantCanvas), RichText, quirks, FieldProbe
+  Models/                 ModelController (backend choice, `DisplayInfo`, Apple availability, DeepSeek key, balance, test), AppleIntelligence, APIKeyStore
+  Surface/                reading and writing fields: Accessibility (AX, Clipboard), `WriteOutcome` + `SurfaceCapabilities` + `TextSurface` + `SurfaceResolver`,
+                          `SurfaceRuntimeCache` (`AXElementRingBuffer`, `SurfaceProcessCleanup`, `AXGeometry`), and one file per strategy
+                          (Composite, NestedBlocks, GeckoBlocks, Mirror, MarkerEditor, DormantCanvas), RichText, quirks, FieldProbe
   MenuBar/                MenuBarController (icon, menu, popover, status), StatusItem, PopoverView
   Windows/                SettingsController, OnboardingController, WhatsNewController: when each window opens and what its actions do
-  Settings/ Onboarding/ WhatsNew/ Updates/ Insights/   the windows and their views (including Panes/SkillsPane), AppSettings, UpdateController (Sparkle), InsightsController (⌃⌥D)
+  Settings/ Onboarding/ WhatsNew/ Updates/ Insights/   the windows and their views (`DocumentModel`, `DocumentPanelView` + `Insights/Tabs/*`, `Panes/SkillsPane`), AppSettings, UpdateController (Sparkle), InsightsController (⌃⌥D)
   System/                 ShortcutController + HotKey, WorkspaceMonitor (front app, Spaces, displays), AccessibilityAccess, LoginItem,
-                          SingleInstance, LegacyMigration
+                          SingleInstance, LegacyMigration, Log
   Design/                 tokens, glass, shared components, DEBUG gallery
 App/Tests/GrammarTests/          review and settings tests on a field in memory (`FakeSurface`): no permission, no model
 Packages/Checks/Sources/GrammarChecks/
   Skills/Skill.swift            SkillDocument/Codable schema, validation, precompiled matchers, SkillDefinition and SkillCheck
   Skills/SkillCatalog.swift     folder loading, per-file errors, BundledSkills resource discovery
   Resources/Skills/             README, _template.skill.json, inclusive-language.skill.json, plain-language.skill.json
-Packages/Core/Sources/GrammarCore/        pure Swift, no AppKit, unit-tested
-  Prompt.swift                  the benchmarked few-shot system prompt, with the scoped UK line (`system(for: EnglishVariant)`)
-  Suggestion.swift              `FixSeverity`, dynamic `AdvancedPromptContext`, and the deterministic `SuggestionValidator` shared by all LLM paths
-  LLMClient.swift               `Corrector` protocol; minimal OpenAI-compatible chat client for benchmark runners and tests; detects truncated replies
-  AppleModel.swift              Apple's on-device model (macOS 26+, weak-linked `FoundationModels`): `AppleModelAvailability`, `AppleModelError` (fatal or skip), `AppleModelClient`, output cap and truncation rule
-  ModelBackend.swift            `ModelSource` (local / apple / cloud), `ModelBackend.choose` (which backend a check uses, or why none), `freshInstallSource` (Apple's model as the fresh-install default)
-  OllamaClient.swift            remote Tailscale Ollama client (`POST /api/chat`, non-streaming, `think:false`), wake/status, `Corrector` + `RemoteChatClient`
-  CloudCatalog.swift            CloudProvider (base URL, key shape) and the cloud models (reasoning/temperature settings, benchmark)
-  PostFilter.swift              clean wrappers, similarity guard (Ratcliff/Obershelp = difflib), style-only filter
-  Diff.swift                    word-level diff → UTF-16 `Edit`s
-  ProofreadEngine.swift         ProofreadEngine: paragraph chunks → model → filters → edits
-  CheckPipeline.swift           sentence cache (only changed sentence runs go to the model), cursor-first order, scope; CheckScheduler (typing pause, stale-pass cancel)
-  FixList.swift                 fixes in any order (UTF-16 range shifting), n of N, card swap text and underline range (FixDisplay); live review: textEdited, reconcile, followParagraphs / relocate (documents of paragraph fields); Apply all groups (one write per paragraph run)
-  IgnoredFixes.swift            fixes the user ignored, by sentence, so later checks leave them out
-  ClipboardLease.swift          when the user's clipboard is saved around a paste fallback and when it goes back (once per apply, only while it still holds Grammar's paste), pure state for `Clipboard`
-  PasteOnlyFields.swift         field kinds (pid, role, DOM classes) that ignore the Accessibility write and take only a paste (Slack), learned while running so later writes paste at once (`PasteOnly` in the app)
-  TextChange.swift              one contiguous change between two field values (common prefix/suffix, surrogate-safe)
-  ScrollChange.swift            `ScrollChangeDetector`: a text change right after a scroll with no key pressed (a field that holds only the lines near the screen), and how long to wait until the field rests before showing underlines (`settleDelay`)
-  MirrorGeometry.swift          maps rects of an off-screen text copy onto the screen through the caret: zoom, line spacing (learned from caret samples), the caret page's text area
-  TextWindow.swift              how two reads of a field that holds a window of whole paragraphs line up (shift, overlap, one edit inside)
-  BlockBreaks.swift             a value whose blocks touch with no separator (Gecko): `text` with a `\n` added at each break, range mapping both ways, `writable` (no write over a break; an insertion at a block's edge takes a neighbour character along)
-  CanvasShape.swift             which focused element is a document canvas that hides its text until asked (Pages, Word), used by `CanvasWake`
-  BlockListShape.swift          which text areas are the blocks of one document in a block editor (editable text areas under the highest list below the contenteditable root, code blocks left out), pure rule on an abstract tree, used by `NestedBlocksStrategy`
-  ParagraphFieldShape.swift     which sibling text fields are the paragraphs of one document (unlabelled, childless text areas stacked top to bottom), used by `SiblingParagraphsStrategy`
-  SharedTextOffset.swift        a field's offset into a shared text: range mapping both ways, the proof rule (`AXStringForRange` at the shared start reads the field's own value, at 0 not)
-  SegmentMap.swift              a document made of several text fields (paragraph per element): joined text, document ↔ segment-local ranges
-  TextLeafMap.swift             lines up a rich editor's static-text leaves with its AXValue (UTF-16), splits ranges into leaf-local pieces
-  FixCategory.swift             diff classifier (spelling / grammar / clarity / punctuation) + reason templates
-  CheckOptions.swift            EnglishVariant, CheckLevel, PromptChoice (what picks the prompt and keys the sentence cache), CheckOptions (the settings a check uses)
-  EditFilter.swift              settings post-filters on edits: casual text, slang, UK collective nouns, Oxford comma, capitals and a final period added to text written in lowercase, word-level language leaks (`leaksLanguage`), check level
-  SerialComma.swift             Oxford comma: spot an edit that only adds or removes a serial comma (plain-text list shape, precision-first)
-  ProtectedTokens.swift         URLs, emails, @mentions, #tags, code, paths, identifiers, emoji, non-Latin words; `extra:` merges in the code blocks `CheckPipeline` / `ProofreadEngine` find once per check (off for a selection, `Scope.protectBlocks`)
-  AppRules.swift                AppMode (on / casual / manual / off), the built-in skip list (terminals and code editors, password managers, remote desktops) with default modes, chat apps; CodeAppLearner (learned Manual: 3 code fields, no prose); the user's choice always wins
-  CodeDetector.swift            precision-first line shapes: `scan` returns the verdict (a field that is code), the code blocks (runs of code lines with at least two strong lines, one blank line may sit inside; `blocks(in:)` on the whole text) and whether real prose is left outside them; the automatic check skips only a field that is code and nothing else (`skipsAutomaticCheck`)
-  LanguageGate.swift            the first language rules (NLLanguageRecognizer, precision first: English function words, blanking code and links); `foreignRanges` reports what a check skips (for `eval/language_report.py`)
-  TextLanguage.swift            `TextLanguage` (English, other, unsure) and `LanguageDetector`: a generic English-only boundary, not per-language detection. English and ambiguous/short text stay on the English path; clearly non-English text is never sent. Per-sentence fallbacks keep mixed paragraphs bounded without any language-specific filters
-  RewriteDetector.swift         rewrite detection (guards measured with `eval/rewrite_report.py`)
-  SpellingVariant.swift         US/UK respelling pairs (never respell a correct word into the other variant)
-  UpdateRules.swift             `UpdateFeed` (a valid feed address + public key), `UpdateTiming` (when an automatic install may run), `UpdateNudge` (popup badge: pill, banner from day 7, version order), `UpdateText` (all update strings)
-  WhatsNew.swift                What's new entries (`whatsnew.json`), `releases(from:to:)` (skipped versions included), `decide` (once per version, silent on a fresh install or downgrade), `history` (the changelog)
-  PopupKeyMap.swift             `Shortcut` (key code, Carbon modifiers, label) and the popup keys: matching (keypad Enter, ↑ ↓ aliases, ⌘ leniency), recording rules and conflicts, key-guard roles
+Packages/Core/Sources/GrammarCore/        pure Swift, no AppKit, unit-tested, organized by domain:
+  Engine/       Prompt, ProofreadEngine, GrammarRules, CheckPipeline, SentenceSplitter, CheckScheduler, Diff, PostFilter, EditFilter, EditGuard, SerialComma, RewriteDetector, SpellingVariant, ProtectedTokens, CodeDetector, LanguageGate, TextLanguage (`ScriptChecks`), QuoteFolding, TextChange
+  Models/       LLMClient, LLMJSON, ChatCompletionsClient, AppleModel, ModelBackend, CloudCatalog, DeepSeekBalance
+  Review/       FixMeta, FixList (+Consolidate, +Live, +Paragraphs), FixDisplay, FixCategory, ConflictArbiter, Suggestion, AdvancedCheck, WritingPolicy, CheckOptions, SuppressionStore
+  SurfaceLogic/ BlockBreaks, BlockListShape, CanvasShape, MarkerEditorShape, MirrorGeometry, ParagraphBreakMap, ParagraphFieldShape, ParagraphLabels, PasteOnlyFields, ScrollChange, SegmentMap, SharedTextOffset, TextLeafMap, TextWindow
+  AppLogic/     AppRules, ClipboardLease, KeyGuardPolicy, PopupKeyMap, UpdateRules, WhatsNew
 Packages/Core/Tests/            Swift Testing suites
 App/Info.plist                  bundle ID com.arthuryin.grammar, LSUIElement, CFBundleIconFile AppIcon
 App/Art/                        icon and DMG background sources (SVG) and rendered files
@@ -201,7 +171,7 @@ Run `swift build` and `swift test` after every change. For app changes, also run
 - **All ranges are UTF-16 `NSRange`**, because the Accessibility API uses UTF-16. Emoji break anything else.
 - **Never write text you haven't verified.** `AX.replace` checks the original is still at the range before writing, proves the selection (`AX.select(el, range, in:)`: the selected text must be the original; Chrome's selection read-back lies), and checks the prefix after. The paste fallback runs only when the field is unchanged, still focused, and its app is frontmost. The user's clipboard goes back after every apply that pasted (`Clipboard.holding` / `begin`+`end` around any new paste path), never left holding Grammar's text. Truncated or too-different model replies are rejected. Don't weaken these checks.
 - **Privacy:** never read `AXSecureTextField` fields or anything while `IsSecureEventInputEnabled()`. No telemetry. Logs are off by default (`logEnabled`); when on they stay local, and text snippets are a second switch, also off by default (`Log.snippet`, `Log.pair`).
-- **Cloud (BYOK) and Ollama:** automatic/hotkey text leaves the Mac only with a remote Ollama URL or a saved DeepSeek key and `onlineChecksEnabled` on; document and paragraph buttons are explicit user-initiated sends. DeepSeek has no zero data retention; Settings › Models and Settings › Privacy say so. API keys live only in the Keychain (`APIKeyStore`), never in UserDefaults, logs or toasts.
+- **Cloud (BYOK):** automatic/hotkey text leaves the Mac only with a saved DeepSeek key and `onlineChecksEnabled` on; document and paragraph buttons are explicit user-initiated sends. DeepSeek has no zero data retention; Settings › Models and Settings › Privacy say so. API keys live only in the Keychain (`APIKeyStore`), never in UserDefaults, logs or toasts.
 - **Signing:** `make-app.sh` signs with the keychain's Developer ID Application identity (hardened runtime + secure timestamp) when there is one, else with `Local Code Signing` (docs/self-signed-certificate.md). Keep one identity per Mac: switching, or ad-hoc (`-`), resets the Accessibility permission. The bundle ID is `com.arthuryin.grammar` and never changes once released (Sparkle refuses an update with another ID; it also resets Accessibility). `LegacyMigration` copies what older bundle IDs left without modifying them.
 - **Updates:** never start Sparkle in a build without a feed, and never let a found version open a window or take the keyboard while another app is in use (`UpdateController`). System profiling stays off. The update signing key is never in the repository; `test-update.sh` makes a throwaway one under `build/`.
 - The core package must stay free of AppKit, so it can be reused (Windows, a CLI, tests).

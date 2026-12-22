@@ -55,11 +55,30 @@ public struct PhraseRule: Hashable, Sendable {
         self.reason = reason
     }
 
-    /// Every match in `text`, with the replacement cased like the match.
-    public func matches(in text: String, caseSensitive: Bool = false) -> [(range: NSRange, original: String, replacement: String)] {
+    private static let regexCacheLock = NSLock()
+    nonisolated(unsafe) private static var regexCache: [String: NSRegularExpression] = [:]
+
+    private static func regex(for phrase: String, caseSensitive: Bool) -> NSRegularExpression? {
+        let key = (caseSensitive ? "1:" : "0:") + phrase
+        regexCacheLock.lock()
+        if let cached = regexCache[key] {
+            regexCacheLock.unlock()
+            return cached
+        }
+        regexCacheLock.unlock()
         let escaped = NSRegularExpression.escapedPattern(for: phrase).replacingOccurrences(of: " ", with: "\\s+")
         guard let re = try? NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}_\\-])\(escaped)(?![\\p{L}\\p{N}_\\-])",
-                                                options: caseSensitive ? [] : [.caseInsensitive]) else { return [] }
+                                                options: caseSensitive ? [] : [.caseInsensitive]) else { return nil }
+        regexCacheLock.lock()
+        if regexCache.count >= 512 { regexCache.removeAll() }
+        regexCache[key] = re
+        regexCacheLock.unlock()
+        return re
+    }
+
+    /// Every match in `text`, with the replacement cased like the match.
+    public func matches(in text: String, caseSensitive: Bool = false) -> [(range: NSRange, original: String, replacement: String)] {
+        guard let re = Self.regex(for: phrase, caseSensitive: caseSensitive) else { return [] }
         let ns = text as NSString
         return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { m in
             let original = ns.substring(with: m.range)

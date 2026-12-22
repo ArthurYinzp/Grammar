@@ -7,7 +7,12 @@ public protocol Corrector: Sendable {
     func correct(_ text: String, system: String) async throws -> LLMClient.Reply
 }
 
-/// A remote model that can both proofread text and perform JSON completions (DeepSeek, Ollama).
+/// What a remote client must do for structured checks and reviews: one completion, optionally JSON.
+public protocol JSONCompleting: Sendable {
+    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply
+}
+
+/// A remote model that can both proofread text and perform JSON completions (DeepSeek).
 public protocol RemoteChatClient: Corrector, JSONCompleting {}
 
 /// Minimal OpenAI-compatible chat client for local benchmark servers and tests.

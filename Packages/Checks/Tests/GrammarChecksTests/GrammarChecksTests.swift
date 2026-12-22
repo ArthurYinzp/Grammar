@@ -497,15 +497,17 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         }
         actor Counter { var n = 0; func add() { n += 1 } }
         let runs = Counter(), runner = CheckRunner(), check = Counting(runs: runs)
-        func found(_ words: [String]) async throws -> Int {
-            try await runner.run([check], on: CheckInput(text: "I saw teh cat.", context: CheckContext(
-                personalDictionary: PersonalDictionary(words)))).findings.count
+        let runFor: ([String]) async throws -> Int = { words in
+            let input = CheckInput(text: "I saw teh cat.", context: CheckContext(
+                personalDictionary: PersonalDictionary(words)))
+            let result = try await runner.run([check], on: input)
+            return result.findings.count
         }
-        #expect(try await found(["teh"]) == 0)
-        #expect(try await found([]) == 1)
+        #expect(try await runFor(["teh"]) == 0)
+        #expect(try await runFor([]) == 1)
         #expect(await runs.n == 2)
         // Adding a word only filters the cached answer.
-        #expect(try await found(["teh"]) == 0)
+        #expect(try await runFor(["teh"]) == 0)
         #expect(await runs.n == 2)
     }
 
@@ -517,10 +519,10 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         #expect(AIStyleSignals.analyse(Self.nonNative).hits.isEmpty)
     }
 
-    @Test func hitRangesAreWords() {
+    @Test func hitRangesAreWords() throws {
         let text = "It works. Moreover, it is fast."
         let r = AIStyleSignals.analyse(text)
-        let hit = try! #require(r.hits.first { $0.pattern == "stock-transition" })
+        let hit = try #require(r.hits.first { $0.pattern == "stock-transition" })
         #expect(sub(text, hit.range) == "Moreover")
     }
 
@@ -612,6 +614,89 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         #expect(calResidue >= 65)
     }
 
+    @Test func sentenceRiskTiersClusteringAndSafeguards() {
+        // Mixed paragraph: clean human sentence, single buzzword (low), antithesis medium sentence,
+        // and multi-family high-risk AI sentence + new meta-commentary / anaphoric-summary patterns.
+        let mixed = """
+        I took the 7:40 train to Cardiff and missed the first slide. \
+        The report is crucial for the committee. \
+        It is not just a budget update, but a change in policy. \
+        Moreover, it is worth noting that this plays a pivotal role in a vibrant landscape, underscoring our overarching goals. \
+        This underscores the key takeaways for everyone.
+        """
+        let r = AIStyleSignals.analyse(mixed)
+        #expect(r.sentenceAssessments.count == 5)
+        // Sentence 0: pure concrete human sentence stays 0 (low) even next to risky sentences.
+        #expect(r.sentenceAssessments[0].score == 0)
+        #expect(r.sentenceAssessments[0].level == .low)
+        #expect(r.sentenceAssessments[0].clusterBoost == 0)
+        // Sentence 1: single isolated buzzword stays low risk.
+        #expect(r.sentenceAssessments[1].level == .low)
+        // Sentence 2: single antithesis template is medium risk.
+        #expect(r.sentenceAssessments[2].level == .medium)
+        // Sentence 3: cross-family AI cluster is high risk.
+        #expect(r.sentenceAssessments[3].level == .high)
+        #expect(r.sentenceAssessments[3].score >= 65)
+        #expect(r.count("meta-commentary") == 1)
+        // Sentence 4: anaphoric-summary + vague-head-noun + neighbor cluster boost -> high risk.
+        #expect(r.count("anaphoric-summary") == 1)
+        #expect(r.count("vague-head-noun") == 1)
+        #expect(r.sentenceAssessments[4].clusterBoost > 0)
+        #expect(r.sentenceAssessments[4].level == .high)
+
+        // Human & non-native writing must have zero high/medium-risk sentences.
+        #expect(AIStyleSignals.analyse(Self.human).riskySentences.isEmpty)
+        #expect(AIStyleSignals.analyse(Self.nonNative).riskySentences.isEmpty)
+
+        // Academic sentence with standard transition + citations/metrics stays low risk.
+        let acad = "Moreover, hospital admission rates rose 14.2% between 2019 and 2023 (Smith, 2024)."
+        let acadReport = AIStyleSignals.analyse(acad, domain: .academic)
+        #expect(acadReport.sentenceAssessments.first?.level == .low)
+
+        // Chatbot residue forces immediate high-risk sentence level (>= 78).
+        let residue = AIStyleSignals.analyse("As an AI language model, I cannot verify your local file.")
+        #expect(residue.sentenceAssessments.first?.level == .high)
+        #expect((residue.sentenceAssessments.first?.score ?? 0) >= 78)
+    }
+
+    @Test func judgeProducesTieredSentenceRiskHighlights() async throws {
+        let text = """
+        I left the office at 5:15 before the rain started. \
+        It is not just a minor update, but a shift in how we schedule. \
+        Moreover, it serves as a testament to human ingenuity, highlighting our ability to adapt.
+        """
+        let client = FakeClient { _, _ in
+            #"""
+            {
+              "score": 68,
+              "confidence": 0.9,
+              "reason": "Mixed draft with two template-heavy sentences.",
+              "sentences": [
+                {
+                  "quote": "It is not just a minor update, but a shift in how we schedule.",
+                  "risk": 48,
+                  "patterns": ["not-just-but"],
+                  "rewrite": "This changes how we set the schedule."
+                },
+                {
+                  "quote": "Moreover, it serves as a testament to human ingenuity, highlighting our ability to adapt.",
+                  "risk": 92,
+                  "patterns": ["stock-transition", "copula-avoidance", "ing-tail"],
+                  "rewrite": "It also shows how well people adapt."
+                }
+              ]
+            }
+            """#
+        }
+        let out = try await AIJudgeCheck(client: client).run(CheckInput(text: text))
+        let insight = try #require(out.insights.first)
+        #expect(insight.highlights.count == 2)
+        #expect(insight.highlights[0].kind == "ai-medium")
+        #expect((insight.highlights[0].score ?? 0) >= 35 && (insight.highlights[0].score ?? 0) < 65)
+        #expect(insight.highlights[1].kind == "ai-high")
+        #expect((insight.highlights[1].score ?? 0) >= 65)
+    }
+
     @Test func humanizeSpanRoutes() {
         let composer = ReviewComposer(checks: [HumanizeSpan(), FluencySpan()], client: FakeClient { _, _ in "" })
         #expect(composer.system.contains("\"aistyle\""))
@@ -652,5 +737,28 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         #expect(AdvancedCheck.system.contains(ClaritySpan().instruction))
         #expect(AdvancedCheck.system.contains(AcademicSpan().instruction))
         #expect(AdvancedCheck.system.contains(TranslateSpan().instruction))
+    }
+
+    @Test func mergeUsesConflictArbiterSoErrorsBeatHigherPrioritySuggestions() {
+        let error = Finding(edit: Edit(range: NSRange(location: 0, length: 5), original: "aaaaa", replacement: "fixed"),
+                            category: .grammar, reason: "Grammar", check: .proofread, severity: .error)
+        let suggestion = Finding(edit: Edit(range: NSRange(location: 0, length: 5), original: "aaaaa", replacement: "polished"),
+                                 category: .clarity, reason: "Clarity", check: .clarity, severity: .suggestion, isRemote: true)
+        let merged = CheckRunner.merge([(0, [error]), (25, [suggestion])])
+        #expect(merged.count == 1)
+        #expect(merged[0].check == .proofread)
+        #expect(merged[0].edit.replacement == "fixed")
+        #expect(merged[0].alternatives == ["polished"])
+    }
+
+    @Test func insightShiftedPreservesHighlightScore() {
+        let original = Insight(check: .aiRate, highlights: [
+            Insight.Highlight(range: NSRange(location: 2, length: 10), kind: "ai-high", note: "stock", score: 78)
+        ])
+        let shifted = original.shifted(by: 15)
+        #expect(shifted.highlights.count == 1)
+        #expect(shifted.highlights[0].range == NSRange(location: 17, length: 10))
+        #expect(shifted.highlights[0].score == 78)
+        #expect(shifted.highlights[0].note == "stock")
     }
 }

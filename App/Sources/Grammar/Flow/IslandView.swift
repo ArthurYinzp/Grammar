@@ -459,6 +459,11 @@ final class IslandPanel {
         panel.setAccessibilityLabel("Grammar")
     }
 
+    deinit {
+        timer?.invalidate()
+        dismissMonitors.forEach { NSEvent.removeMonitor($0) }
+    }
+
     /// Review callbacks for the buttons (the keys go through `keys`).
     func setActions(applyAll: @escaping () -> Void, applyOne: @escaping () -> Void, skip: @escaping () -> Void) {
         actions.applyAll = { [weak self] in self?.makeKey(); applyAll() }

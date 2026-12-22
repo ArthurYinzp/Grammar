@@ -46,29 +46,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shortcuts = ShortcutController(settings: settings)
         models = ModelController(settings: settings)
         messages = MessagePresenter(settings: settings)
+        let surfaceHub = ActiveSurfaceHub(settings: settings)
+        self.surfaceHub = surfaceHub
         checks = ChecksController(settings: settings, models: models, messages: messages, targetBundle: {
             (workspace.targetApp ?? NSWorkspace.shared.frontmostApplication)?.bundleIdentifier
         }, skills: skills)
-        review = ReviewController(settings: settings, messages: messages, checks: checks, updateBadge: { updates.popupBadge() })
-        checks.review = review
+        review = ReviewController(settings: settings, messages: messages, checks: checks,
+                                  surfaceHub: surfaceHub, updateBadge: { updates.popupBadge() })
         coordinator = CheckCoordinator(settings: settings, models: models, checks: checks, messages: messages, review: review)
-        let surfaceHub = ActiveSurfaceHub(settings: settings)
-        self.surfaceHub = surfaceHub
-        review.surfaceHub = surfaceHub
         automatic = AutomaticCheck(settings: settings, models: models, checks: checks, messages: messages, review: review,
                                    surfaceHub: surfaceHub)
-        insights = InsightsController(settings: settings, models: models, messages: messages, skills: skills)
-        insights.surfaceHub = surfaceHub
+        insights = InsightsController(settings: settings, models: models, messages: messages, skills: skills,
+                                      surfaceHub: surfaceHub)
         snippets = SnippetExpander(settings: settings, messages: messages)
         let models = models
-        paragraphs = ParagraphActionsController(settings: settings, messages: messages,
-                                                client: { models.onDemandClient() },
-                                                providerName: { models.onDemandProviderName },
-                                                modelName: { models.remoteModelName })
-        gutter = ParagraphGutterController(settings: settings, messages: messages, actions: paragraphs,
+        let paragraphs = ParagraphActionsController(settings: settings, messages: messages,
+                                                    client: { models.onDemandClient() },
+                                                    providerName: { models.onDemandProviderName },
+                                                    modelName: { models.remoteModelName })
+        self.paragraphs = paragraphs
+        gutter = ParagraphGutterController(settings: settings, messages: messages,
+                                           menu: .init(isOpen: { paragraphs.isOpen },
+                                                       open: { paragraphs.open($0) },
+                                                       close: { paragraphs.close() }),
                                            surfaceHub: surfaceHub)
         whatsNew = WhatsNewController(settings: settings, messages: messages)
         super.init()
+        settings.applyAppearanceGlobals()
     }
 
     // MARK: Lifecycle
@@ -182,6 +186,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if self.review.session?.island == true { self.review.cancel() } else if self.review.isShowingPopup { self.review.closeCard() }
         }
         paragraphs.onOpenModels = { [weak self] in self?.settingsWindow.show(pane: .models) }
+        paragraphs.onClose = { [weak self] in self?.gutter.refresh(after: 0.1) }
+        paragraphs.onReplaced = { [weak self] pid, element, surface, expectedText in
+            self?.surfaceHub.noteOwnWrite(pid: pid, element: element, surface: surface, expectedText: expectedText)
+        }
 
         messages.onGrantAccess = { [weak self] in self?.access.request() }
         messages.onAccessMissing = { [weak self] in self?.access.watch() }
@@ -229,10 +237,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         on(settings.$paragraphBar) { $0.gutter.update() }
         on(settings.$appModes) { $0.appModesChanged() }
         on(settings.$cloudModelIDs) { $0.refreshStatus() }
-        on(settings.$ollamaKeepAlive) {
-            $0.models.invalidateOllamaRequests()
-            $0.refreshStatus()
-        }
         // Writing/privacy settings: stop stale remote tasks and refresh idle automatic checks immediately.
         let refreshChecks: (AppDelegate) -> Void = { app in
             app.automatic.stop()
@@ -240,34 +244,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             app.refreshStatus()
             if app.review.session == nil { app.automatic.resume() }
         }
-        // Another engine or server: text on its way to the previous one stops too.
-        on(settings.$ollamaEnabled) {
-            if $0.settings.ollamaEnabled { $0.models.refreshOllamaStatus() }
-            refreshChecks($0)
-        }
-        on(settings.$ollamaBaseURL) {
-            $0.models.invalidateOllamaRequests()
-            refreshChecks($0)
-        }
-        on(settings.$ollamaModel) {
-            $0.models.invalidateOllamaRequests()
-            refreshChecks($0)
-        }
+        // Appearance & popup-key globals stay bound here rather than inside `AppSettings.init`/`didSet`,
+        // keeping isolated test `AppSettings(defaults:)` instances free of process-wide UI side effects.
+        on(settings.$popupKeys) { $0.settings.applyAppearanceGlobals() }
+        on(settings.$colorTone) { $0.settings.applyAppearanceGlobals() }
+        on(settings.$popupOpacity) { $0.settings.applyAppearanceGlobals() }
+        on(settings.$underlineCurve) { $0.settings.applyAppearanceGlobals(notifyUnderline: true) }
         on(settings.$englishVariant) {
             $0.models.prewarm()
             refreshChecks($0)
         }
-        on(settings.$improve, refreshChecks)
-        on(settings.$checkLevel, refreshChecks)
-        on(settings.$casualMode, refreshChecks)
-        on(settings.$protectTokens, refreshChecks)
-        on(settings.$oxfordComma, refreshChecks)
-        on(settings.$onlineChecksEnabled, refreshChecks)
-        on(settings.$enabledChecks, refreshChecks)
-        on(settings.$targetTone, refreshChecks)
-        on(settings.$dictionaryText, refreshChecks)
-        on(settings.$styleGuideText, refreshChecks)
-        on(settings.$skillToggles, refreshChecks)
+        settings.writingConfigDidChange
+            .sink { [weak self] in if let self { refreshChecks(self) } }
+            .store(in: &observers)
     }
 
     // MARK: Events that concern several controllers
@@ -285,7 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let s = review.session {
             let id = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier
             // Off ends any review; Manual ends an automatic one (it only follows apps that allow it).
-            if settings.effectiveAppMode(id) == .off || (s.auto && !settings.autoCheckAllowed(id)) { review.cancel() }
+            if settings.appMode(id) == .off || (s.auto && !settings.autoCheckAllowed(id)) { review.cancel() }
         }
         menuBar.refresh()
     }

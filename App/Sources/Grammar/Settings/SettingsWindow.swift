@@ -88,13 +88,13 @@ enum SettingsPane: String, CaseIterable, Identifiable {
             ["Skills", "Rules", "Template", "Regex", "Phrase", "Term", "Custom checks", "Reload", "JSON",
              "Inclusive language", "Plain language", "Edit rule"]
         case .models: ["Model", "Apple Intelligence", "Built in", "Dual mode", "Cloud", "API key", "BYOK", "DeepSeek",
-                       "Ollama", "Balance", "Top up", "Complex grammar", "Long sentences"]
+                       "Balance", "Top up", "Complex grammar", "Long sentences"]
         case .apps: ["Check text in", "Casual", "Manual", "Off", "Add App", "Skipped by default", "Skip", "Terminal",
                      "Code editor", "IDE", "Password manager", "Remote desktop", "Code", "Password fields"]
         case .shortcuts: ["Global", "Check text", "Document panel", "Paragraph actions", "Expand snippet",
                           "Apply all fixes", "Apply this fix", "Skip", "Ignore", "Previous / next fix", "Close",
                           "Hotkey", "Keyboard shortcut", "Keyboard", "Restore Defaults"]
-        case .privacy: ["Text sent to the internet", "Text sent off this Mac", "Ollama", "DeepSeek", "Logs", "Diagnostics",
+        case .privacy: ["Text sent to the internet", "Text sent off this Mac", "DeepSeek", "Logs", "Diagnostics",
                         "Short text snippets in logs"]
         case .about: ["About", "Version", "Changelog", "Release notes", "Welcome Guide", "Licence", "License",
                       "GPL", "Meboki", "Report an Issue", "GitHub"]
@@ -127,9 +127,6 @@ struct SettingsActions {
     var testCloud: (CloudProvider) -> Void = { _ in }
     /// Fetches the DeepSeek balance again (`SettingsModel.balance`).
     var refreshBalance: () -> Void = {}
-    /// Refreshes or wakes the configured Ollama server (`SettingsModel.ollamaStatus`).
-    var refreshOllama: () -> Void = {}
-    var wakeOllama: () -> Void = {}
     /// System Settings › Apple Intelligence & Siri.
     var openAppleSettings: () -> Void = {}
     /// Opens the onboarding window.
@@ -178,8 +175,6 @@ final class SettingsModel: ObservableObject {
     @Published var cloudTest: [CloudProvider: CloudTestState] = [:]
     /// Apple's built-in model on this Mac (Settings › Models' built-in row).
     @Published var appleModel: AppleModelAvailability = .osTooOld
-    /// Remote Ollama server status (Settings › Models' Ollama row).
-    @Published var ollamaStatus = OllamaStatus.unknown
     var actions = SettingsActions()
     /// The DeepSeek balance (Settings › Models, `ModelController.refreshBalance`).
     @Published var balance: BalanceState = .unknown
@@ -188,6 +183,10 @@ final class SettingsModel: ObservableObject {
 
     init(pane: SettingsPane) {
         self.pane = pane
+    }
+
+    deinit {
+        toastHide?.cancel()
     }
 
     func showToast(_ kind: MessageKind, _ title: String) {
@@ -423,6 +422,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func close() { window?.performClose(nil) }
+
+    deinit {
+        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+    }
 
     static let defaultSize = NSSize(width: 800, height: 580)
     static let minSize = NSSize(width: 800, height: 500)

@@ -12,6 +12,8 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
     public var instanceCapacity: Int
     /// FIFO-ordered SHA-256 hashes of ignored instances.
     public private(set) var ignoredOrder: [String] = []
+    /// O(1) lookup index mirroring `ignoredOrder` (derived on decode, not serialized).
+    private var ignoredSet: Set<String> = []
     /// Muted `ruleID` values (e.g. `"email-tone/hope-email-finds-well"`, `"advanced:clarity"`).
     public private(set) var mutedRules: Set<String> = []
     /// Bundle ID → muted category raw values.
@@ -19,8 +21,21 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
 
     private static let windowRadius = 32
 
+    private enum CodingKeys: String, CodingKey {
+        case instanceCapacity, ignoredOrder, mutedRules, mutedCategoriesByApp
+    }
+
     public init(instanceCapacity: Int = 1000) {
         self.instanceCapacity = max(50, instanceCapacity)
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        instanceCapacity = max(50, try c.decodeIfPresent(Int.self, forKey: .instanceCapacity) ?? 1000)
+        ignoredOrder = try c.decodeIfPresent([String].self, forKey: .ignoredOrder) ?? []
+        ignoredSet = Set(ignoredOrder)
+        mutedRules = try c.decodeIfPresent(Set<String>.self, forKey: .mutedRules) ?? []
+        mutedCategoriesByApp = try c.decodeIfPresent([String: Set<String>].self, forKey: .mutedCategoriesByApp) ?? [:]
     }
 
     public var isEmpty: Bool {
@@ -32,20 +47,23 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
     // MARK: - Ignore once
 
     public mutating func ignoreInstance(_ edit: Edit, in text: String) {
-        guard let hash = Self.fingerprint(edit, in: text), !ignoredOrder.contains(hash) else { return }
+        guard let hash = Self.fingerprint(edit, in: text), ignoredSet.insert(hash).inserted else { return }
         ignoredOrder.append(hash)
         if ignoredOrder.count > instanceCapacity {
-            ignoredOrder.removeFirst(ignoredOrder.count - instanceCapacity)
+            let drop = ignoredOrder.count - instanceCapacity
+            for old in ignoredOrder.prefix(drop) { ignoredSet.remove(old) }
+            ignoredOrder.removeFirst(drop)
         }
     }
 
     public func isInstanceIgnored(_ edit: Edit, in text: String) -> Bool {
-        guard !ignoredOrder.isEmpty, let hash = Self.fingerprint(edit, in: text) else { return false }
-        return ignoredOrder.contains(hash)
+        guard !ignoredSet.isEmpty, let hash = Self.fingerprint(edit, in: text) else { return false }
+        return ignoredSet.contains(hash)
     }
 
     public mutating func clearIgnoredInstances() {
         ignoredOrder.removeAll()
+        ignoredSet.removeAll()
     }
 
     // MARK: - Mute rule
@@ -91,6 +109,7 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
 
     public mutating func resetAll() {
         ignoredOrder.removeAll()
+        ignoredSet.removeAll()
         mutedRules.removeAll()
         mutedCategoriesByApp.removeAll()
     }

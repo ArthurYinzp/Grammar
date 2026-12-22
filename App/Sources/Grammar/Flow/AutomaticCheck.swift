@@ -51,14 +51,14 @@ final class AutomaticCheck {
     /// The writing checks and DeepSeek's review of a text the base check found nothing in (`lookFurther`).
     private var furtherTask: Task<Void, Never>?
     /// Parallel Chinese translation review started as soon as the typing debounce fires, adopted on `done`.
-    private var earlyCloud: (text: String, task: Task<AdvancedChecker.Result, Error>)?
+    private let earlyCloud = EarlyTranslationTracker()
     /// Esc dismissed the underlines in this field: no automatic check there until focus moves.
     private var muted: TextSurface?
     /// Fields that counted for learned Manual this session, per app (compared with `CFEqual`, the last 50), so
     /// refocusing a field doesn't count again.
     private var learnSeen: [String: [AXUIElement]] = [:]
     /// The wait for focus to come back to the target (`focusChanged`).
-    private var graceWork: DispatchWorkItem?
+    private var graceWork: FocusGraceToken?
 
     init(settings: AppSettings, models: ModelController, checks: ChecksController, messages: MessagePresenter,
          review: ReviewPresenting, surfaceHub: ActiveSurfaceHub) {
@@ -81,7 +81,7 @@ final class AutomaticCheck {
     /// The tracker runs while "Underline mistakes as I type" is on. With Apple Intelligence available, checks
     /// stay on this Mac; with a saved DeepSeek key, DeepSeek alone or alongside Apple follows typing too.
     func update() {
-        if settings.effectiveUnderlineAsYouType {
+        if settings.underlineAsYouType {
             surfaceHub.setAutomatic(true)
         } else {
             surfaceHub.setAutomatic(false)
@@ -103,10 +103,10 @@ final class AutomaticCheck {
     func stop() {
         furtherTask?.cancel()
         furtherTask = nil
-        earlyCloud?.task.cancel()
-        earlyCloud = nil
+        earlyCloud.cancel()
         guard let scheduler else { return }
         let previous = chain
+        previous?.cancel()
         chain = Task {
             await previous?.value
             await scheduler.cancel()
@@ -179,7 +179,7 @@ final class AutomaticCheck {
     /// The gates of ⌃⌥G, checked before every automatic check, plus the automatic check's own: the field's app
     /// is in front, the app isn't a terminal or code editor, the user didn't dismiss the underlines here.
     private func allowed(_ t: Target) -> Bool {
-        settings.effectiveUnderlineAsYouType && AX.isTrusted(prompt: false) && isIdle
+        settings.underlineAsYouType && AX.isTrusted(prompt: false) && isIdle
             && NSWorkspace.shared.frontmostApplication?.processIdentifier == t.pid
             && settings.autoCheckAllowed(NSRunningApplication(processIdentifier: t.pid)?.bundleIdentifier)
             && muted.map({ !$0.owns(t.element) }) ?? true
@@ -216,10 +216,7 @@ final class AutomaticCheck {
         // What still runs is about the previous text.
         furtherTask?.cancel()
         furtherTask = nil
-        if earlyCloud?.text != text {
-            earlyCloud?.task.cancel()
-            earlyCloud = nil
-        }
+        earlyCloud.invalidateIfMismatch(with: text)
         let scan = CodeDetector.scan(text)
         if !t.judged, CodeAppLearner.isEvidence(scan.verdict, residualProse: scan.hasResidualProse) {
             t.judged = true
@@ -246,7 +243,7 @@ final class AutomaticCheck {
         let options = settings.checkOptions(for: NSRunningApplication(processIdentifier: t.pid)?.bundleIdentifier)
         // What's on screen around the caret; a scroll or the next edit brings the rest.
         // After typing (not on focus), a word the caret sits right after may be half typed: no fix for it yet.
-        let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled, isOllama: models.usingOllama)
+        let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
         let scope = CheckPipeline.Scope(cursor: snapshot.selection?.location,
                                         visible: t.surface.visibleCharacterRange(),
                                         maxLength: power.autoMaxLength,
@@ -271,7 +268,7 @@ final class AutomaticCheck {
         if let s = scheduler, pipeline === pipe { return s }
         stop()
         pipeline = pipe
-        let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled, isOllama: models.usingOllama)
+        let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
         let s = CheckScheduler(pipeline: pipe, delay: .milliseconds(power.debounceMilliseconds),
                                adaptiveDebounce: true,
                                onPassStart: { [weak self] text in
@@ -286,21 +283,12 @@ final class AutomaticCheck {
     /// Launches remote Chinese-to-English translation immediately when the debounce fires (in parallel with
     /// the base pipeline) so mixed or pure-Chinese text doesn't wait serially behind English proofreading.
     private func startEarlyTranslationIfNeeded(for text: String) {
-        guard AdvancedCheck.containsHan(text), let t = target, allowed(t), t.requested == text else { return }
-        if earlyCloud?.text == text { return }
-        guard let reviewer = checks.dualReviewer(for: text) else { return }
-        earlyCloud?.task.cancel()
-        let within = t.surface.visibleCharacterRange()
-        let context = checks.advancedContext(for: text)
-        earlyCloud = (text, Task { try await reviewer.check(text, within: within, context: context) })
+        guard let t = target, allowed(t), t.requested == text else { return }
+        earlyCloud.startIfNeeded(for: text, within: t.surface.visibleCharacterRange(), checks: checks)
     }
 
     private func takeEarlyCloud(for text: String) -> Task<AdvancedChecker.Result, Error>? {
-        guard let existing = earlyCloud else { return nil }
-        earlyCloud = nil
-        if existing.text == text { return existing.task }
-        existing.task.cancel()
-        return nil
+        earlyCloud.take(for: text)
     }
 
     /// Learned Manual: counts this field's verdict for its app (once per field). When the app has just been
@@ -349,7 +337,9 @@ final class AutomaticCheck {
             review.mergePass(edits: checks.usable(result.edits, in: pass), covered: result.covered)
             guard update.done else { return }
             if review.session?.live == false { review.startLive() }
-            if let s = review.session { checks.follow(pass, session: s.id, cloud: takeEarlyCloud(for: update.text)) }
+            if let s = review.session {
+                checks.follow(pass, target: .forReview(review, session: s.id), cloud: takeEarlyCloud(for: update.text))
+            }
             return
         }
 
@@ -363,7 +353,7 @@ final class AutomaticCheck {
             if update.done { lookFurther(pass, pipe: pipe, cloud: takeEarlyCloud(for: update.text)) }
         } else if let id = open(t, text: update.text, list: FixList(text: update.text, edits: edits), pipe: pipe,
                                 live: update.done), update.done {
-            checks.follow(pass, session: id, cloud: takeEarlyCloud(for: update.text))
+            checks.follow(pass, target: .forReview(review, session: id), cloud: takeEarlyCloud(for: update.text))
         }
     }
 
@@ -376,10 +366,9 @@ final class AutomaticCheck {
             settings.noteChecked(bundleID: id, name: app.localizedName ?? id)
         }
         checks.reviewStarts()
-        var s = ReviewSession(snapshot: snap, scopeLocation: 0, island: settings.effectivePopupStyle == .island,
+        var s = ReviewSession(snapshot: snap, scopeLocation: 0, island: settings.popupStyle == .island,
                               fieldText: snap.text, basis: snap.text, list: list,
                               modelName: models.activeName, cloudProvider: models.usingCloud ? settings.cloudModel.provider : nil,
-                              remoteName: models.usingOllama && !models.ollamaIsLoopback ? "Ollama" : nil,
                               checkDuration: max(0, Date().timeIntervalSince(requestedAt)),
                               liveEligible: true, pipeline: pipe, auto: true)
         s.aiRate = rate
@@ -446,7 +435,7 @@ final class AutomaticCheck {
                     if list.isEmpty { self.checks.cloudReviewFailed(error) }
                 }
             }
-            guard !list.isEmpty, let t = current() else { return }
+            guard (!list.isEmpty || rate?.hasHighlights == true), let t = current() else { return }
             _ = self.open(t, text: pass.text, list: list, pipe: pipe, live: true,
                           rate: rate, reviewProvider: reviewProvider, reviewModel: reviewModel)
         }

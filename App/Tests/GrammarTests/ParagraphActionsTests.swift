@@ -122,7 +122,7 @@ struct ParagraphActionsTests {
             func frame() -> CGRect? { visibleFrame() }
             func isOneTextRun(_ range: NSRange, text: String) -> Bool { true }
             func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
-                         pasteOnly: Bool, beforeKeystroke: () -> Void) -> Bool { false }
+                         pasteOnly: Bool, beforeKeystroke: () -> Void, heartbeat: () -> Void) -> WriteOutcome { .failed }
             var textFollowsScroll: Bool { true }
             func carry(_ list: inout FixList, to now: String) -> [Int: Int]? { nil }
             func learnTextFollowsScroll() {}

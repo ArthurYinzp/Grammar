@@ -203,6 +203,10 @@ final class PopupKeys {
 
     private var monitor: Any?
 
+    deinit {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+    }
+
     /// Starts handling keys aimed at `window` (a window number).
     func install(for window: @escaping () -> Int) {
         remove()

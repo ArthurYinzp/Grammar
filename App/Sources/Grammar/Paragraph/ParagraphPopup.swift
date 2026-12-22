@@ -47,6 +47,10 @@ final class ParagraphPopup {
         hosted.panel.setAccessibilityLabel(String(localized: "Grammar paragraph actions"))
     }
 
+    deinit {
+        monitors.forEach { NSEvent.removeMonitor($0) }
+    }
+
     var windowNumber: Int { panel.windowNumber }
     var window: NSWindow { panel }
 

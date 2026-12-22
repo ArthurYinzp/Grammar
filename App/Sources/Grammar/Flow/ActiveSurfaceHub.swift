@@ -56,7 +56,7 @@ final class ActiveSurfaceHub {
             let id = app.bundleIdentifier
             let automatic = self.automaticEnabled && self.settings.autoCheckAllowed(id)
             let gutter = self.gutterEnabled && self.settings.paragraphBar
-                && self.settings.effectiveAppMode(id).allowsAutoCheck
+                && self.settings.appMode(id).allowsAutoCheck
             return automatic || gutter
         }
     }
@@ -139,7 +139,7 @@ final class ActiveSurfaceHub {
 
     /// Captures a snapshot if `element` is a non-secure editable text area, reusing the active surface when owned.
     func captureIfEditable(element: AXUIElement?, pid: pid_t) -> Snapshot? {
-        guard let element, !AX.isSecureField(element), AX.isEditableTextArea(element) else { return nil }
+        guard let element, !AX.isSecureField(element), SurfaceResolver.isCheckableElement(element) else { return nil }
         let surface: TextSurface
         if let current = currentSnapshot, current.pid == pid, current.surface.owns(element) {
             surface = current.surface
@@ -194,7 +194,7 @@ final class ActiveSurfaceHub {
             surface = current.surface
             previousText = current.text
         } else {
-            guard AX.isEditableTextArea(element) else { return }
+            guard SurfaceResolver.isCheckableElement(element) else { return }
             surface = SurfaceResolver.surface(for: element, pid: pid)
             previousText = currentSnapshot?.pid == pid ? currentSnapshot?.text : nil
         }
@@ -221,7 +221,7 @@ final class ActiveSurfaceHub {
             }
             return makeSnapshot(element: element, surface: current.surface, pid: pid)
         }
-        guard AX.isEditableTextArea(element) else { return nil }
+        guard SurfaceResolver.isCheckableElement(element) else { return nil }
         let surface = SurfaceResolver.surface(for: element, pid: pid)
         return makeSnapshot(element: element, surface: surface, pid: pid)
     }

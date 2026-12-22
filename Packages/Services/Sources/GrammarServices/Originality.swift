@@ -39,7 +39,13 @@ public struct LiteratureSimilarityCheck: Check {
             try Task.checkCancellation()
             var candidates: [CitationRecord] = []
             for source in sources {
-                do { candidates += try await source.search(pick.query, limit: 5) } catch { errors += 1 }
+                do {
+                    candidates += try await source.search(pick.query, limit: 5)
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    errors += 1
+                }
             }
             if let best = Self.bestMatch(pick.sentence, in: candidates) {
                 matches.append(Match(sentence: pick.range, record: best.record, overlap: best.overlap))

@@ -23,12 +23,15 @@ public struct CrossrefSource: ScholarlySource {
     public var name: String { "Crossref" }
 
     public func search(_ query: String, limit: Int) async throws -> [CitationRecord] {
-        var c = URLComponents(string: "https://api.crossref.org/works")!
+        guard var c = URLComponents(string: "https://api.crossref.org/works") else {
+            throw ServiceError(message: "\(name): invalid endpoint URL.")
+        }
         c.queryItems = [URLQueryItem(name: "query.bibliographic", value: query), URLQueryItem(name: "rows", value: "\(limit)")]
-        var r = URLRequest(url: c.url!)
+        guard let url = c.url else { throw ServiceError(message: "\(name): could not encode query.") }
+        var r = URLRequest(url: url)
         r.setValue(userAgent, forHTTPHeaderField: "User-Agent")
-        let json = try await transport.json(r, service: name)
-        return Self.parse(json)
+        let data = try await transport.jsonData(r, service: name)
+        return Self.parse(try URLSessionTransport.decodeJSONObject(data, service: name))
     }
 
     /// Crossref abstracts are JATS XML: the text without its tags.
@@ -64,9 +67,13 @@ public struct OpenAlexSource: ScholarlySource {
     public var name: String { "OpenAlex" }
 
     public func search(_ query: String, limit: Int) async throws -> [CitationRecord] {
-        var c = URLComponents(string: "https://api.openalex.org/works")!
+        guard var c = URLComponents(string: "https://api.openalex.org/works") else {
+            throw ServiceError(message: "\(name): invalid endpoint URL.")
+        }
         c.queryItems = [URLQueryItem(name: "search", value: query), URLQueryItem(name: "per_page", value: "\(limit)")]
-        return Self.parse(try await transport.json(URLRequest(url: c.url!), service: name))
+        guard let url = c.url else { throw ServiceError(message: "\(name): could not encode query.") }
+        let data = try await transport.jsonData(URLRequest(url: url), service: name)
+        return Self.parse(try URLSessionTransport.decodeJSONObject(data, service: name))
     }
 
     public static func parse(_ json: [String: Any]) -> [CitationRecord] {

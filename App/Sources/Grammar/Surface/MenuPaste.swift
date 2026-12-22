@@ -1,11 +1,13 @@
 import AppKit
 import ApplicationServices
 
+/// The app's own Paste menu item (the item whose shortcut is ⌘V with no other modifier, so any interface language
+/// works), pressed through Accessibility when ⌘V doesn't reach the field. Apps where only the menu worked are
+/// remembered while Grammar runs and use it first; a process that quits is forgotten.
 enum MenuPaste {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var items: [pid_t: AXUIElement] = [:]
     nonisolated(unsafe) private static var menuFirst: Set<pid_t> = []
-    nonisolated(unsafe) private static var observer: NSObjectProtocol?
 
     static func prefersMenu(pid: pid_t) -> Bool {
         lock.lock()
@@ -27,12 +29,12 @@ enum MenuPaste {
     }
 
     /// The Paste item, cached per process and checked again before use (apps rebuild their menus).
-    static func item(pid: pid_t) -> AXUIElement? {
+    static func item(pid: pid_t, heartbeat: () -> Void = {}) -> AXUIElement? {
         lock.lock()
         let cached = items[pid]
         lock.unlock()
         if let cached, isPaste(cached) { return cached }
-        guard let found = find(pid: pid) else { return nil }
+        guard let found = find(pid: pid, heartbeat: heartbeat) else { return nil }
         lock.lock()
         items[pid] = found
         lock.unlock()
@@ -40,14 +42,14 @@ enum MenuPaste {
         return found
     }
 
-    private static func find(pid: pid_t) -> AXUIElement? {
+    private static func find(pid: pid_t, heartbeat: () -> Void) -> AXUIElement? {
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 1.0)  // a hung app costs a second per call, not the default six
         guard let barRef = AX.copy(app, kAXMenuBarAttribute), CFGetTypeID(barRef) == AXUIElementGetTypeID() else { return nil }
         let bar = barRef as! AXUIElement
         // Menu bar items → their menu → the menu's items. The Edit menu usually comes second or third.
         for top in children(bar) {
-            KeyGuard.shared.touch()  // a big menu bar takes a while; the apply is alive
+            heartbeat()  // a big menu bar takes a while; keep the caller's guard alive
             for menu in children(top) {
                 for item in children(menu) where isPaste(item) { return item }
             }
@@ -67,20 +69,11 @@ enum MenuPaste {
     }
 
     private static func watchQuits() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard observer == nil else { return }
-        observer = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: nil) { note in
-            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            lock.lock()
-            items[app.processIdentifier] = nil
-            menuFirst.remove(app.processIdentifier)
-            lock.unlock()
+        SurfaceProcessCleanup.register("MenuPaste") { pid in
+            lock.withLock {
+                items[pid] = nil
+                menuFirst.remove(pid)
+            }
         }
     }
 }
-
-/// Field kinds that ignore the Accessibility write and take only the paste (`PasteOnlyFields` in Core), learned
-/// while Grammar runs so the 1 s wait for the Accessibility write is paid once per kind, not on every Apply.
-/// A process that quits is forgotten.

@@ -16,9 +16,10 @@ extension DocumentLLMCheck {
     public func run(_ input: CheckInput) async throws -> CheckOutput {
         let text = input.text
         guard text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 else { return CheckOutput() }
-        guard let json = try await completeObject(client: client, user: user(input), system: system,
-                                                 maxTokens: min(8192, text.utf16.count + 1500),
-                                                 outputLimit: text.utf16.count * 4 + 8000) else {
+        guard let raw = try await completeJSONText(client: client, user: user(input), system: system,
+                                                   maxTokens: min(8192, text.utf16.count + 1500),
+                                                   outputLimit: text.utf16.count * 4 + 8000),
+              let json = LLMJSON.object(raw) else {
             return CheckOutput(failed: 1, sent: 1)
         }
         var out = parse(json, input: input)
@@ -33,14 +34,15 @@ extension DocumentLLMCheck {
 }
 
 /// One JSON-object completion with one retry for a blank or malformed reply. Truncation is not retried: repeating
-/// the same output cap only burns quota.
-func completeObject(client: any JSONCompleting, user: String, system: String, maxTokens: Int,
-                    outputLimit: Int) async throws -> [String: Any]? {
+/// the same output cap only burns quota. Returns the validated raw `String` (`Sendable`) so non-`Sendable`
+/// `[String: Any]` dictionaries never cross an `async` boundary.
+func completeJSONText(client: any JSONCompleting, user: String, system: String, maxTokens: Int,
+                      outputLimit: Int) async throws -> String? {
     for attempt in 0..<2 {
         let reply = try await client.complete(user: user, system: system, json: true,
                                               maxTokens: maxTokens, outputLimit: outputLimit)
         if reply.truncated { return nil }
-        if let json = LLMJSON.object(reply.text) { return json }
+        if LLMJSON.object(reply.text) != nil { return reply.text }
         if attempt == 1 { return nil }
     }
     return nil
@@ -144,8 +146,9 @@ public struct RubricGraderCheck: DocumentLLMCheck {
 
     public func run(_ input: CheckInput) async throws -> CheckOutput {
         guard !input.context.rubric.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return CheckOutput() }
-        guard let json = try await completeObject(client: client, user: user(input), system: system,
-                                                 maxTokens: 2000, outputLimit: 20000) else {
+        guard let raw = try await completeJSONText(client: client, user: user(input), system: system,
+                                                   maxTokens: 2000, outputLimit: 20000),
+              let json = LLMJSON.object(raw) else {
             return CheckOutput(failed: 1, sent: 1)
         }
         var out = parse(json, input: input)
@@ -240,6 +243,7 @@ public struct AIJudgeCheck: DocumentLLMCheck {
             + "writers produce); when evidence is weak or mixed, score lower.\n"
             + "Keys: \"score\" (0 to 100, how likely a chat model wrote the text), \"confidence\" (0 to 1), \"reason\" "
             + "(at most 25 words), \"sentences\": up to 8 objects {\"quote\" (an exact sentence from the text), "
+            + "\"risk\" (0 to 100, how strongly this sentence reads machine-written), "
             + "\"patterns\" (ids from: " + Self.patternIDs.joined(separator: ", ") + "), \"rewrite\" (the sentence "
             + "rewritten to read naturally human, same meaning, same facts)}. Only sentences that read machine-written."
     }
@@ -298,13 +302,32 @@ public struct AIJudgeCheck: DocumentLLMCheck {
         }
     }
 
+    /// Resolves per-sentence AI risk directly from the LLM judge's explicit risk score (or inferred from the
+    /// document judge score when omitted), keeping only unmistakable local chat-residue floors.
+    public static func calibratedSentenceRisk(local: AIStyleSignals.SentenceAssessment?,
+                                              judgeRisk: Int?,
+                                              documentJudge: Int,
+                                              confidence: Double,
+                                              patternCount: Int) -> Int {
+        if let local, local.families.contains(.residue) {
+            return max(80, local.score)
+        }
+        if let explicit = judgeRisk {
+            return min(100, max(0, explicit))
+        }
+        let base = Double(min(100, max(0, documentJudge))) * 0.82 + Double(min(3, patternCount)) * 6.0
+        let localFloor = Double(local?.score ?? 0) * 0.85
+        return Int(min(100, max(45, max(base, localFloor))).rounded())
+    }
+
     public func parse(_ json: [String: Any], input: CheckInput) -> CheckOutput {
         let domain = input.context.domain ?? WritingDomain.detect(bundleID: nil, text: input.text)
         let local = AIStyleSignals.analyse(input.text, domain: domain)
         let ns = input.text as NSString
         guard ns.length >= AdvancedCheck.minRated, let judge = LLMJSON.number(json["score"]) else { return CheckOutput() }
         let confidence = min(1, max(0, LLMJSON.number(json["confidence"]) ?? 0.5))
-        let score = Self.calibratedBlend(local: local, judge: Int(judge.rounded()), confidence: confidence, domain: domain)
+        let judgeScore = Int(judge.rounded())
+        let score = Self.calibratedBlend(local: local, judge: judgeScore, confidence: confidence, domain: domain)
         let band = Self.bandTitle(for: score)
         var highlights: [Insight.Highlight] = []
         var findings: [Finding] = []
@@ -313,7 +336,19 @@ public struct AIJudgeCheck: DocumentLLMCheck {
         for s in (json["sentences"] as? [[String: Any]] ?? []).prefix(8) {
             guard let q = s["quote"] as? String, let r = AdvancedCheck.uniqueRange(of: q, in: ns) else { continue }
             let patterns = LLMJSON.strings(s["patterns"]).filter { Self.patternIDs.contains($0) }
-            highlights.append(.init(range: r, kind: "ai", note: patterns.joined(separator: ", ")))
+            let localAssessment = local.assessment(for: r)
+            let explicitRisk = LLMJSON.number(s["risk"]).map { Int($0.rounded()) }
+            let sentenceScore = Self.calibratedSentenceRisk(
+                local: localAssessment,
+                judgeRisk: explicitRisk,
+                documentJudge: judgeScore,
+                confidence: confidence,
+                patternCount: patterns.count)
+            let surfacedScore = max(35, sentenceScore)
+            let level = AIStyleSignals.SentenceRiskLevel.from(score: surfacedScore)
+            highlights.append(.init(range: r, kind: level.highlightKind,
+                                    note: patterns.joined(separator: ", "),
+                                    score: surfacedScore))
             if let rewrite = (s["rewrite"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !rewrite.isEmpty,
                rewrite != ns.substring(with: r) {
                 let candidate = Edit(range: r, original: ns.substring(with: r), replacement: rewrite)
@@ -330,16 +365,18 @@ public struct AIJudgeCheck: DocumentLLMCheck {
                 }
             }
         }
-        // If the judge omitted sentences, fall back to locally flagged sentences; otherwise still surface
+        // If the judge omitted sentences, fall back to locally risky sentences; otherwise still surface
         // unmistakable chatbot leftovers (.residue) if the judge missed them.
         let judgeReturnedSentences = !highlights.isEmpty
-        for sentence in local.flaggedSentences {
-            let overlaps = highlights.contains { NSIntersectionRange($0.range, sentence).length > 0 }
+        for assessment in local.riskySentences {
+            let overlaps = highlights.contains { NSIntersectionRange($0.range, assessment.range).length > 0 }
             if overlaps { continue }
-            let ids = local.patternIDs(in: sentence)
-            let hasResidue = ids.contains { AIStyleSignals.weight(of: $0).kind == .residue }
+            let hasResidue = assessment.families.contains(.residue)
             if !judgeReturnedSentences || hasResidue {
-                highlights.append(.init(range: sentence, kind: "ai", note: ids.joined(separator: ", ")))
+                highlights.append(.init(range: assessment.range,
+                                        kind: assessment.level.highlightKind,
+                                        note: assessment.patternIDs.joined(separator: ", "),
+                                        score: assessment.score))
             }
         }
         var scores: [Insight.Score] = [
@@ -354,9 +391,7 @@ public struct AIJudgeCheck: DocumentLLMCheck {
                           .joined(separator: " · "),
                   lowerIsBetter: true),
             .init(id: "ai-judge",
-                  name: provider == "ollama"
-                      ? String(localized: "Ollama judgement")
-                      : String(localized: "DeepSeek judgement"),
+                  name: String(localized: "DeepSeek judgement"),
                   value: min(100, max(0, judge)).rounded(),
                   detail: String(localized: "Confidence \(Int((confidence * 100).rounded()))%"), lowerIsBetter: true),
         ]
@@ -391,8 +426,9 @@ public struct DistinctiveSentences: Sendable {
     }
 
     public func picks(_ text: String) async throws -> [Pick] {
-        guard let json = try await completeObject(client: client, user: Prompt.user(text), system: Self.system,
-                                                 maxTokens: 1200, outputLimit: 12000) else { return [] }
+        guard let raw = try await completeJSONText(client: client, user: Prompt.user(text), system: Self.system,
+                                                   maxTokens: 1200, outputLimit: 12000),
+              let json = LLMJSON.object(raw) else { return [] }
         return Self.parse(json, text: text)
     }
 

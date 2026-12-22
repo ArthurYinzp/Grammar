@@ -13,7 +13,7 @@ struct GeneralPane: View {
             SettingsGroup {
                 PopupStylePicker(selection: $settings.popupStyle)
                 // A looping demo of the picked style, as in the HTML reference.
-                PopupPreview(style: settings.effectivePopupStyle, reasons: settings.explainFixes)
+                PopupPreview(style: settings.popupStyle, reasons: settings.explainFixes)
                     .padding(EdgeInsets(top: 0, leading: 14, bottom: 14, trailing: 14))
                 SettingsDivider()
                 SettingsRow(leading: {

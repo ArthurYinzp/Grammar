@@ -94,20 +94,26 @@ final class GeckoBlocksSurface: TextSurface {
     /// Mapped onto the field's value as it is now; `AX.replace` then checks the original is still there, as for any
     /// field. An insertion at a block break takes a neighbouring character along so it lands in the right block.
     func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
-                 pasteOnly: Bool, beforeKeystroke: () -> Void) -> Bool {
+                 pasteOnly: Bool, beforeKeystroke: () -> Void, heartbeat: () -> Void) -> WriteOutcome {
         let tag = "edit @\(range.location)+\(range.length) \(Log.pair(original, replacement))"
         guard let m = current() else {
             Log.write("\(tag): can't read the field")
-            return false
+            return .failed
+        }
+        if inner.textFollowsScroll, m.text != expected {
+            Log.write("\(tag): the scroll-following field changed since the check; not written")
+            return .textChanged
         }
         guard let w = m.writable(range, original: original, replacement: replacement) else {
             Log.write("\(tag): the range reaches over a paragraph break; not written")
-            return false
+            return .failed
         }
         return inner.replace(pid: pid, range: w.range, original: w.original, replacement: w.replacement,
-                             expected: m.real, pasteOnly: pasteOnly, beforeKeystroke: beforeKeystroke)
+                             expected: m.real, pasteOnly: pasteOnly, beforeKeystroke: beforeKeystroke,
+                             heartbeat: heartbeat)
     }
 
+    var capabilities: SurfaceCapabilities { inner.capabilities }
     var textFollowsScroll: Bool { inner.textFollowsScroll }
     func carry(_ list: inout FixList, to now: String) -> [Int: Int]? { nil }
     func learnTextFollowsScroll() { inner.learnTextFollowsScroll() }
@@ -116,8 +122,12 @@ final class GeckoBlocksSurface: TextSurface {
     func isFocused(pid: pid_t) -> Bool { inner.isFocused(pid: pid) }
     var isSecure: Bool { inner.isSecure }
     var settlesLate: Bool { inner.settlesLate }
+    var focusGrace: TimeInterval { inner.focusGrace }
+    var recreatesOffscreenParagraphs: Bool { inner.recreatesOffscreenParagraphs }
+    var followsSmallChangesInApplyAll: Bool { inner.followsSmallChangesInApplyAll }
     var skipsUntouchedFailuresInApplyAll: Bool { inner.skipsUntouchedFailuresInApplyAll }
-    var lastWriteLeftFieldUntouched: Bool { inner.lastWriteLeftFieldUntouched }
+    var popupGlidesAfterApply: Bool { inner.popupGlidesAfterApply }
+    var unreadableError: AXError2? { inner.unreadableError }
 
     func writableEdits(_ edits: [Edit], in text: String, scopeLocation: Int) -> [Edit] {
         inner.writableEdits(edits, in: text, scopeLocation: scopeLocation)

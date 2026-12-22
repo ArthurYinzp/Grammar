@@ -170,7 +170,7 @@ extension AX {
 
     /// The text of the selected marker range is `expected` (polled 0.3 s). False when the field has no marker
     /// selection: then nothing is proven.
-    private static func selectedMarkerTextShows(_ el: AXUIElement, _ expected: String) -> Bool {
+    static func selectedMarkerTextShows(_ el: AXUIElement, _ expected: String) -> Bool {
         let deadline = Date().addingTimeInterval(0.3)
         repeat {
             if let sel = copy(el, "AXSelectedTextMarkerRange"), CFGetTypeID(sel) == AXTextMarkerRangeGetTypeID(),
@@ -216,20 +216,32 @@ extension AX {
         return rect(v)
     }
 
+    /// Converts a Cocoa screen rect back to an AX `AXValue(.cgRect)` (top-left origin of primary screen, y down).
+    static func axRectValue(forCocoa clip: CGRect) -> AXValue? {
+        guard let primary = NSScreen.screens.first else { return nil }
+        var r = CGRect(x: clip.minX, y: primary.frame.maxY - clip.maxY, width: clip.width, height: clip.height)
+        return AXValueCreate(.cgRect, &r)
+    }
+
+    /// Queries WebKit's start/end text markers intersecting `el`'s visible frame.
+    static func visibleMarkerEndpoints(_ el: AXUIElement) -> (start: AXTextMarker?, end: AXTextMarker?)? {
+        guard let clip = visibleFrame(el), let rv = axRectValue(forCocoa: clip) else { return nil }
+        func marker(_ attr: String) -> AXTextMarker? {
+            guard let m = param(el, attr, rv), CFGetTypeID(m) == AXTextMarkerGetTypeID() else { return nil }
+            return (m as! AXTextMarker)
+        }
+        return (marker("AXStartTextMarkerForBounds"), marker("AXEndTextMarkerForBounds"))
+    }
+
     /// The visible part of an editable web area as a UTF-16 range: the markers WebKit finds at the start and end
     /// of its visible frame. WebKit finds no end marker when the frame ends below the text; the text's end
     /// is used then.
     static func visibleMarkerRange(_ el: AXUIElement) -> NSRange? {
-        guard let clip = visibleFrame(el), let primary = NSScreen.screens.first else { return nil }
-        // Back to AX coordinates (top-left origin of the primary screen, y down).
-        var r = CGRect(x: clip.minX, y: primary.frame.maxY - clip.maxY, width: clip.width, height: clip.height)
-        guard let rv = AXValueCreate(.cgRect, &r) else { return nil }
-        func markerIndex(_ attr: String) -> Int? {
-            guard let m = param(el, attr, rv), CFGetTypeID(m) == AXTextMarkerGetTypeID() else { return nil }
-            return index(el, of: m as! AXTextMarker)
-        }
-        guard let a = markerIndex("AXStartTextMarkerForBounds") else { return nil }
-        guard let b = markerIndex("AXEndTextMarkerForBounds") ?? endIndex(el), b > a else { return nil }
+        guard let endpoints = visibleMarkerEndpoints(el),
+              let startMarker = endpoints.start,
+              let a = index(el, of: startMarker) else { return nil }
+        let b = endpoints.end.flatMap { index(el, of: $0) } ?? endIndex(el)
+        guard let b, b > a else { return nil }
         return NSRange(location: a, length: b - a)
     }
 
@@ -269,7 +281,7 @@ extension AX {
 
     /// An AX rect value converted to Cocoa coordinates (after moving it `shiftY` down in AX coordinates, for an
     /// app quirk); nil when empty or not finite.
-    private static func rect(_ v: CFTypeRef, shiftY: CGFloat = 0) -> CGRect? {
+    static func rect(_ v: CFTypeRef, shiftY: CGFloat = 0) -> CGRect? {
         guard CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
         var r = CGRect.zero
         guard AXValueGetValue(v as! AXValue, .cgRect, &r), r.width > 0, r.height > 0,
@@ -432,7 +444,15 @@ extension AX {
             let pieces = leaves.map.pieces(of: range)
             return pieces.count == 1 && pieces[0].range.length == range.length
         }
-        var cf = CFRange(location: range.location, length: range.length)
+        let axRange: NSRange
+        if let shared = SharedTextFields.offset(for: el) {
+            axRange = shared.shared(range)
+        } else if let map = WebKitParagraphBreaks.map(for: el) {
+            axRange = map.webKitRange(range)
+        } else {
+            axRange = range
+        }
+        var cf = CFRange(location: axRange.location, length: axRange.length)
         guard let p = AXValueCreate(.cfRange, &cf),
               let a = param(el, kAXAttributedStringForRangeParameterizedAttribute, p) as? NSAttributedString else { return false }
         return a.string == expected && uniform(a)
@@ -556,18 +576,9 @@ private final class LeafCache: @unchecked Sendable {
 /// `MonacoStrategy`): `AX.select` selects them by index and proves the range from the echo (`selectByEcho`). The
 /// last 32, compared with `CFEqual`.
 enum EchoSelectionFields {
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var elements: [AXUIElement] = []
+    private static let buffer = AXElementRingBuffer(capacity: 32, cleanupKey: "EchoSelectionFields")
 
-    static func contains(_ el: AXUIElement) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        return elements.contains { CFEqual($0, el) }
-    }
-
-    static func add(_ el: AXUIElement) {
-        lock.lock(); defer { lock.unlock() }
-        guard !elements.contains(where: { CFEqual($0, el) }) else { return }
-        elements.append(el)
-        if elements.count > 32 { elements.removeFirst(elements.count - 32) }
-    }
+    static func contains(_ el: AXUIElement) -> Bool { buffer.contains(el) }
+    static func add(_ el: AXUIElement) { buffer.add(el) }
+    static func reset() { buffer.removeAll() }
 }

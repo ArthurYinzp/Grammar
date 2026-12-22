@@ -4,8 +4,6 @@ import GrammarCore
 /// When the What's new window opens (design_code.md §8.12): once after an update, or from the right-click menu.
 @MainActor
 final class WhatsNewController {
-    private static let seenKey = "whatsNewLastVersion"
-
     private let settings: AppSettings
     private let messages: MessagePresenter
     private var window: WhatsNewWindowController?
@@ -21,15 +19,14 @@ final class WhatsNewController {
     /// install only records the version (the Welcome window explains the app). Decided by `WhatsNew.decide` (Core).
     func showIfDue() {
         let current = WhatsNewContent.currentVersion
-        let defaults = UserDefaults.standard
-        switch WhatsNew.decide(current: current, lastSeen: defaults.string(forKey: Self.seenKey),
+        switch WhatsNew.decide(current: current, lastSeen: settings.whatsNewLastVersion,
                                onboardingDone: settings.onboardingDone, all: WhatsNewContent.load()) {
         case .none:
             return
         case .record:
-            defaults.set(current, forKey: Self.seenKey)
+            settings.whatsNewLastVersion = current
         case .show(let from, let releases):
-            defaults.set(current, forKey: Self.seenKey)
+            settings.whatsNewLastVersion = current
             Log.write("whats-new: shown for \(current) (from \(from ?? "an older build"), \(releases.count) entries)")
             show(from: from, releases: releases, activate: false)
         }

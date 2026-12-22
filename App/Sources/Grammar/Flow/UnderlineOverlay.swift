@@ -24,6 +24,7 @@ struct UnderlineMark: Equatable {
 final class UnderlineOverlay {
     private let panel: NSPanel
     private let view = UnderlineView()
+    private var lookObserver: NSObjectProtocol?
 
     /// Room around the visible field for the wave under the last line and the current-fix ring.
     private static let margin: CGFloat = 8
@@ -43,9 +44,13 @@ final class UnderlineOverlay {
         panel.contentView = view
         view.wantsLayer = true
         // Settings › Appearance › Wave: repaint underlines already on screen (`show` skips unchanged marks).
-        NotificationCenter.default.addObserver(forName: .underlineLookChanged, object: nil, queue: .main) {
+        lookObserver = NotificationCenter.default.addObserver(forName: .underlineLookChanged, object: nil, queue: .main) {
             [weak self] _ in MainActor.assumeIsolated { self?.view.needsDisplay = true }
         }
+    }
+
+    deinit {
+        if let lookObserver { NotificationCenter.default.removeObserver(lookObserver) }
     }
 
     var isVisible: Bool { panel.isVisible }

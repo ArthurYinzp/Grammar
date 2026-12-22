@@ -75,8 +75,13 @@ extension ReviewController {
             }
         }
         guard s.list.pendingCount > 0 else {
-            // A live review with nothing pending stays up and waits for the next check.
+            // Keep AI-risk sentence highlights visible even when no grammar/spelling fixes remain.
+            let clip = (s.snapshot.surface.visibleFrame() ?? s.snapshot.frame).map(Self.onOneDisplay)
+            refreshAIHighlights(s, clip: clip)
             if s.live {
+                closeCard("no fix is pending after the write")
+                overlay.hide()
+            } else if s.aiRate?.hasHighlights == true {
                 closeCard("no fix is pending after the write")
                 overlay.hide()
             }
@@ -89,6 +94,7 @@ extension ReviewController {
             if s.auto || (s.live && s.snapshot.surface.textFollowsScroll) {
                 closeCard("the app gave no text positions for the redraw")
                 overlay.hide()
+                aiOverlay.hide()
                 if s.live, s.snapshot.surface.textFollowsScroll { scheduleValueCheck(after: 0.1) }
                 return
             }
@@ -120,6 +126,7 @@ extension ReviewController {
         session = s
         if overlay.stale { logTypingGuess(against: layout.marks) }
         overlay.show(layout.marks, clip: layout.clip)
+        refreshAIHighlights(s, clip: layout.clip)
         if let r = reopenCard, !popup.isVisible, let c = s.list.current,
            let word = layout.marks.first(where: { $0.fix == c })?.rects.first {
             reopenCard = nil
@@ -135,11 +142,29 @@ extension ReviewController {
         }
     }
 
+    /// Draws the large model's high/medium AI-risk sentence highlights over the target field, clipped to `clip`.
+    func refreshAIHighlights(_ s: ReviewSession, clip: CGRect?) {
+        guard let rate = s.aiRate, rate.hasHighlights, let clip else {
+            aiOverlay.hide()
+            return
+        }
+        let entries = rate.highlights.map { AIHighlightLayout.Entry(range: $0.range, level: $0.level) }
+        guard let result = AIHighlightLayout.marks(entries: entries, in: s.fieldText, offset: s.scopeLocation,
+                                                   surface: s.snapshot.surface, clip: clip) else {
+            aiOverlay.hide()
+            return
+        }
+        aiOverlay.show(result.marks, clip: result.clip)
+    }
+
     /// Redraws the underlines once a scroll, move or write has settled. `suspend` hides them until then
     /// (they'd sit on the wrong words while the text moves).
     func scheduleRelayout(after delay: TimeInterval = 0.15, suspend: Bool = true, confirm: Bool = false) {
         guard session?.mode == .underlines else { return }
-        if suspend { overlay.suspend() }
+        if suspend {
+            overlay.suspend()
+            aiOverlay.suspend()
+        }
         relayout?.cancel()
         settling = nil
         let work = DispatchWorkItem { [weak self] in
@@ -267,6 +292,11 @@ extension ReviewController {
     func checkFieldUnchanged() {
         valueCheck = nil
         guard var s = session, s.watchesEdits else { return }
+        if secureInputIsOn() {
+            Log.write("review: secure input is on; underlines cleared")
+            cancel()
+            return
+        }
         if s.live {
             syncLive()
             return

@@ -57,7 +57,7 @@ public struct StyleGuideCheck: ParagraphCheck {
 
     public var descriptor: CheckDescriptor {
         CheckDescriptor(id: .styleGuide, output: .findings, scope: .paragraph, trigger: .asYouType, engine: .rules,
-                        privacy: .staysOnMac, priority: 30)
+                        privacy: .staysOnMac, priority: 30, isUserRule: true)
     }
 
     public func runParagraph(_ paragraph: String, context: CheckContext) async throws -> CheckOutput {

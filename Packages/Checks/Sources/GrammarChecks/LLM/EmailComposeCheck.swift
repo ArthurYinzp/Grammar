@@ -152,13 +152,13 @@ public struct EmailComposeCheck: DocumentLLMCheck {
         let hasContext = receivedEmail.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10
         guard hasDraft || hasContext else { return CheckOutput() }
         let totalLen = input.text.utf16.count + receivedEmail.utf16.count
-        guard let json = try await completeObject(
+        guard let raw = try await completeJSONText(
             client: client,
             user: user(input),
             system: system,
             maxTokens: min(4096, max(1200, totalLen + 1200)),
             outputLimit: max(12000, totalLen * 4 + 6000)
-        ) else {
+        ), let json = LLMJSON.object(raw) else {
             return CheckOutput(failed: 1, sent: 1)
         }
         var out = parse(json, input: input)

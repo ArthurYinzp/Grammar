@@ -82,6 +82,10 @@ final class UpdateController: NSObject, ObservableObject {
         super.init()
     }
 
+    deinit {
+        installTimer?.invalidate()
+    }
+
     /// Starts the updater (official builds only). Call once, when the app has launched.
     func start() {
         guard isEnabled, controller == nil, Bundle.main.infoDictionary?["SUFeedURL"] != nil else { return }  // not in the demo
@@ -197,7 +201,7 @@ final class UpdateController: NSObject, ObservableObject {
     private func tryInstall() -> Bool {
         guard let install = installNow else { return true }
         // Any key, mouse or scroll event, from any source.
-        let anyInput = CGEventType(rawValue: ~0)!
+        guard let anyInput = CGEventType(rawValue: UInt32.max) else { return false }
         let quiet = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
         guard UpdateTiming.canInstallNow(busy: isBusy(),
                                          secondsSinceInput: quiet,

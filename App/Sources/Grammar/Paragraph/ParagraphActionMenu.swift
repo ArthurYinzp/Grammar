@@ -1,8 +1,8 @@
 import GrammarChecks
 import SwiftUI
 
-/// The list beside a paragraph: what can be done with it, grouped. Without a remote model (Ollama or DeepSeek)
-/// every row is off and the footer leads to Settings › Models.
+/// The list beside a paragraph: what can be done with it, grouped. Without a DeepSeek key every row is off
+/// and the footer leads to Settings › Models.
 struct ParagraphActionMenu: View {
     let registry: ParagraphActionRegistry
     let selected: Int
@@ -35,7 +35,7 @@ struct ParagraphActionMenu: View {
                 PrivacyLine(text: String(localized: "Sent to \(provider) when you choose"), symbol: "cloud")
                     .padding(.horizontal, 10)
             } else {
-                Button("Configure Ollama or DeepSeek…", action: configureModel).buttonStyle(.dsLinkStrong)
+                Button("Add a DeepSeek key…", action: configureModel).buttonStyle(.dsLinkStrong)
                     .padding(.horizontal, 4)
             }
         }

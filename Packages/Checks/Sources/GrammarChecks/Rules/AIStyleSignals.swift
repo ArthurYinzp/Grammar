@@ -55,6 +55,74 @@ public enum AIStyleSignals {
         public var range: NSRange
     }
 
+    /// Per-sentence AI-style risk tier derived from multi-family signal density, domain calibration,
+    /// human-anchor dampening, and adjacent-sentence context clustering.
+    public enum SentenceRiskLevel: String, CaseIterable, Comparable, Sendable {
+        case low
+        case medium
+        case high
+
+        private var rank: Int {
+            switch self {
+            case .low: 0
+            case .medium: 1
+            case .high: 2
+            }
+        }
+
+        public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rank < rhs.rank }
+
+        public static func from(score: Int) -> Self {
+            switch score {
+            case 65...: .high
+            case 35..<65: .medium
+            default: .low
+            }
+        }
+
+        public var title: String {
+            switch self {
+            case .low: String(localized: "Low risk")
+            case .medium: String(localized: "Medium risk")
+            case .high: String(localized: "High risk")
+            }
+        }
+
+        public var highlightKind: String {
+            switch self {
+            case .high: "ai-high"
+            case .medium: "ai-medium"
+            case .low: "ai-low"
+            }
+        }
+    }
+
+    public struct SentenceAssessment: Equatable, Sendable {
+        public var range: NSRange
+        /// 0…100 calibrated local AI-style risk for this sentence.
+        public var score: Int
+        public var level: SentenceRiskLevel
+        /// Deduplicated pattern IDs matched inside this sentence, in occurrence order.
+        public var patternIDs: [String]
+        /// Independent signal families triggered in this sentence.
+        public var families: Set<Kind>
+        /// Concrete human-authorship anchors (metrics, times, citations, contractions, quotes) inside this sentence.
+        public var humanAnchors: Int
+        /// Context boost added when immediately adjacent sentences are high-risk.
+        public var clusterBoost: Int
+
+        public init(range: NSRange, score: Int, level: SentenceRiskLevel, patternIDs: [String],
+                    families: Set<Kind>, humanAnchors: Int = 0, clusterBoost: Int = 0) {
+            self.range = range
+            self.score = score
+            self.level = level
+            self.patternIDs = patternIDs
+            self.families = families
+            self.humanAnchors = humanAnchors
+            self.clusterBoost = clusterBoost
+        }
+    }
+
     public struct Report: Equatable, Sendable {
         public var words = 0
         public var sentences: [NSRange] = []
@@ -73,12 +141,39 @@ public enum AIStyleSignals {
         public var kinds: Set<Kind> = []
         /// Capped contribution per signal family (0…cap).
         public var kindScores: [Kind: Int] = [:]
+        /// Per-sentence risk breakdown in document order.
+        public var sentenceAssessments: [SentenceAssessment] = []
 
         public func count(_ pattern: String) -> Int { hits.filter { $0.pattern == pattern }.count }
 
-        /// Sentences with enough signals to show (weight 1.5 or more, or any chat residue).
+        /// Sentences assessed as High risk (score ≥ 65).
+        public var highRiskSentences: [SentenceAssessment] {
+            sentenceAssessments.filter { $0.level == .high }
+        }
+
+        /// Sentences assessed as Medium risk (score 35…64).
+        public var mediumRiskSentences: [SentenceAssessment] {
+            sentenceAssessments.filter { $0.level == .medium }
+        }
+
+        /// All sentences assessed as Medium or High risk.
+        public var riskySentences: [SentenceAssessment] {
+            sentenceAssessments.filter { $0.level >= .medium }
+        }
+
+        /// Best-overlapping sentence assessment for a given UTF-16 range, if any.
+        public func assessment(for range: NSRange) -> SentenceAssessment? {
+            sentenceAssessments
+                .filter { NSIntersectionRange($0.range, range).length > 0 }
+                .max { NSIntersectionRange($0.range, range).length < NSIntersectionRange($1.range, range).length }
+        }
+
+        /// Sentences with enough signals to surface (Medium or High risk, or legacy weight ≥ 1.5 / chat residue).
         public var flaggedSentences: [NSRange] {
-            sentences.filter { s in
+            if !sentenceAssessments.isEmpty {
+                return riskySentences.map(\.range)
+            }
+            return sentences.filter { s in
                 let inSentence = hits.filter { NSIntersectionRange($0.range, s).length > 0 }
                 if inSentence.contains(where: { AIStyleSignals.weight(of: $0.pattern).kind == .residue }) {
                     return true
@@ -110,6 +205,11 @@ public enum AIStyleSignals {
             let counts = Dictionary(grouping: hits, by: \.pattern).mapValues(\.count)
             for (id, n) in counts.sorted(by: { $0.value > $1.value || ($0.value == $1.value && $0.key < $1.key) }) {
                 parts.append("\(id) ×\(n)")
+            }
+            let highCount = highRiskSentences.count
+            let medCount = mediumRiskSentences.count
+            if highCount > 0 || medCount > 0 {
+                parts.append("\(highCount) high-risk, \(medCount) medium-risk sentence(s)")
             }
             parts.append("local score \(score)")
             return parts.joined(separator: "; ")
@@ -176,6 +276,14 @@ public enum AIStyleSignals {
         Pattern("challenges-formula", .rhetorical, 0.8,
                 "\(w)(despite (its|these|this|their) [^.!?\\n]{1,60}?, [^.!?\\n]{0,40}?faces? (several |many |numerous )?challenges|"
                 + "future (prospects|outlook) (remain|look) (bright|promising))\(e)"),
+        Pattern("meta-commentary", .rhetorical, 0.9,
+                "\(w)(it is worth noting( that)?|it'?s worth noting( that)?|it is important to note( that)?|"
+                + "it'?s important to note( that)?|it should be noted( that)?|it bears noting( that)?|needless to say)\(e)"),
+        Pattern("anaphoric-summary", .rhetorical, 0.9,
+                "(^|[.!?]\\s+|\\n)(this (highlights|underscores|demonstrates|illustrates|reflects|reinforces|exemplifies)|"
+                + "these (findings|factors|elements|developments) (highlight|underscore|demonstrate|illustrate|reflect))\(e)"),
+        Pattern("vague-head-noun", .lexical, 0.7,
+                "\(w)((key|core|crucial|essential|pivotal) (takeaways?|pillars?|drivers?|catalysts?))\(e)"),
         Pattern("placeholder", .residue, 3.0, "(\\[(your name|insert [^\\]]{1,30}|company name)\\]|20\\d\\d-xx-xx)"),
         // Polite phrases people write in every email: a weak hint, never proof.
         Pattern("assistant-courtesy", .rhetorical, 0.6,
@@ -222,6 +330,12 @@ public enum AIStyleSignals {
     /// Points a kind can add at most, so one overused word can't carry the score.
     static let caps: [Kind: Double] = [.lexical: 35, .structural: 30, .rhetorical: 30, .residue: 60]
 
+    private static let maskRegexes: [NSRegularExpression] = [
+        try! NSRegularExpression(pattern: "```[\\s\\S]*?```"),
+        try! NSRegularExpression(pattern: "`[^`\\n]+`"),
+        try! NSRegularExpression(pattern: "(?i)\\b(?:https?://|ftp://|www\\.)[^\\s<>\"'`]+"),
+    ]
+
     /// Replaces code blocks, inline code, and URLs with spaces of identical UTF-16 length so stylometry and
     /// pattern ranges stay accurate on technical/mixed documents.
     private static func proseMasked(_ text: String) -> String {
@@ -229,8 +343,7 @@ public enum AIStyleSignals {
         let ns = text as NSString
         let all = NSRange(location: 0, length: ns.length)
         var maskRanges = blocks
-        for expr in ["```[\\s\\S]*?```", "`[^`\\n]+`", "(?i)\\b(?:https?://|ftp://|www\\.)[^\\s<>\"'`]+"] {
-            let re = try! NSRegularExpression(pattern: expr)
+        for re in maskRegexes {
             maskRanges += re.matches(in: text, range: all).map(\.range)
         }
         guard !maskRanges.isEmpty else { return text }
@@ -331,6 +444,7 @@ public enum AIStyleSignals {
         let (scored, perKind) = score(r, in: ns, domain: domain)
         r.score = scored
         r.kindScores = perKind
+        r.sentenceAssessments = assessSentences(r, prose: prose, in: ns, domain: domain)
         return r
     }
 
@@ -362,6 +476,9 @@ public enum AIStyleSignals {
         case "arguing-with-no-one": String(localized: "Strawman setup")
         case "sales-language": String(localized: "Promotional tone")
         case "challenges-formula": String(localized: "Formulaic contrast")
+        case "meta-commentary": String(localized: "Meta-commentary framing")
+        case "anaphoric-summary": String(localized: "Summary wrap-up")
+        case "vague-head-noun": String(localized: "Generic template noun")
         case "placeholder": String(localized: "Template placeholder")
         case "assistant-courtesy": String(localized: "Assistant courtesy")
         case "chatbot-residue": String(localized: "Chatbot leftover")
@@ -418,5 +535,99 @@ public enum AIStyleSignals {
             }
         }
         return (Int(min(100, max(0, total)).rounded()), capped)
+    }
+
+    /// Computes calibrated per-sentence AI-style risk (0…100) using weighted hits, cross-family co-occurrence,
+    /// domain discounting, per-sentence human-anchor dampening, and immediate-neighbor context clustering.
+    static func assessSentences(_ r: Report, prose: String, in ns: NSString,
+                                domain: WritingDomain = .general) -> [SentenceAssessment] {
+        guard !r.sentences.isEmpty else { return [] }
+        struct Draft {
+            var range: NSRange
+            var baseScore: Double
+            var patternIDs: [String]
+            var families: Set<Kind>
+            var humanAnchors: Int
+        }
+
+        var drafts: [Draft] = []
+        drafts.reserveCapacity(r.sentences.count)
+        for s in r.sentences {
+            let inSentence = r.hits.filter { NSIntersectionRange($0.range, s).length > 0 }
+            var anchors = 0
+            for re in humanAnchorPatterns {
+                anchors += re.numberOfMatches(in: prose, range: s)
+            }
+            var seen = Set<String>()
+            var ids: [String] = []
+            var families = Set<Kind>()
+            var weightedSum = 0.0
+            for h in inSentence {
+                if seen.insert(h.pattern).inserted { ids.append(h.pattern) }
+                var (kind, w) = weight(of: h.pattern)
+                families.insert(kind)
+                if domain == .academic, h.pattern == "stock-transition", NSMaxRange(h.range) <= ns.length {
+                    let matched = ns.substring(with: h.range).lowercased()
+                    if academicStandardTransitions.contains(matched) { w *= 0.45 }
+                }
+                weightedSum += w
+            }
+
+            let hasResidue = families.contains(.residue)
+            let softFamilies = families.filter { $0 != .residue }.count
+            if !hasResidue, ids == ["assistant-courtesy"] {
+                weightedSum *= 0.5
+            }
+
+            var base = 0.0
+            if !inSentence.isEmpty {
+                if hasResidue {
+                    base = max(78.0, min(100.0, 68.0 + weightedSum * 8.0))
+                } else {
+                    if inSentence.count == 1, weightedSum < 1.1 {
+                        // A single ordinary buzzword or transition alone must not mark a sentence risky.
+                        base = weightedSum * 28.0
+                    } else {
+                        base = 24.0 + weightedSum * 16.0
+                    }
+                    if softFamilies >= 2 {
+                        base += min(26.0, Double(softFamilies - 1) * 14.0)
+                    }
+                    if anchors > 0 {
+                        var damp = min(18.0, Double(anchors) * 8.0)
+                        if softFamilies >= 3 { damp *= 0.5 }
+                        base = max(0.0, base - damp)
+                    }
+                }
+            }
+            drafts.append(Draft(range: s, baseScore: min(100.0, max(0.0, base)),
+                                patternIDs: ids, families: families, humanAnchors: anchors))
+        }
+
+        // Second pass: adjacent high-risk sentences gently boost neighboring sentences that also carry signals
+        // (never contaminates zero-signal human sentences).
+        var out: [SentenceAssessment] = []
+        out.reserveCapacity(drafts.count)
+        for i in drafts.indices {
+            let d = drafts[i]
+            var boost = 0
+            if !d.patternIDs.isEmpty, !d.families.contains(.residue) {
+                var highNeighbors = 0
+                if i > 0, drafts[i - 1].baseScore >= 65 { highNeighbors += 1 }
+                if i + 1 < drafts.count, drafts[i + 1].baseScore >= 65 { highNeighbors += 1 }
+                if highNeighbors == 1 { boost = 8 }
+                else if highNeighbors >= 2 { boost = 14 }
+            }
+            let finalScore = Int(min(100.0, max(0.0, d.baseScore + Double(boost))).rounded())
+            out.append(SentenceAssessment(
+                range: d.range,
+                score: finalScore,
+                level: SentenceRiskLevel.from(score: finalScore),
+                patternIDs: d.patternIDs,
+                families: d.families,
+                humanAnchors: d.humanAnchors,
+                clusterBoost: boost))
+        }
+        return out
     }
 }

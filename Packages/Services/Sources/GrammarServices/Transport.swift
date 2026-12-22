@@ -41,12 +41,16 @@ public struct ServiceError: Error, LocalizedError, Equatable {
 }
 
 extension HTTPTransport {
-    /// Sends and returns the JSON object of a 2xx answer.
-    func json(_ request: URLRequest, service: String) async throws -> [String: Any] {
+    /// Sends and returns the raw JSON body of a 2xx answer (`Data` is `Sendable` across `async` boundaries).
+    func jsonData(_ request: URLRequest, service: String) async throws -> Data {
         var r = request
         r.timeoutInterval = r.timeoutInterval == 60 ? 30 : r.timeoutInterval
         let (data, http) = try await send(r)
         guard (200..<300).contains(http.statusCode) else { throw ServiceError.status(http.statusCode, data, service: service) }
+        return data
+    }
+
+    static func decodeJSONObject(_ data: Data, service: String) throws -> [String: Any] {
         guard let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
             throw ServiceError(message: "\(service): the answer wasn't JSON.")
         }

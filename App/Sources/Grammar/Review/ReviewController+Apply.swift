@@ -3,22 +3,6 @@ import GrammarCore
 
 /// Writing fixes into the field: ⇧⏎ (one), ⏎ (all), and the verified write both go through.
 extension ReviewController {
-    /// Sleeps briefly in small slices without pumping `RunLoop.main` (which could re-enter `cancel()` or `syncLive()`
-    /// mid-write while `applying`, `KeyGuard` and `Clipboard` leases are active). Keeps `KeyGuard` alive and stays
-    /// responsive to Esc.
-    private static func sleepKeepingGuardAlive(until deadline: Date, slice: TimeInterval = 0.02,
-                                               stopOnEsc: Bool = false) -> Bool {
-        KeyGuard.shared.touch()
-        while Date() < deadline {
-            if stopOnEsc, KeyGuard.shared.stopRequested { return true }
-            let remaining = deadline.timeIntervalSinceNow
-            if remaining <= 0 { break }
-            Thread.sleep(forTimeInterval: min(remaining, slice))
-            KeyGuard.shared.touch()
-        }
-        return stopOnEsc && KeyGuard.shared.stopRequested
-    }
-
     /// ⇧⏎ / Apply: write the current fix. With underlines the word flashes, the other underlines stay and the card
     /// glides on to the next fix (its content cross-fades); in the fallback the card moves on at once.
     func applyCurrent() {
@@ -189,7 +173,7 @@ extension ReviewController {
                 guard parks, s.list.parkedCount > 0, followed < 50, settling < 6 else { break }
                 if KeyGuard.shared.stopRequested { stopped = true; break }
                 settling += 1
-                if Self.sleepKeepingGuardAlive(until: Date().addingTimeInterval(0.1), slice: 0.02, stopOnEsc: true) {
+                if SurfaceWriteCoordinator.sleepKeepingGuardAlive(until: Date().addingTimeInterval(0.1), slice: 0.02, stopOnEsc: true) {
                     stopped = true
                     break
                 }
@@ -300,7 +284,7 @@ extension ReviewController {
     /// Writes fix `index` into the field and marks it applied. On failure ends the session with a message.
     func write(_ index: Int, in s: inout ReviewSession) -> Bool {
         let e = s.list.fixes[index].edit
-        guard writeEdit(e, in: &s) else { return false }
+        guard writeEdit(e, in: &s) == .written else { return false }
         s.list.applyOne(at: index)
         afterWrite(e, in: &s, recheck: false)
         return true
@@ -311,15 +295,16 @@ extension ReviewController {
 
     func writeGroup(_ g: FixList.ApplyGroup, in s: inout ReviewSession) -> GroupWrite {
         let e = Edit(range: g.range, original: g.original, replacement: g.replacement)
-        guard writeEdit(e, in: &s, mayLeaveUntouched: true) else {
-            // The app refused to select the paragraph's range and left it as it was (`skipsUntouchedFailuresInApplyAll`):
-            // the group's fixes stay as they are and the next group goes on.
-            if leftUntouched { leftUntouched = false; return .skipped }
+        switch writeEdit(e, in: &s, mayLeaveUntouched: true) {
+        case .written:
+            s.list.applyGroup(g)
+            afterWrite(e, in: &s, recheck: false)
+            return .written
+        case .skipped:
+            return .skipped
+        case .failed:
             return .failed
         }
-        s.list.applyGroup(g)
-        afterWrite(e, in: &s, recheck: false)
-        return .written
     }
 
 
@@ -354,7 +339,7 @@ extension ReviewController {
 
     /// Writes `e` (range relative to `s.list.text`) into the field. On failure ends the session with a message,
     /// or in a live review follows the field (the user typed meanwhile).
-    func writeEdit(_ e: Edit, in s: inout ReviewSession, mayLeaveUntouched: Bool = false) -> Bool {
+    func writeEdit(_ e: Edit, in s: inout ReviewSession, mayLeaveUntouched: Bool = false) -> GroupWrite {
         KeyGuard.shared.touch()
         writing = true
         defer { writing = false; KeyGuard.shared.touch() }
@@ -369,73 +354,61 @@ extension ReviewController {
         let expected = s.live ? s.list.text : s.basis
         // No whitespace at the ends of what is written: some apps trim it from a paste (Slack). Same text after.
         let w = Edit(range: range, original: e.original, replacement: e.replacement).anchored(in: expected)
-        let ok = s.snapshot.surface.replace(pid: s.snapshot.pid, range: w.range, original: w.original,
-                                            replacement: w.replacement, expected: expected,
-                                            pasteOnly: s.usedPaste) {
-            // The keystroke fallback must reach the field, not a Grammar panel. A panel that was up gets a
-            // moment to go; later writes of an apply find nothing up and don't wait.
-            usedPaste = true
-            KeyGuard.shared.touch()
-            if moveOnWatch != nil, popup.isVisible {
-                Log.write("apply: the card hides for a paste write (this app takes pastes only); it pops back in")
-            }
-            let up = NSApp.windows.filter(\.isVisible)
-            popup.hide()
-            island.hide(animated: false)
-            overlay.hide()
-            messages.hideToasts()
-            Self.waitUntilOffScreen(up.filter { !$0.isVisible }.map(\.windowNumber))
-        }
+        let outcome = s.snapshot.surface.replace(
+            pid: s.snapshot.pid,
+            range: w.range,
+            original: w.original,
+            replacement: w.replacement,
+            expected: expected,
+            pasteOnly: s.usedPaste,
+            beforeKeystroke: {
+                // The keystroke fallback must reach the field, not a Grammar panel. A panel that was up gets a
+                // moment to go; later writes of an apply find nothing up and don't wait.
+                usedPaste = true
+                KeyGuard.shared.touch()
+                if moveOnWatch != nil, popup.isVisible {
+                    Log.write("apply: the card hides for a paste write (this app takes pastes only); it pops back in")
+                }
+                let up = NSApp.windows.filter(\.isVisible)
+                popup.hide()
+                island.hide(animated: false)
+                overlay.hide()
+                messages.hideToasts()
+                SurfaceWriteCoordinator.waitUntilOffScreen(up.filter { !$0.isVisible }.map(\.windowNumber))
+            },
+            heartbeat: { KeyGuard.shared.touch() }
+        )
         s.usedPaste = s.usedPaste || usedPaste
-        // Apply all on a surface that skips what the app won't select: the paragraph is proven as it was, so the
-        // session goes on (the caller skips the group).
-        if !ok, mayLeaveUntouched, s.snapshot.surface.skipsUntouchedFailuresInApplyAll,
-           s.snapshot.surface.lastWriteLeftFieldUntouched,
+        if outcome.isWritten { return .written }
+        // Apply all on a surface that skips what the app won't select: the paragraph is proven as it was and still
+        // focused, so the session goes on (the caller skips the group).
+        if mayLeaveUntouched, s.snapshot.surface.skipsUntouchedFailuresInApplyAll,
+           outcome.isUntouchedSelectionFailure,
            // Quotes folded: earlier writes of this apply may have been curled by the app (Slack).
            let now = s.snapshot.surface.text(), QuoteFolding.fold(now) == QuoteFolding.fold(expected) {
-            leftUntouched = true
-            return false
+            return .skipped
         }
-        guard ok else {
-            // Live review: the user typed meanwhile, so the original wasn't there. Follow the field instead.
-            if s.live {
-                session = s
-                if syncLive() {
-                    Log.write("review: the field changed under the fix; fixes carried over")
-                    return false
-                }
-            }
-            let a = s.list.appliedCount
-            let title = a == 0
-                ? String(localized: "This app didn't accept the change, so nothing was replaced.")
-                : String(localized: "Applied \(a) of \(a + s.list.pendingCount) fixes, then this app didn't accept the next one.")
-            let frame = s.snapshot.frame
+        // Live review: the user typed meanwhile, so the original wasn't there. Follow the field instead.
+        if s.live {
             session = s
-            popup.hide()
-            endSession(placeCaret: false)
-            // Neither ⌘V nor the app's Paste menu item reached the field: name the likely cause.
-            let detail = AX.lastPasteBlocked
-                ? String(localized: "Another app may be catching ⌘V, such as a clipboard manager")
-                : String(localized: "Details: menu › Show Grammar Log")
-            messages.toast(.error, title, detail: detail, near: frame)
-            return false
+            if syncLive() {
+                Log.write("review: the field changed under the fix; fixes carried over")
+                return .failed
+            }
         }
-        return true
-    }
-
-    /// Before the paste fallback's keys: waits only until the window server no longer shows the panels just hidden
-    /// (`windows`), so ⌘V reaches the app, not a Grammar panel. No extra sleep is added: as soon as they are off
-    /// screen, the write proceeds. Nothing was up: no wait.
-    static func waitUntilOffScreen(_ windows: [Int]) {
-        guard !windows.isEmpty else { return }
-        CATransaction.flush()
-        let deadline = Date().addingTimeInterval(0.15)
-        let ours = Set(windows)
-        while Date() < deadline {
-            let onScreen = (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
-                .compactMap { $0[kCGWindowNumber as String] as? Int }
-            if ours.isDisjoint(with: onScreen) { return }
-            _ = sleepKeepingGuardAlive(until: min(deadline, Date().addingTimeInterval(0.005)), slice: 0.005)
-        }
+        let a = s.list.appliedCount
+        let title = a == 0
+            ? String(localized: "This app didn't accept the change, so nothing was replaced.")
+            : String(localized: "Applied \(a) of \(a + s.list.pendingCount) fixes, then this app didn't accept the next one.")
+        let frame = s.snapshot.frame
+        session = s
+        popup.hide()
+        endSession(placeCaret: false)
+        // Neither ⌘V nor the app's Paste menu item reached the field: name the likely cause.
+        let detail = outcome == .pasteBlocked
+            ? String(localized: "Another app may be catching ⌘V, such as a clipboard manager")
+            : String(localized: "Details: menu › Show Grammar Log")
+        messages.toast(.error, title, detail: detail, near: frame)
+        return .failed
     }
 }

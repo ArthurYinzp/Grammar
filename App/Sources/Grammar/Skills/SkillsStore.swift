@@ -56,6 +56,7 @@ final class SkillsStore: ObservableObject {
     }
 
     deinit {
+        reloadWork?.cancel()
         watcher?.cancel()
         for entry in fileWatchers.values { entry.source.cancel() }
     }

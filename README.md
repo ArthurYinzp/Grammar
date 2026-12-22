@@ -22,7 +22,7 @@
 
 - **Works in any app:** native text fields, Safari, Chrome and web editors such as Gmail, Notion, Slack, x.com and Obsidian.
 - **Apple Intelligence, no download:** on macOS 26 with Apple Intelligence on, Apple's on-device model checks spelling, punctuation and basic local grammar first, directly on your Mac.
-- **DeepSeek (BYOK) or Ollama:** Apple Intelligence handles local spelling, punctuation and basic grammar; DeepSeek (with your own API key) reviews the same text for complex sentence-level grammar, long or run-on sentences, clarity, academic style, translation and the AI rate. You can also connect a local or remote **Ollama** server (Settings › Models; when enabled, status, refresh and wake appear in the menu bar).
+- **DeepSeek (BYOK):** Apple Intelligence handles local spelling, punctuation and basic grammar; DeepSeek (with your own API key) reviews the same text for complex sentence-level grammar, long or run-on sentences, clarity, academic style, translation and the AI rate.
 - **Checks as you type,** or on demand with **⌃⌥G**.
 - **Wavy underlines** by kind of mistake. Return applies every fix, Shift-Return applies one, and ⌘Z in your app undoes it.
 - **Three popup styles:** glass card, anchored bubble, island under the menu bar.
@@ -30,7 +30,7 @@
 - **Writing reports:** sentence variety, sticky sentences, overused words, repeated phrases, clichés, long paragraphs and local AI-style signals, all computed on this Mac.
 - **Editable Skills:** more than 350 bundled English rules live as JSON in `~/Library/Application Support/Grammar/Skills`; edit or add `phrase`, `term` and `regex` rules, context guards and alternatives, and the running app reloads them without rebuilding.
 - **US and UK English,** casual mode for chat apps, per-app On / Casual / Off.
-- **Your text stays local until you enable a remote Ollama server or add a DeepSeek key.** DeepSeek keys are stored in your login Keychain.
+- **Your text stays local until you add a DeepSeek key.** DeepSeek keys are stored in your login Keychain.
 - **No account, no telemetry.**
 
 ## Install
@@ -71,7 +71,7 @@ Click the menu-bar icon, then the gear (or press ⌘,).
 | Appearance | Popup opacity, underline wave, color tone of underlines and popups |
 | Writing | US or UK English, what to check (Spelling, Grammar, Full), Improve, Email report, Writing reports, readability, citations, style guide, deep checks, casual mode, protection, explanations, personal dictionary, snippets, muted rules |
 | Skills | Enable, edit, add and restore JSON detection rules; bundled README and template live beside the files |
-| Models | Apple Intelligence status; Ollama server URL, model, keep-alive, refresh and wake (off by default); DeepSeek API key, model, connection test, balance and top-up link |
+| Models | Apple Intelligence status; DeepSeek API key, model, connection test, balance and top-up link |
 | Apps | On / Casual / Manual / Off per app |
 | Shortcuts | Global check shortcut, reference list of panel/paragraph/snippet shortcuts, and every popup key |
 | Privacy | What leaves this Mac, DeepSeek retention notice, logs on/off (default off), short text snippets in logs (default off) |
@@ -112,7 +112,7 @@ swift test                                        # core unit tests (prompt, pos
 
 | Path | What it holds |
 |---|---|
-| `Packages/Core` | `GrammarCore`: prompt, Apple Intelligence, Ollama and DeepSeek clients, post-filters, conflict arbiter, edit guard, word diff. No AppKit. |
+| `Packages/Core` | `GrammarCore`: prompt, Apple Intelligence and DeepSeek clients, post-filters, conflict arbiter, edit guard, word diff. No AppKit. |
 | `Packages/Checks` | `GrammarChecks`: unified check kernel, offline rules, bundled/user JSON Skills, paragraph actions, and LLM span/document checks. No AppKit. |
 | `Packages/Services` | `GrammarServices`: on-demand scholarly citation search and literature similarity (Crossref, OpenAlex). No AppKit. |
 | `App/Sources/Grammar` | The menu-bar app: Accessibility read and write, hotkey, underlines, popups, document panel, paragraph bar and settings. |

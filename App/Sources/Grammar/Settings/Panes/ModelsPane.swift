@@ -12,7 +12,6 @@ struct ModelsPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             AppleSection(model: model)
-            OllamaSection(model: model, settings: settings)
             DeepSeekSection(model: model, settings: settings)
         }
     }
@@ -55,108 +54,6 @@ private struct AppleSection: View {
                 .accessibilityElement(children: .contain)
             }
         }
-    }
-}
-
-// MARK: - Ollama (Tailscale / Remote)
-
-private struct OllamaSection: View {
-    @ObservedObject var model: SettingsModel
-    @ObservedObject var settings: AppSettings
-
-    private var status: OllamaStatus { model.ollamaStatus }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsGroupHeader("Ollama (Remote)")
-            SettingsGroup {
-                SettingsRow("Use Ollama for checks") {
-                    SettingsSwitch(isOn: $settings.ollamaEnabled, label: "Use Ollama for checks")
-                }
-                SettingsDivider()
-                SettingsRow(leading: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Server URL").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
-                        if settings.validatedOllamaURL == nil {
-                            Text("Enter a valid http:// or https:// URL")
-                                .font(DS.Font.caption).foregroundStyle(DS.catSpelling)
-                        }
-                    }
-                }, control: {
-                    TextField(OllamaClient.defaultBaseURLString, text: $settings.ollamaBaseURL)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .foregroundStyle(DS.text)
-                        .padding(.horizontal, 8)
-                        .frame(width: 220, height: 26)
-                        .background(RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous).fill(DS.control))
-                        .accessibilityLabel("Ollama server URL")
-                })
-                SettingsDivider()
-                SettingsRow("Model") {
-                    TextField(OllamaClient.defaultModel, text: $settings.ollamaModel)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .foregroundStyle(DS.text)
-                        .padding(.horizontal, 8)
-                        .frame(width: 180, height: 26)
-                        .background(RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous).fill(DS.control))
-                        .accessibilityLabel("Ollama model")
-                }
-                SettingsDivider()
-                SettingsRow("Keep alive") {
-                    TextField(OllamaClient.defaultKeepAlive, text: $settings.ollamaKeepAlive)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .foregroundStyle(DS.text)
-                        .padding(.horizontal, 8)
-                        .frame(width: 90, height: 26)
-                        .background(RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous).fill(DS.control))
-                        .accessibilityLabel("Ollama keep alive")
-                }
-                SettingsDivider()
-                HStack(spacing: 8) {
-                    Text(statusLine)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(statusColor)
-                        .lineLimit(2)
-                    Spacer(minLength: 0)
-                    Button("Refresh", action: model.actions.refreshOllama)
-                        .buttonStyle(.ds(.secondary, small: true))
-                        .disabled(!settings.ollamaEnabled || settings.validatedOllamaURL == nil || status.isWaking)
-                    Button(status.isWaking ? "Waking…" : "Wake Ollama", action: model.actions.wakeOllama)
-                        .buttonStyle(.ds(.primary, small: true))
-                        .disabled(!settings.ollamaEnabled || settings.validatedOllamaURL == nil || status.isWaking)
-                }
-                .padding(.vertical, 10)
-                .padding(.horizontal, 14)
-            }
-        }
-        .onAppear {
-            if settings.ollamaEnabled { model.actions.refreshOllama() }
-        }
-    }
-
-    private var statusLine: String {
-        if !settings.ollamaEnabled { return String(localized: "Disabled") }
-        if settings.validatedOllamaURL == nil { return String(localized: "Invalid server URL") }
-        if status.isWaking { return String(localized: "Waking model…") }
-        if let err = status.errorMessage, !status.isOnline { return String(localized: "Offline · \(err)") }
-        guard let at = status.checkedAt else { return String(localized: "Not checked yet") }
-        let state = status.isOnline
-            ? (status.isModelLoaded ? String(localized: "Online · Loaded") : String(localized: "Online · Unloaded"))
-            : String(localized: "Offline")
-        let latency = status.latencyMs.map { " · \($0) ms" } ?? ""
-        let time = at.formatted(date: .omitted, time: .shortened)
-        return "\(state)\(latency) · \(time)"
-    }
-
-    private var statusColor: Color {
-        if !settings.ollamaEnabled { return DS.textSecondary }
-        if settings.validatedOllamaURL == nil { return DS.catSpelling }
-        if status.isWaking { return DS.brand }
-        if status.isOnline { return status.isModelLoaded ? DS.ok : DS.catPunctuation }
-        return status.checkedAt == nil ? DS.textSecondary : DS.catSpelling
     }
 }
 

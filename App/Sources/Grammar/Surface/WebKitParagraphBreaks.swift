@@ -19,20 +19,16 @@ enum WebKitParagraphBreaks {
     nonisolated(unsafe) private static var verdicts: [Verdict] = []
     nonisolated(unsafe) private static var cached: (element: AXUIElement, value: String, map: ParagraphBreakMap)?
     nonisolated(unsafe) private static var appVersions: [pid_t: Bool] = [:]
-    nonisolated(unsafe) private static var quitObserver: NSObjectProtocol?
     nonisolated(unsafe) private static var setters: [(element: AXUIElement, once: Bool)] = []
 
     private static func watchQuits() {
-        lock.lock()
-        defer { lock.unlock() }
-        guard quitObserver == nil else { return }
-        quitObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: nil
-        ) { note in
-            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-            lock.lock()
-            appVersions[app.processIdentifier] = nil
-            lock.unlock()
+        SurfaceProcessCleanup.register("WebKitParagraphBreaks") { pid in
+            lock.withLock {
+                appVersions[pid] = nil
+                verdicts.removeAll { AXElementRingBuffer.pid(of: $0.element) == pid }
+                setters.removeAll { AXElementRingBuffer.pid(of: $0.element) == pid }
+                if let c = cached, AXElementRingBuffer.pid(of: c.element) == pid { cached = nil }
+            }
         }
     }
 

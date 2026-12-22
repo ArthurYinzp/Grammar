@@ -53,6 +53,15 @@ final class FocusTracker {
     /// AX calls into the tracked app time out after this (default 6 s): a hung app must not freeze Grammar.
     private static let messagingTimeout: Float = 1
 
+    deinit {
+        if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+        settle?.cancel()
+        refocusTimer?.invalidate()
+        if let observer {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+        }
+    }
+
     func start() {
         guard !isRunning else { return }
         isRunning = true
@@ -200,11 +209,11 @@ final class FocusTracker {
         // Left a text area for nothing, or for something that isn't one (a sheet's field: TextEdit's ⌘K link
         // sheet): look again until a text area has focus. TextEdit posts no focus change when the sheet closes and
         // the document gets the keys back (2026-11-16).
-        if focused.map(AX.isEditableTextArea) ?? false {
+        if focused.map(SurfaceResolver.isCheckableElement) ?? false {
             stopRefocus()
         } else if dormant {
             startRefocus(for: 20)
-        } else if element.map(AX.isEditableTextArea) ?? false {
+        } else if element.map(SurfaceResolver.isCheckableElement) ?? false {
             startRefocus()
         }
         if let observer, let element { removeElementNotifications(observer, element) }
@@ -245,7 +254,7 @@ final class FocusTracker {
         refocusTimer = nil
         guard let until = refocusUntil else { return }
         if Date() > until { stopRefocus(); return }
-        if let el = element, AX.isEditableTextArea(el) { stopRefocus(); return }
+        if let el = element, SurfaceResolver.isCheckableElement(el) { stopRefocus(); return }
         // Still an empty canvas: ask again (`CanvasWake` limits how often).
         if let el = element, let pid = pid { CanvasWake.nudge(el, pid: pid) }
         focusChanged()

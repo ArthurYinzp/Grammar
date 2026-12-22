@@ -41,8 +41,6 @@ final class SettingsController {
             removeKey: { [weak self] p in self?.removeKey(p) },
             testCloud: { [weak self] p in self?.test(p) },
             refreshBalance: { models.refreshBalance() },
-            refreshOllama: { models.refreshOllamaStatus() },
-            wakeOllama: { models.wakeOllama() },
             openAppleSettings: { AppleIntelligence.openSettings() },
             showWelcome: actions.showWelcome,
             showChangelog: actions.showChangelog,
@@ -65,7 +63,6 @@ final class SettingsController {
     func refresh() {
         if model.appleModel != models.apple { model.appleModel = models.apple }
         if model.balance != models.balance { model.balance = models.balance }
-        if model.ollamaStatus != models.ollamaStatus { model.ollamaStatus = models.ollamaStatus }
         if model.savedKeys != models.savedKeys {
             // A test result belongs to the key it ran with.
             for p in model.savedKeys.symmetricDifference(models.savedKeys) { model.cloudTest[p] = nil }

@@ -30,7 +30,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let statusLine = NSMenuItem(title: String(localized: "Starting…"), action: nil, keyEquivalent: "")
     private let permissionItem: NSMenuItem
     private let checkItem: NSMenuItem
-    private let wakeOllamaItem: NSMenuItem
     private var isChecking = false
     private var observers: Set<AnyCancellable> = []
 
@@ -44,7 +43,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         popover = PopoverPanel(settings: settings)
         permissionItem = NSMenuItem(title: String(localized: "Grant Accessibility Permission…"), action: #selector(grantAccess), keyEquivalent: "")
         checkItem = NSMenuItem(title: String(localized: "Proofread Focused Field"), action: #selector(check), keyEquivalent: "")
-        wakeOllamaItem = NSMenuItem(title: String(localized: "Wake Ollama"), action: #selector(wakeOllama), keyEquivalent: "")
         icon = StatusItem(menu: NSMenu())
         super.init()
         buildMenu(icon.menu)
@@ -59,7 +57,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     private func buildMenu(_ menu: NSMenu) {
         menu.delegate = self
-        menu.autoenablesItems = false  // `refresh` decides when Wake Ollama can be used
+        menu.autoenablesItems = false
         statusLine.isEnabled = false
         func add(_ title: String, _ action: Selector, key: String = "") {
             menu.addItem(NSMenuItem(title: title, action: action, keyEquivalent: key))
@@ -67,7 +65,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         menu.addItem(statusLine)
         menu.addItem(.separator())
         menu.addItem(checkItem)
-        menu.addItem(wakeOllamaItem)
         menu.addItem(permissionItem)
         menu.addItem(.separator())
         add(String(localized: "Document Panel (⌃⌥D)"), #selector(documentPanel))
@@ -97,8 +94,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             openSettings: { [weak self] in self?.actions.settings(nil) },
             openGeneral: { [weak self] in self?.actions.settings(.general) },
             openModels: { [weak self] in self?.actions.settings(.models) },
-            wakeOllama: { [weak self] in self?.models.wakeOllama() },
-            refreshOllama: { [weak self] in self?.models.refreshOllamaStatus() },
             showUpdate: { [weak self] in self?.actions.update() },
             quit: { NSApp.terminate(nil) }))
         // `@Published` sends before the new value is stored: act on the next pass.
@@ -154,7 +149,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func showWhatsNew() { DispatchQueue.main.async { self.actions.whatsNew() } }
     @objc private func checkForUpdates() { DispatchQueue.main.async { self.actions.update() } }
     @objc private func grantAccess() { actions.grantAccess() }
-    @objc private func wakeOllama() { models.wakeOllama() }
 
     #if DEBUG
     @objc private func showGallery() { DesignGallery.show(activate: true) }
@@ -176,7 +170,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         guard let frame = icon.screenFrame else { return }
         refresh()
         models.refreshBalance(ifStale: true)
-        if settings.ollamaEnabled { models.refreshOllamaStatus(ifStale: true) }
         popover.show(under: frame, screen: icon.screen)
         icon.isOpen = true
     }
@@ -195,20 +188,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// The menu's status line, the popover and the icon, from what the models and the front app are now.
     func refresh() {
         permissionItem.isHidden = AX.isTrusted(prompt: false)
-        wakeOllamaItem.isHidden = !settings.ollamaEnabled
-        wakeOllamaItem.isEnabled = settings.ollamaEnabled && models.ollamaClient() != nil && !models.ollamaStatus.isWaking
         let hotkey = settings.hotkey.display
         let deepSeekActive = models.hasDeepSeek && settings.onlineChecksEnabled
-        if models.usingOllama {
-            statusLine.title = String(localized: "Ready · Ollama (\(models.effectiveOllamaModel)) · \(hotkey)")
-        } else if models.usingApple {
+        if models.usingApple {
             statusLine.title = deepSeekActive
                 ? String(localized: "Ready · \(AppleModel.displayName) + DeepSeek · \(hotkey)")
                 : String(localized: "Ready · \(AppleModel.displayName) · \(hotkey)")
         } else if models.usingCloud {
             statusLine.title = String(localized: "Ready · \(settings.cloudModel.name) via DeepSeek · \(hotkey)")
         } else {
-            statusLine.title = String(localized: "\(AppleIntelligence.shortStatus(models.apple)) · configure Ollama or DeepSeek in Settings › Models")
+            statusLine.title = String(localized: "\(AppleIntelligence.shortStatus(models.apple)) · add a DeepSeek key in Settings › Models")
         }
         refreshPopover()
     }
@@ -223,9 +212,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         let deepSeekActive = hasKey && settings.onlineChecksEnabled
         let m = settings.cloudModel
         let name: String
-        if models.usingOllama {
-            name = "Ollama (\(models.effectiveOllamaModel))"
-        } else if models.usingApple {
+        if models.usingApple {
             name = deepSeekActive ? "\(AppleModel.displayName) + DeepSeek" : AppleModel.displayName
         } else {
             name = models.usingCloud ? m.name : AppleModel.displayName
@@ -241,7 +228,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             status = PopoverStatus(kind: .ready, text: String(localized: "Ready"))
         }
         if p.status != status { p.status = status }
-        let id = models.usingOllama ? "ollama" : (models.usingCloud ? "deepseek" : AppleIntelligence.id)
+        let id = models.usingCloud ? "deepseek" : AppleIntelligence.id
         if p.modelID != id { p.modelID = id }
         if p.modelName != name { p.modelName = name }
         var balance: String?
@@ -252,28 +239,6 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if p.appBundleID != app?.bundleIdentifier { p.appBundleID = app?.bundleIdentifier }
         if p.appName != app?.localizedName { p.appName = app?.localizedName }
         if p.hotkey != settings.hotkey.display { p.hotkey = settings.hotkey.display }
-        if p.ollamaEnabled != settings.ollamaEnabled { p.ollamaEnabled = settings.ollamaEnabled }
-        let os = models.ollamaStatus
-        if p.ollamaOnline != os.isOnline { p.ollamaOnline = os.isOnline }
-        if p.ollamaLoaded != os.isModelLoaded { p.ollamaLoaded = os.isModelLoaded }
-        if p.ollamaWaking != os.isWaking { p.ollamaWaking = os.isWaking }
-        let summary: String
-        if os.isWaking {
-            summary = String(localized: "Waking model…")
-        } else if models.ollamaClient() == nil {
-            summary = String(localized: "Invalid server URL")
-        } else if os.isOnline {
-            let state = os.isModelLoaded ? String(localized: "Loaded") : String(localized: "Unloaded")
-            let latency = os.latencyMs.map { " · \($0) ms" } ?? ""
-            summary = "\(models.effectiveOllamaModel) · \(state)\(latency)"
-        } else if let err = os.errorMessage {
-            summary = err
-        } else if let at = os.checkedAt {
-            summary = String(localized: "Offline · \(at.formatted(date: .omitted, time: .shortened))")
-        } else {
-            summary = String(localized: "Not checked yet")
-        }
-        if p.ollamaSummary != summary { p.ollamaSummary = summary }
         if !AX.isTrusted(prompt: false) {
             let s = PopoverStatus(kind: .error, text: String(localized: "Needs Accessibility access · right-click the icon"))
             if p.status != s { p.status = s }

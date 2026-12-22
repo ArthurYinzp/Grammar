@@ -69,12 +69,10 @@ public enum WritingDomain: String, CaseIterable, Sendable, Codable {
     }
 }
 
-/// How remote/private LLM review may run, cleanly separating self-hosted Ollama from public cloud DeepSeek.
+/// How cloud LLM review may run.
 public enum RemoteReviewMode: Equatable, Sendable {
-    /// Neither remote nor private reviewer is enabled or usable.
+    /// Cloud review is disabled or no API key is configured.
     case off
-    /// Private self-hosted Ollama server (explicitly opted in via `ollamaEnabled`).
-    case ollama
     /// Public cloud provider (requires `onlineChecksEnabled` and saved API key).
     case cloud
 }
@@ -91,7 +89,7 @@ public struct PowerPolicy: Equatable, Sendable {
     /// Maximum character budget for automatic checks (manual checks always check full scope).
     public var autoMaxLength: Int
 
-    public static func resolve(lowPowerMode: Bool, isOllama: Bool) -> PowerPolicy {
+    public static func resolve(lowPowerMode: Bool) -> PowerPolicy {
         if lowPowerMode {
             return PowerPolicy(
                 lowPowerMode: true,
@@ -103,10 +101,10 @@ public struct PowerPolicy: Equatable, Sendable {
         }
         return PowerPolicy(
             lowPowerMode: false,
-            debounceMilliseconds: isOllama ? 650 : 450,
-            pipelineLanes: isOllama ? 1 : 2,
-            remoteLanes: isOllama ? 1 : 4,
-            autoMaxLength: isOllama ? 12_000 : 20_000
+            debounceMilliseconds: 450,
+            pipelineLanes: 2,
+            remoteLanes: 4,
+            autoMaxLength: 20_000
         )
     }
 }
@@ -135,18 +133,12 @@ public struct WritingPolicy: Equatable, Sendable {
         }
     }
 
-    /// Resolves whether a private Ollama server or public cloud provider should run.
-    /// Private Ollama is explicitly controlled by `ollamaEnabled` (never silently falls back to DeepSeek).
-    /// Public cloud DeepSeek requires both `onlineChecksEnabled` and `hasDeepSeek`.
+    /// Resolves whether cloud DeepSeek review should run (requires both `onlineChecksEnabled` and `hasDeepSeek`).
     public static func resolveRemoteMode(
-        ollamaEnabled: Bool,
-        ollamaUsable: Bool,
         onlineChecksEnabled: Bool,
         hasDeepSeek: Bool
     ) -> RemoteReviewMode {
-        if ollamaEnabled { return ollamaUsable ? .ollama : .off }
-        if onlineChecksEnabled && hasDeepSeek { return .cloud }
-        return .off
+        (onlineChecksEnabled && hasDeepSeek) ? .cloud : .off
     }
 
     /// Single gating function for `AdvancedFixKind` — used by BOTH prompt assembly and post-filtering.
@@ -197,8 +189,6 @@ public struct WritingPolicy: Equatable, Sendable {
         clarityOn: Bool,
         academicOn: Bool,
         translationOn: Bool = true,
-        ollamaEnabled: Bool,
-        ollamaUsable: Bool,
         onlineChecksEnabled: Bool,
         hasDeepSeek: Bool,
         lowPowerMode: Bool = false
@@ -215,8 +205,6 @@ public struct WritingPolicy: Equatable, Sendable {
             oxfordComma: oxfordComma
         )
         let remote = resolveRemoteMode(
-            ollamaEnabled: ollamaEnabled,
-            ollamaUsable: ollamaUsable,
             onlineChecksEnabled: onlineChecksEnabled,
             hasDeepSeek: hasDeepSeek
         )
@@ -229,8 +217,8 @@ public struct WritingPolicy: Equatable, Sendable {
             domain: domain,
             casual: casual
         )
-        let includeAIRate = improve && level == .full && domain != .chat && domain != .code
-        let power = PowerPolicy.resolve(lowPowerMode: lowPowerMode, isOllama: remote == .ollama)
+        let includeAIRate = remote != .off && storedCheckLevel != .spelling && domain != .chat && domain != .code
+        let power = PowerPolicy.resolve(lowPowerMode: lowPowerMode)
         return WritingPolicy(
             appMode: mode,
             domain: domain,

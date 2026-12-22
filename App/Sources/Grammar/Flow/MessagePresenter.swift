@@ -31,7 +31,7 @@ final class MessagePresenter {
 
     /// Island style: the island shows that a check runs.
     func showChecking(model: String, local: Bool = true, field: CGRect?) {
-        guard settings.effectivePopupStyle == .island else { return }
+        guard settings.popupStyle == .island else { return }
         island.showChecking(model: model, local: local, field: field)
     }
 
@@ -39,7 +39,7 @@ final class MessagePresenter {
                actionTitle: String? = nil, action: (() -> Void)? = nil,
                near frame: CGRect?, duration: TimeInterval = 4) {
         // Island style shows messages in the island (§5.8).
-        if settings.effectivePopupStyle == .island {
+        if settings.popupStyle == .island {
             toasts.hide(animated: false)
             island.showMessage(kind: kind, title: title, detail: detail, symbol: symbol, actionTitle: actionTitle,
                                action: action, field: frame, duration: duration)
@@ -58,11 +58,11 @@ final class MessagePresenter {
               near: nil, duration: 8)
     }
 
-    /// Apple's model can't answer and neither Ollama nor a DeepSeek key is ready.
+    /// Apple's model can't answer and no DeepSeek key is ready.
     func showModelNotReady(_ a: AppleModelAvailability) {
         toast(.info, AppleIntelligence.notReadyTitle(a),
-              detail: a == .notEnabled ? String(localized: "Turn it on in System Settings, or configure Ollama or DeepSeek in Settings › Models")
-                                       : String(localized: "Configure Ollama or add a DeepSeek key in Settings › Models"),
+              detail: a == .notEnabled ? String(localized: "Turn it on in System Settings, or add a DeepSeek key in Settings › Models")
+                                       : String(localized: "Add a DeepSeek key in Settings › Models"),
               actionTitle: a == .notEnabled ? String(localized: "Open System Settings") : String(localized: "Open Models"),
               action: { [weak self] in
                   if a == .notEnabled { AppleIntelligence.openSettings() } else { self?.onOpenSettings?(.models) }

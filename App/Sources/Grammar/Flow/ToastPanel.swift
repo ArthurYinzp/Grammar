@@ -49,6 +49,12 @@ final class ToastPanel {
         hosted.panel.setAccessibilityLabel(String(localized: "Grammar message"))
     }
 
+    deinit {
+        timer?.invalidate()
+        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+        if let m = mouseMonitor { NSEvent.removeMonitor(m) }
+    }
+
     var isVisible: Bool { panel.isVisible }
     var windowNumber: Int { panel.windowNumber }
     var frame: CGRect { panel.frame }

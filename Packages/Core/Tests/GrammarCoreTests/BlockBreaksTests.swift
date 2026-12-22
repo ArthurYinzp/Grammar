@@ -62,20 +62,20 @@ import Testing
         #expect(map.textOffset(r.range(of: "Paragraph 3").location) == sep)
     }
 
-    @Test func insertionAtABlockEndTakesItsLastCharacter() {
+    @Test func insertionAtABlockEndTakesItsLastWord() {
         let map = BlockBreaks(real: Self.real, breaks: BlockBreaks.breaks(between: Self.ranges(), in: Self.real))
         let t = map.text as NSString, r = Self.real as NSString
         let end = t.range(of: "full stop").location + 9
         let w = map.writable(NSRange(location: end, length: 0), original: "", replacement: ".")
-        #expect(w?.range == NSRange(location: r.range(of: "full stop").location + 8, length: 1))
-        #expect(w?.original == "p")
-        #expect(w?.replacement == "p.")
-        // At a block's start: its first character comes along.
+        #expect(w?.range == r.range(of: "stop"))
+        #expect(w?.original == "stop")
+        #expect(w?.replacement == "stop.")
+        // At a block's start: its first word comes along.
         let start = t.range(of: "Paragraph 3").location
         let s = map.writable(NSRange(location: start, length: 0), original: "", replacement: "A ")
-        #expect(s?.range == NSRange(location: r.range(of: "Paragraph 3").location, length: 1))
-        #expect(s?.original == "P")
-        #expect(s?.replacement == "A P")
+        #expect(s?.range == NSRange(location: r.range(of: "Paragraph 3").location, length: 9))
+        #expect(s?.original == "Paragraph")
+        #expect(s?.replacement == "A Paragraph")
         // Inside a block: unchanged.
         let mid = t.range(of: "dont")
         let m = map.writable(mid, original: "dont", replacement: "doesn't")

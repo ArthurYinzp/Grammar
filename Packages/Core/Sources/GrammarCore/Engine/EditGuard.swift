@@ -10,37 +10,39 @@ public enum EditGuard {
     /// (`severity == .error`) are never dropped by this floor.
     public static let minSuggestionConfidence = 0.45
 
-    /// Applies the full user-policy guard to one LLM-proposed candidate edit.
-    /// Returns the cleaned (possibly respelling-restored or casual-adjusted) `Edit`, or `nil` if rejected.
-    public static func validateSuggestion(
-        _ edit: Edit,
-        category: FixCategory,
-        in text: String,
-        options: CheckOptions,
-        protected: [NSRange] = [],
-        protectedWords: [String] = [],
-        severity: FixSeverity? = nil,
-        confidence: Double? = nil
-    ) -> Edit? {
+    /// Validates an LLM candidate edit against `options`, `protected`, and `protectedWords`.
+    /// When `alreadyValidated` is true, reuses prior structural validation and only re-checks ranges,
+    /// `protected`, `protectedWords`, and `EditFilter`.
+    public static func validateSuggestion(_ edit: Edit, category: FixCategory, in text: String,
+                                          options: CheckOptions, protected: [NSRange] = [],
+                                          protectedWords: [String] = [], severity: FixSeverity? = nil,
+                                          confidence: Double? = nil, numberRanges: [NSRange]? = nil,
+                                          alreadyValidated: Bool = false) -> Edit? {
         if let confidence, confidence < minSuggestionConfidence,
            (severity ?? FixSeverity.defaultSeverity(for: category)) != .error {
             return nil
         }
-        let validation = SuggestionValidator.validate(
-            edit,
-            category: category,
-            in: text,
-            protected: options.protectTokens ? protected : [],
-            protectedWords: protectedWords
-        )
-        guard var clean = validation.edit else { return nil }
+        var clean: Edit
+        if alreadyValidated {
+            let activeProtected = options.protectTokens ? protected : []
+            guard let checked = SuggestionValidator.revalidateProtected(edit, category: category, in: text,
+                                                                      protected: activeProtected,
+                                                                      protectedWords: protectedWords) else { return nil }
+            clean = checked
+        } else {
+            let validation = SuggestionValidator.validate(edit, category: category, in: text,
+                                                          protected: options.protectTokens ? protected : [],
+                                                          protectedWords: protectedWords)
+            guard let validated = validation.edit else { return nil }
+            clean = validated
+        }
 
         // Translations intentionally replace Chinese with English, so skip English-only noise/slang filters.
         if category == .translation {
             return clean
         }
 
-        let numbers = EditFilter.numberRanges(in: text)
+        let numbers = numberRanges ?? EditFilter.numberRanges(in: text)
         if EditFilter.isNoise(clean, in: text, numbers: numbers) { return nil }
         if EditFilter.leaksLanguage(clean) { return nil }
         if options.variant == .uk, EditFilter.singularizesCollective(clean, in: text) { return nil }
@@ -71,24 +73,17 @@ public enum EditGuard {
 
     /// Filters a list of `AdvancedFix` values against the resolved `CheckOptions`, `WritingPolicy`,
     /// protected tokens, and personal dictionary.
-    public static func filterAdvanced(
-        _ fixes: [AdvancedFix],
-        in text: String,
-        policy: WritingPolicy,
-        protected: [NSRange] = [],
-        protectedWords: [String] = []
-    ) -> [AdvancedFix] {
-        fixes.compactMap { fix in
+    public static func filterAdvanced(_ fixes: [AdvancedFix], in text: String, policy: WritingPolicy,
+                                      protected: [NSRange] = [], protectedWords: [String] = [],
+                                      alreadyValidated: Bool = false) -> [AdvancedFix] {
+        guard !fixes.isEmpty else { return [] }
+        let numbers = EditFilter.numberRanges(in: text)
+        return fixes.compactMap { fix in
             guard policy.allows(fix.kind) else { return nil }
             guard let clean = validateSuggestion(
-                fix.edit,
-                category: fix.kind.category,
-                in: text,
-                options: policy.options,
-                protected: protected,
-                protectedWords: protectedWords,
-                severity: fix.severity,
-                confidence: fix.confidence
+                fix.edit, category: fix.kind.category, in: text, options: policy.options,
+                protected: protected, protectedWords: protectedWords, severity: fix.severity,
+                confidence: fix.confidence, numberRanges: numbers, alreadyValidated: alreadyValidated
             ) else { return nil }
             var out = fix
             out.edit = clean

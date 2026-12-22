@@ -129,44 +129,22 @@ public struct AdvancedReply: Equatable, Sendable {
     /// Parses the reply. Tolerates a code fence around the JSON and unknown keys; an item with an unknown type or
     /// a missing field is left out. Nil when the reply isn't a JSON object.
     public static func parse(_ raw: String) -> AdvancedReply? {
-        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        if s.hasPrefix("```") {
-            s = String(s.drop { $0 != "\n" }.dropFirst())
-            if let end = s.range(of: "```", options: .backwards) { s = String(s[..<end.lowerBound]) }
-        }
-        guard let start = s.firstIndex(of: "{"), let end = s.lastIndex(of: "}"), start < end,
-              let json = try? JSONSerialization.jsonObject(with: Data(s[start...end].utf8)) as? [String: Any]
-        else { return nil }
+        guard let json = LLMJSON.object(raw) else { return nil }
         var items: [Item] = []
         for f in json["fixes"] as? [[String: Any]] ?? [] {
             guard let o = f["original"] as? String, let r = f["replacement"] as? String,
                   let k = AdvancedFixKind(rawValue: (f["type"] as? String ?? "").lowercased()) else { continue }
             let severity = (f["severity"] as? String).flatMap { FixSeverity(rawValue: $0.lowercased()) }
-            let alternatives = (f["alternatives"] as? [String] ?? [])
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty && $0 != r }.prefix(2).map { $0 }
+            let alternatives = Array(LLMJSON.strings(f["alternatives"]).filter { $0 != r }.prefix(2))
             items.append(Item(original: o, replacement: r, kind: k,
                               reason: (f["reason"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines),
-                              severity: severity, confidence: number(f["confidence"]),
-                              alternatives: alternatives, needsReview: boolean(f["needs_review"])))
+                              severity: severity, confidence: LLMJSON.number(f["confidence"]),
+                              alternatives: alternatives, needsReview: LLMJSON.boolean(f["needs_review"])))
         }
         let rate = json["ai_rate"] as? [String: Any]
         let score = (rate?["score"] as? NSNumber)?.intValue ?? Int(rate?["score"] as? String ?? "")
         return AdvancedReply(items: items, aiScore: score.map { min(100, max(0, $0)) },
                              aiSentences: rate?["sentences"] as? [String] ?? [])
-    }
-
-    private static func number(_ value: Any?) -> Double? {
-        if let n = value as? NSNumber { return n.doubleValue }
-        if let s = value as? String { return Double(s.trimmingCharacters(in: CharacterSet(charactersIn: " %"))) }
-        return nil
-    }
-
-    private static func boolean(_ value: Any?) -> Bool {
-        if let b = value as? Bool { return b }
-        if let n = value as? NSNumber { return n.boolValue }
-        if let s = value as? String { return ["true", "1", "yes"].contains(s.lowercased()) }
-        return false
     }
 }
 
@@ -262,66 +240,22 @@ public enum AdvancedCheck {
     public static let minRated = 120
 
     /// Han ideographs and the CJK punctuation written with them.
-    public static func isChinese(_ u: Unicode.Scalar) -> Bool {
-        switch u.value {
-        case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x20000...0x2FA1F,
-             0x3000...0x303F, 0xFF00...0xFF0F, 0xFF1A...0xFF20:
-            return true
-        default:
-            return false
-        }
-    }
+    public static func isChinese(_ u: Unicode.Scalar) -> Bool { ScriptChecks.isChinese(u) }
 
     /// The text holds Han characters.
-    public static func containsChinese(_ s: String) -> Bool { s.unicodeScalars.contains(where: isChinese) }
+    public static func containsChinese(_ s: String) -> Bool { ScriptChecks.containsChinese(s) }
 
     /// The text holds Han ideographs (not only Chinese punctuation).
-    public static func containsHan(_ s: String) -> Bool { s.unicodeScalars.contains(where: isHan) }
+    public static func containsHan(_ s: String) -> Bool { ScriptChecks.containsHan(s) }
 
-    private static func isHan(_ u: Unicode.Scalar) -> Bool {
-        switch u.value {
-        case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x20000...0x2FA1F:
-            return true
-        default:
-            return false
-        }
-    }
-
-    /// A paragraph to send for translation even when it is mostly or entirely Chinese. A few English words inside
-    /// the Chinese do not disqualify it: the model receives the whole paragraph so it can read the full sentence.
-    /// Japanese or Korean text that happens to contain Han characters is not treated as Chinese.
+    /// A paragraph to send for translation even when it is mostly or entirely Chinese.
     public static func isTranslationCandidate(_ paragraph: String) -> Bool {
-        guard containsHan(paragraph), !containsKanaOrHangul(paragraph) else { return false }
-        switch LanguageDetector.language(ofChunk: paragraph) {
-        case .english, .unsure:
-            return true
-        case .other(let code):
-            return code.lowercased().hasPrefix("zh")
-        }
+        ScriptChecks.isTranslationCandidate(paragraph)
     }
 
-    private static func containsKanaOrHangul(_ s: String) -> Bool {
-        s.unicodeScalars.contains { u in
-            switch u.value {
-            case 0x3040...0x30FF, 0x31F0...0x31FF, 0x1100...0x11FF, 0x3130...0x318F,
-                 0xAC00...0xD7AF, 0xD7B0...0xD7FF:
-                return true
-            default:
-                return false
-            }
-        }
-    }
-
-    /// The paragraph is English enough to review: with its Chinese left out, enough Latin letters, and the detector
-    /// doesn't put it in another language.
+    /// The paragraph is English enough to review.
     public static func isEnglish(_ paragraph: String) -> Bool {
-        let latin = String(String.UnicodeScalarView(paragraph.unicodeScalars.map { isChinese($0) ? " " : $0 }))
-        guard latin.unicodeScalars.filter({ $0.properties.isAlphabetic && $0.value < 0x250 }).count >= minLetters
-        else { return false }
-        switch LanguageDetector.language(ofChunk: latin) {
-        case .english, .unsure: return true
-        default: return false
-        }
+        ScriptChecks.isEnglish(paragraph, minLetters: minLetters)
     }
 
     /// The reply's items as fixes in `text`, verified: the quote occurs exactly once, the change isn't empty or
@@ -388,23 +322,8 @@ public enum AdvancedCheck {
 
 /// Curly quotes and apostrophes as straight ones, one UTF-16 unit for one, so ranges carry over.
 enum QuoteStyle {
-    static func fold(_ s: String) -> String {
-        String(String.UnicodeScalarView(s.unicodeScalars.map { u -> Unicode.Scalar in
-            switch u {
-            case "\u{2018}", "\u{2019}", "\u{201B}", "\u{2032}": return "'"
-            case "\u{201C}", "\u{201D}", "\u{201F}", "\u{2033}": return "\""
-            default: return u
-            }
-        }))
-    }
+    static func fold(_ s: String) -> String { QuoteFolding.foldQuotes(s) }
 }
-
-/// What a cloud client must do for the review: one completion, optionally JSON.
-public protocol JSONCompleting: Sendable {
-    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply
-}
-
-extension ChatCompletionsClient: RemoteChatClient {}
 
 /// Runs the cloud review on a field's text, one request per English paragraph and, when translation is enabled,
 /// per Chinese paragraph (including one mixed with a few English words), and remembers each paragraph's answer:

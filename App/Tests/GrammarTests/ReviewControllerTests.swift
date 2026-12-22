@@ -32,11 +32,11 @@ final class FakeSurface: TextSurface {
     func frame() -> CGRect? { visibleFrame() }
     func isOneTextRun(_ range: NSRange, text: String) -> Bool { true }
     func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
-                 pasteOnly: Bool, beforeKeystroke: () -> Void) -> Bool {
+                 pasteOnly: Bool, beforeKeystroke: () -> Void, heartbeat: () -> Void) -> WriteOutcome {
         let ns = value as NSString
-        guard !readOnly, NSMaxRange(range) <= ns.length, ns.substring(with: range) == original else { return false }
+        guard !readOnly, NSMaxRange(range) <= ns.length, ns.substring(with: range) == original else { return .failed }
         value = ns.replacingCharacters(in: range, with: replacement)
-        return true
+        return .written
     }
     var textFollowsScroll: Bool { false }
     func carry(_ list: inout FixList, to now: String) -> [Int: Int]? { nil }
@@ -71,7 +71,6 @@ struct ReviewControllerTests {
         checks = ChecksController(settings: settings, models: ModelController(settings: settings), messages: messages,
                                   targetBundle: { nil })
         review = ReviewController(settings: settings, messages: messages, checks: checks, updateBadge: { nil })
-        checks.review = review
         review.secureInputIsOn = { false }
     }
 
@@ -85,7 +84,6 @@ struct ReviewControllerTests {
         let snap = FieldSnapshot(surface: surface, pid: getpid(), text: text, selection: nil, frame: surface.frame())
         return review.open(ReviewSession(snapshot: snap, scopeLocation: 0, island: island, fieldText: text, basis: text,
                                          list: FixList(text: text, edits: edits), modelName: "Test", cloudProvider: nil,
-                                         remoteName: nil,
                                          checkDuration: 0, liveEligible: live,
                                          pipeline: CheckPipeline(client: UnusedCorrector()), auto: auto), live: live)
     }
@@ -325,5 +323,64 @@ struct AppSettingsTests {
         let second = AppSettings(defaults: defaults)
         #expect(!second.enabledChecks.contains(.email))
         #expect(second.enabledChecks.contains(.writingReports))
+    }
+
+    @Test func aiRateNoteUsesDirectLLMScoreAndTracksLiveEdits() {
+        let text = "First sentence is fine. Second sentence reads robotic. Third sentence also reads robotic."
+        let ns = text as NSString
+        let s2 = ns.range(of: "Second sentence reads robotic.")
+        let s3 = ns.range(of: "Third sentence also reads robotic.")
+
+        // Direct LLM score >= 65 -> high-risk highlights with exact ranges.
+        let high = ChecksController.aiRateNote(AIRate(score: 82, sentences: [s2, s3], weight: ns.length), in: text)
+        #expect(high?.score == 82)
+        #expect(high?.highlights.count == 2)
+        #expect(high?.highlights.allSatisfy { $0.level == .high } == true)
+
+        // Direct LLM score 50...64 -> medium-risk highlights.
+        let med = ChecksController.aiRateNote(AIRate(score: 58, sentences: [s2], weight: ns.length), in: text)
+        #expect(med?.score == 58)
+        #expect(med?.highlights.first?.level == .medium)
+
+        // Direct LLM score < 50 -> no highlights even if local text has signals.
+        let low = ChecksController.aiRateNote(AIRate(score: 25, sentences: [s2], weight: ns.length), in: text)
+        #expect(low?.score == 25)
+        #expect(low?.hasHighlights == false)
+
+        // Editing inside s2 drops s2 and shifts s3 accurately.
+        var editable = high!
+        editable.textEdited(TextChange(range: NSRange(location: s2.location + 2, length: 4), replacement: "XX"))
+        #expect(editable.highlights.count == 1)
+        #expect(editable.highlights[0].range == NSRange(location: s3.location - 2, length: s3.length))
+    }
+
+    @Test func focusGraceTokenDoesNotLeakOnCancel() {
+        weak var weakToken: FocusGraceToken?
+        weak var weakSurface: FakeSurface?
+        do {
+            let s = FakeSurface("hello")
+            weakSurface = s
+            let token = FocusGrace.wait(surface: s, pid: getpid(), done: { _, _ in })
+            weakToken = token
+            token.cancel()
+        }
+        #expect(weakToken == nil)
+        #expect(weakSurface == nil)
+    }
+
+    @Test func isolatedAppSettingsDoesNotMutateGlobalAppearance() {
+        let originalTone = DS.tone
+        let originalOpacity = DS.popupOpacity
+        let originalCurve = DS.underlineCurve
+        let isolated = UserDefaults(suiteName: "GrammarTests.Isolation")!
+        isolated.removePersistentDomain(forName: "GrammarTests.Isolation")
+        let s = AppSettings(defaults: isolated)
+        let alternateTone = ColorTone.allCases.first { $0 != originalTone } ?? originalTone
+        s.colorTone = alternateTone
+        s.popupOpacity = originalOpacity > 0.5 ? 0.2 : 0.9
+        s.underlineCurve = originalCurve > 0.5 ? 0.1 : 0.8
+        #expect(DS.tone == originalTone)
+        #expect(DS.popupOpacity == originalOpacity)
+        #expect(DS.underlineCurve == originalCurve)
     }
 }

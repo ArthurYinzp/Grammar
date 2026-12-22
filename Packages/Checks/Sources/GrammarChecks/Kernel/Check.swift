@@ -79,9 +79,11 @@ public struct CheckDescriptor: Equatable, Sendable {
     public var privacy: CheckPrivacy
     /// Wins over lower priorities where findings overlap (`CheckRunner.merge`). The pipeline is 0.
     public var priority: Int
+    /// True for explicit user-authored rules (such as the Style Guide) that outrank model suggestions.
+    public var isUserRule: Bool
 
     public init(id: CheckID, output: CheckOutputKind, scope: CheckScope, trigger: CheckTrigger, engine: CheckEngine,
-                privacy: CheckPrivacy, priority: Int = 10) {
+                privacy: CheckPrivacy, priority: Int = 10, isUserRule: Bool = false) {
         self.id = id
         self.output = output
         self.scope = scope
@@ -89,6 +91,7 @@ public struct CheckDescriptor: Equatable, Sendable {
         self.engine = engine
         self.privacy = privacy
         self.priority = priority
+        self.isUserRule = isUserRule
     }
 }
 
@@ -161,48 +164,47 @@ public struct CheckInput: Sendable {
     }
 }
 
-/// A fix one check found: a verified edit (the original is in the text at the range) with its category and reason.
+/// A fix one check found: a verified edit (the original is in the text at the range) with shared `FixMeta`.
 public struct Finding: Equatable, Sendable {
     public var edit: Edit
-    public var category: FixCategory
-    public var reason: String
-    public var check: CheckID
-    /// Rule/model item identifier, when the producer has one.
-    public var ruleID: String?
-    public var severity: FixSeverity
-    /// Producer score in 0...1. Local rules are 1; LLM values are a weak ranking signal, not calibrated probability.
-    public var confidence: Double
-    public var alternatives: [String]
-    public var canAutoApply: Bool
-    /// Populated by `CheckRunner` from the owning `CheckDescriptor`.
-    public var isRemote: Bool
-    public var isUserRule: Bool
-    public var priority: Int
+    public var meta: FixMeta
+    public var check: CheckID {
+        didSet { meta.checkID = check.rawValue }
+    }
+
+    public init(edit: Edit, meta: FixMeta, check: CheckID) {
+        var normalized = meta
+        normalized.checkID = check.rawValue
+        self.edit = edit
+        self.meta = normalized
+        self.check = check
+    }
 
     public init(edit: Edit, category: FixCategory, reason: String, check: CheckID, ruleID: String? = nil,
                 severity: FixSeverity? = nil, confidence: Double = 1,
                 alternatives: [String] = [], canAutoApply: Bool = true,
                 isRemote: Bool = false, isUserRule: Bool = false, priority: Int = 0) {
         self.edit = edit
-        self.category = category
-        self.reason = reason
+        self.meta = FixMeta(category: category, reason: reason, checkID: check.rawValue, ruleID: ruleID,
+                            severity: severity, confidence: confidence, alternatives: alternatives,
+                            canAutoApply: canAutoApply, isRemote: isRemote, isUserRule: isUserRule,
+                            priority: priority)
         self.check = check
-        self.ruleID = ruleID
-        self.severity = severity ?? FixSeverity.defaultSeverity(for: category)
-        self.confidence = min(1, max(0, confidence))
-        self.alternatives = alternatives
-        self.canAutoApply = canAutoApply
-        self.isRemote = isRemote
-        self.isUserRule = isUserRule
-        self.priority = priority
     }
 
+    public var category: FixCategory { get { meta.category } set { meta.category = newValue } }
+    public var reason: String { get { meta.reason } set { meta.reason = newValue } }
+    public var ruleID: String? { get { meta.ruleID } set { meta.ruleID = newValue } }
+    public var severity: FixSeverity { get { meta.severity } set { meta.severity = newValue } }
+    public var confidence: Double { get { meta.confidence } set { meta.confidence = newValue } }
+    public var alternatives: [String] { get { meta.alternatives } set { meta.alternatives = newValue } }
+    public var canAutoApply: Bool { get { meta.canAutoApply } set { meta.canAutoApply = newValue } }
+    public var isRemote: Bool { get { meta.isRemote } set { meta.isRemote = newValue } }
+    public var isUserRule: Bool { get { meta.isUserRule } set { meta.isUserRule = newValue } }
+    public var priority: Int { get { meta.priority } set { meta.priority = newValue } }
+
     /// As the review's `FixList` takes it (`FixList.mergeReview`).
-    public var reviewFix: ReviewFix {
-        ReviewFix(edit: edit, category: category, reason: reason, checkID: check.rawValue, ruleID: ruleID,
-                  severity: severity, confidence: confidence, alternatives: alternatives,
-                  canAutoApply: canAutoApply, isRemote: isRemote, isUserRule: isUserRule, priority: priority)
-    }
+    public var reviewFix: ReviewFix { ReviewFix(edit: edit, meta: meta) }
 }
 
 /// What a check says about the text as a whole: the document panel shows it.
@@ -224,16 +226,19 @@ public struct Insight: Equatable, Sendable {
         }
     }
 
-    /// A range of the text with a note ("long sentence", "passive voice", "reads machine-written").
+    /// A range of the text with a note ("long sentence", "passive voice", "reads machine-written")
+    /// and an optional 0…100 risk/severity score.
     public struct Highlight: Equatable, Sendable {
         public var range: NSRange
         public var kind: String
         public var note: String
+        public var score: Int?
 
-        public init(range: NSRange, kind: String, note: String) {
+        public init(range: NSRange, kind: String, note: String, score: Int? = nil) {
             self.range = range
             self.kind = kind
             self.note = note
+            self.score = score
         }
     }
 
@@ -270,7 +275,7 @@ public struct Insight: Equatable, Sendable {
     public func shifted(by offset: Int) -> Insight {
         var c = self
         c.highlights = highlights.map { Highlight(range: NSRange(location: $0.range.location + offset, length: $0.range.length),
-                                                  kind: $0.kind, note: $0.note) }
+                                                  kind: $0.kind, note: $0.note, score: $0.score) }
         return c
     }
 }

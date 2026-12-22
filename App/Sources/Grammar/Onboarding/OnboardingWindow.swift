@@ -72,6 +72,10 @@ final class OnboardingModel: ObservableObject {
 
     init() {}
 
+    deinit {
+        messageHide?.cancel()
+    }
+
     func go(_ step: OnboardingStep) {
         withAnimation(DS.Motion.reduceMotion ? nil : .snappy(duration: 0.28)) { self.step = step }
     }

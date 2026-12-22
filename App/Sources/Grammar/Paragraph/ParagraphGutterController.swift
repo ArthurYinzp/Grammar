@@ -22,9 +22,17 @@ struct ParagraphTarget {
 /// the paragraph is only located and measured. Apps that give no text positions get no bar; ⌃⌥P opens the list there.
 @MainActor
 final class ParagraphGutterController {
+    /// Narrow hooks into the paragraph action popup, wired by `AppDelegate` so `ParagraphGutterController` stays
+    /// decoupled from `ParagraphActionsController`.
+    struct MenuHooks {
+        let isOpen: () -> Bool
+        let open: (ParagraphTarget) -> Void
+        let close: () -> Void
+    }
+
     private let settings: AppSettings
     private let messages: MessagePresenter
-    private let actions: ParagraphActionsController
+    private let menu: MenuHooks
 
     private let surfaceHub: ActiveSurfaceHub
     private let bar = ParagraphBarPanel()
@@ -38,11 +46,11 @@ final class ParagraphGutterController {
     /// The code blocks of the text last looked at.
     private var code: (text: String, blocks: [NSRange]) = ("", [])
 
-    init(settings: AppSettings, messages: MessagePresenter, actions: ParagraphActionsController,
+    init(settings: AppSettings, messages: MessagePresenter, menu: MenuHooks,
          surfaceHub: ActiveSurfaceHub) {
         self.settings = settings
         self.messages = messages
-        self.actions = actions
+        self.menu = menu
         self.surfaceHub = surfaceHub
         surfaceHub.addSnapshotFocusHandler { [weak self] snapshot, _, _ in
             self?.focusChanged(snapshot)
@@ -51,7 +59,12 @@ final class ParagraphGutterController {
             self?.editChanged(snapshot)
         }
         bar.onClick = { [weak self] in self?.barClicked() }
-        actions.onClose = { [weak self] in self?.refresh(after: 0.1) }
+    }
+
+    deinit {
+        pending?.cancel()
+        timer?.invalidate()
+        monitors.forEach { NSEvent.removeMonitor($0) }
     }
 
     // MARK: On and off
@@ -76,14 +89,14 @@ final class ParagraphGutterController {
         guard settings.paragraphBar else { return }
         guard let next else {
             snapshot = nil
-            if !actions.isOpen { hide() }
+            if !menu.isOpen() { hide() }
             return
         }
         let sameSurface = snapshot.map {
             $0.pid == next.pid && ($0.surface === next.surface || $0.surface.owns(next.element))
         } ?? false
         snapshot = next
-        if !sameSurface, !actions.isOpen { hide() }
+        if !sameSurface, !menu.isOpen() { hide() }
         refresh(after: 0.1, freshSnapshot: next.surface.textFollowsScroll)
     }
 
@@ -112,7 +125,7 @@ final class ParagraphGutterController {
         // different page element without posting a focus-change notification.
         if let focused = AX.focusedElement(pid: current.pid), !AX.isSecureField(focused),
            !CFEqual(focused, current.element), !current.surface.owns(focused),
-           AX.isEditableTextArea(focused) {
+           SurfaceResolver.isCheckableElement(focused) {
             let resolved = SurfaceResolver.surface(for: focused, pid: current.pid)
             return surfaceHub.capture(element: focused, surface: resolved, pid: current.pid)
         }
@@ -121,7 +134,7 @@ final class ParagraphGutterController {
 
     private func place(freshSnapshot: Bool = false) {
         // The list keeps the bar of the paragraph it was opened on.
-        guard !actions.isOpen else { return }
+        guard !menu.isOpen() else { return }
         guard var snap = snapshot, NSWorkspace.shared.frontmostApplication?.processIdentifier == snap.pid else {
             logNoBar("no paragraph at the caret")
             return hide()
@@ -165,7 +178,7 @@ final class ParagraphGutterController {
 
     /// Why there is no bar, once per reason: an app where it never shows says so in the log. Lengths only, no text.
     private func logNoBar(_ why: String) {
-        guard let snap = snapshot, UserDefaults.standard.bool(forKey: AppSettings.Key.logEnabled) else { return }
+        guard let snap = snapshot, Log.enabled else { return }
         let s = snap.surface, n = snap.text.map { ($0 as NSString).length }
         let reason = why + " in \(NSRunningApplication(processIdentifier: snap.pid)?.bundleIdentifier ?? "?"): text \(n ?? -1)"
             + ", selection \(snap.selection.map(NSStringFromRange) ?? "nil")"
@@ -245,7 +258,7 @@ final class ParagraphGutterController {
         guard timer == nil else { return }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let snap = self.snapshot, !self.actions.isOpen else { return }
+                guard let self, let snap = self.snapshot, !self.menu.isOpen() else { return }
                 if snap.surface.frame() != self.shownFrame { self.refresh() }
             }
         }
@@ -253,7 +266,7 @@ final class ParagraphGutterController {
         // refreshing the snapshot so paginated / scroll-following documents follow the new page immediately.
         let moved: (TimeInterval) -> (NSEvent) -> Void = { [weak self] delay in { _ in
             MainActor.assumeIsolated {
-                guard let self, !self.actions.isOpen else { return }
+                guard let self, !self.menu.isOpen() else { return }
                 self.bar.hide()
                 self.refresh(after: delay, freshSnapshot: true)
             }
@@ -272,17 +285,17 @@ final class ParagraphGutterController {
     // MARK: Opening the list
 
     private func barClicked() {
-        if actions.isOpen { return actions.close() }
+        if menu.isOpen() { return menu.close() }
         guard let snap = snapshot, let t = locate(snap) else { return hide() }
-        actions.open(t)
+        menu.open(t)
     }
 
     /// ⌃⌥P: the list for the caret's paragraph, also where there is no bar. Says why when there is nothing to open.
     func openAtCaret() {
-        if actions.isOpen { return actions.close() }
+        if menu.isOpen() { return menu.close() }
         guard AX.isTrusted(prompt: false) else { return messages.showAccessibilityMissing() }
         guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() else { return }
-        if settings.effectiveAppMode(front.bundleIdentifier) == .off {
+        if settings.appMode(front.bundleIdentifier) == .off {
             messages.toast(.info, String(localized: "Grammar is off in \(front.localizedName ?? "this app")."), near: nil)
             return
         }
@@ -293,7 +306,7 @@ final class ParagraphGutterController {
         let surfaceSnapshot = surfaceHub.capture(element: snap.element, surface: snap.surface,
                                                  pid: snap.pid, text: snap.text)
         guard let t = locate(surfaceSnapshot) else { return }
-        actions.open(ParagraphTarget(surface: t.surface, pid: t.pid, text: t.text, range: t.range, rect: t.rect ?? snap.frame))
+        menu.open(ParagraphTarget(surface: t.surface, pid: t.pid, text: t.text, range: t.range, rect: t.rect ?? snap.frame))
     }
 }
 

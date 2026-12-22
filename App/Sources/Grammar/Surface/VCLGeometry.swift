@@ -42,33 +42,17 @@ enum VCLGeometry {
 
     private static let lock = NSLock()
     nonisolated(unsafe) private static var known: [pid_t: Bool] = [:]
-    nonisolated(unsafe) private static var quitObserver: NSObjectProtocol?
 
     private static func isVCL(_ el: AXUIElement) -> Bool {
         var pid: pid_t = 0
         guard AXUIElementGetPid(el, &pid) == .success else { return false }
-        lock.lock()
-        if let v = known[pid] {
-            lock.unlock()
-            return v
-        }
-        let needObserver = quitObserver == nil
-        lock.unlock()
+        if let v = lock.withLock({ known[pid] }) { return v }
         let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
         let v = id.map(bundleIDs.contains) ?? false
-        lock.lock()
-        known[pid] = v
-        if needObserver, quitObserver == nil {
-            quitObserver = NSWorkspace.shared.notificationCenter.addObserver(
-                forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: nil
-            ) { note in
-                guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-                lock.lock()
-                known[app.processIdentifier] = nil
-                lock.unlock()
-            }
+        lock.withLock { known[pid] = v }
+        SurfaceProcessCleanup.register("VCLGeometry") { terminated in
+            lock.withLock { known[terminated] = nil }
         }
-        lock.unlock()
         return v
     }
 }

@@ -89,11 +89,11 @@ enum FieldProbe {
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier else {
                 print("replace: \(args[i + 1]) isn't in front; nothing written"); return
             }
-            let ok = Clipboard.shared.holding {
+            let outcome = Clipboard.shared.holding {
                 AX.replace(in: el, pid: app.processIdentifier, range: r, original: word, replacement: replacement)
             }
             let expected = ns.replacingCharacters(in: r, with: replacement)
-            print("replace \(word.debugDescription) → \(replacement.debugDescription) @\(r.location): \(ok), field as expected \(AX.text(el) == expected)")
+            print("replace \(word.debugDescription) → \(replacement.debugDescription) @\(r.location): \(outcome), field as expected \(AX.text(el) == expected)")
             RunLoop.main.run(until: Date().addingTimeInterval(1.2))
         }
     }
@@ -109,8 +109,7 @@ enum FieldProbe {
             print("nested blocks (\(pass)): \(hit ? "match" : "no match")" + String(format: ", %.1f ms", Date().timeIntervalSince(tn) * 1000))
         }
         let t0 = Date()
-        let surface = SurfaceResolver.surface(for: el, pid: pid)
-        let kind = SurfaceResolver.strategies.first { $0.surface(for: el, pid: pid) != nil }?.name ?? "single field"
+        let (kind, surface) = SurfaceResolver.resolve(for: el, pid: pid)
         guard let text = surface.text() else { print("surface \(kind): no text"); return }
         let ns = text as NSString
         var line = "surface \(kind): \(ns.length) UTF-16"
@@ -130,12 +129,12 @@ enum FieldProbe {
         guard let (word, replacement) = replace else { return }
         let r = ns.range(of: word)
         guard r.location != NSNotFound else { print("  surface replace: not in the document"); return }
-        let ok = Clipboard.shared.holding {
+        let outcome = Clipboard.shared.holding {
             surface.replace(pid: pid, range: r, original: word, replacement: replacement, expected: text,
                             pasteOnly: false) {}
         }
         let expected = ns.replacingCharacters(in: r, with: replacement)
-        print("  surface replace \(word.debugDescription) → \(replacement.debugDescription) @\(r.location): \(ok), "
+        print("  surface replace \(word.debugDescription) → \(replacement.debugDescription) @\(r.location): \(outcome), "
             + "document as expected \(surface.text() == expected)")
         RunLoop.main.run(until: Date().addingTimeInterval(1.2))
     }

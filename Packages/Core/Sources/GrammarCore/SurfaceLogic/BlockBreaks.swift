@@ -93,8 +93,9 @@ public struct BlockBreaks: Equatable, Sendable {
 
     /// An edit of `text` turned into one the app writes into the right block: an insertion right at a block
     /// break (a full stop added at a paragraph's end) is ambiguous in `real`, where the end of one block and the
-    /// start of the next are the same offset, so it takes the character before it (or, at a block's start, the
-    /// one after it) along. Nil when the edit reaches over a break.
+    /// start of the next are the same offset, so it takes the word (or character) before it — or, at a block's
+    /// start, the one after it — along, keeping the selection on a whole-word boundary. Nil when the edit reaches
+    /// over a break.
     public func writable(_ range: NSRange, original: String, replacement: String)
         -> (range: NSRange, original: String, replacement: String)? {
         let ns = text as NSString
@@ -102,15 +103,17 @@ public struct BlockBreaks: Equatable, Sendable {
         if range.length == 0 {
             let seps = Set(breaks.indices.map(separatorIndex))
             if seps.contains(range.location), range.location > 0, !seps.contains(range.location - 1) {
-                // At a block's end: take the last character of that block along.
-                let prev = ns.rangeOfComposedCharacterSequence(at: range.location - 1)
+                // At a block's end: take the last word (or character) of that block along.
+                let take = Edit.anchorSpanLeft(before: range.location, in: ns, requireWord: false)
+                let prev = take.length > 0 ? take : ns.rangeOfComposedCharacterSequence(at: range.location - 1)
                 let ch = ns.substring(with: prev)
-                range = NSRange(location: prev.location, length: prev.length)
+                range = prev
                 original = ch
                 replacement = ch + replacement
             } else if seps.contains(range.location - 1), range.location < ns.length, !seps.contains(range.location) {
-                // At a block's start: take its first character along.
-                let next = ns.rangeOfComposedCharacterSequence(at: range.location)
+                // At a block's start: take its first word (or character) along.
+                let take = Edit.anchorSpanRight(from: range.location, in: ns, requireWord: false)
+                let next = take.length > 0 ? take : ns.rangeOfComposedCharacterSequence(at: range.location)
                 let ch = ns.substring(with: next)
                 range = next
                 original = ch

@@ -99,7 +99,7 @@ public actor CheckRunner {
         try Task.checkCancellation()
         let findings = Self.merge(outputs.map { descriptor, output in
             let isRemote = descriptor.engine == .cloudLLM
-            let isUserRule = descriptor.id == .styleGuide || descriptor.priority >= 30
+            let isUserRule = descriptor.isUserRule || descriptor.id == .styleGuide
             let tagged = output.findings.map { f -> Finding in
                 var copy = f
                 copy.isRemote = f.isRemote || isRemote
@@ -109,7 +109,9 @@ public actor CheckRunner {
             }
             return (descriptor.priority, tagged)
         })
-        let covered = outputs.filter { $0.0.output != .insight }.map(\.1.covered)
+        // Only paragraph/sentence finding checks report paragraph coverage; whole-document checks leave `covered`
+        // empty by design and must not wipe out paragraph coverage from healthy paragraph checks.
+        let covered = outputs.filter { $0.0.output != .insight && $0.0.scope != .document }.map(\.1.covered)
         return Result(findings: findings, insights: outputs.flatMap(\.1.insights),
                       covered: covered.first.map { first in first.filter { p in covered.allSatisfy { $0.contains(p) } } } ?? [],
                       errors: errors, sent: outputs.reduce(0) { $0 + $1.1.sent },
@@ -216,30 +218,43 @@ public actor CheckRunner {
         while order.count > Self.cacheLimit { cache[order.removeFirst()] = nil }
     }
 
-    /// Findings of several checks as one list. Overlapping candidates are a conflict; the winner is chosen by
-    /// explicit check priority first (an explicit user style rule can override a lower-priority model), then
-    /// severity, confidence and input order. Losing replacements for the same span are retained as alternatives.
+    /// Findings of several checks as one list. Overlapping candidates are arbitrated with `ConflictArbiter` so
+    /// `CheckRunner` and `FixList` enforce the same tier order: user rules > correctness errors > subjective
+    /// suggestions/preferences. Losing replacements for the same span are retained as alternatives.
     public static func merge(_ lists: [(priority: Int, findings: [Finding])]) -> [Finding] {
         struct Candidate {
             var priority: Int
             var sequence: Int
             var finding: Finding
+            var fix: Fix
+        }
+        func asFix(_ finding: Finding, priority: Int) -> Fix {
+            let source: FixSource = finding.check == .proofread
+                ? .local
+                : (finding.check == .dualReview ? .advanced : .checks)
+            return Fix(edit: finding.edit, category: finding.category, reason: finding.reason,
+                       status: .pending, source: source, checkID: finding.check.rawValue,
+                       ruleID: finding.ruleID, severity: finding.severity, confidence: finding.confidence,
+                       alternatives: finding.alternatives, canAutoApply: finding.canAutoApply,
+                       isRemote: finding.isRemote,
+                       isUserRule: finding.isUserRule || finding.check == .styleGuide,
+                       priority: max(finding.priority, priority))
         }
         var sequence = 0
         var candidates: [Candidate] = []
         for (priority, findings) in lists {
             for finding in findings {
-                candidates.append(Candidate(priority: priority, sequence: sequence, finding: finding))
+                var tagged = finding
+                tagged.priority = max(finding.priority, priority)
+                candidates.append(Candidate(priority: tagged.priority, sequence: sequence,
+                                            finding: tagged, fix: asFix(tagged, priority: tagged.priority)))
                 sequence += 1
             }
         }
         let ranked = candidates.sorted { a, b in
-            if a.finding.isUserRule != b.finding.isUserRule { return a.finding.isUserRule }
+            if ConflictArbiter.shouldReplace(candidate: a.fix, existing: b.fix) { return true }
+            if ConflictArbiter.shouldReplace(candidate: b.fix, existing: a.fix) { return false }
             if a.priority != b.priority { return a.priority > b.priority }
-            if a.finding.severity.rank != b.finding.severity.rank {
-                return a.finding.severity.rank > b.finding.severity.rank
-            }
-            if a.finding.confidence != b.finding.confidence { return a.finding.confidence > b.finding.confidence }
             return a.sequence < b.sequence
         }
         var kept: [Finding] = []

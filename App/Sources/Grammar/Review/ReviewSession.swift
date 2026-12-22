@@ -1,4 +1,5 @@
 import AppKit
+import GrammarChecks
 import GrammarCore
 
 /// A finished check the user is reviewing (design_code.md §5.1). Fixes can be applied or ignored in any
@@ -35,8 +36,6 @@ struct ReviewSession {
     let modelName: String
     /// The provider when a cloud model checked the text (the card shows a cloud instead of the lock).
     let cloudProvider: CloudProvider?
-    /// Remote provider name for a non-DeepSeek model such as Ollama.
-    let remoteName: String?
     let checkDuration: TimeInterval
     /// Set by `ReviewController.open`; late results of older sessions drop themselves.
     var id = 0
@@ -67,8 +66,37 @@ struct ReviewSession {
     var watchesEdits: Bool { mode == .underlines || island }
 }
 
-/// Dual mode's AI rate as the card shows it: the score and the sentences that read most machine-written.
+/// Dual mode's AI rate from DeepSeek: the score and the high/medium-risk sentences located in the checked
+/// text so the editor can highlight them directly.
 struct AIRateNote: Equatable {
+    struct Highlight: Equatable {
+        var range: NSRange
+        var sentence: String
+        var level: AIStyleSignals.SentenceRiskLevel
+        var score: Int
+    }
+
     var score: Int
     var sentences: [String]
+    var highlights: [Highlight] = []
+
+    var hasHighlights: Bool { !highlights.isEmpty }
+
+    /// Keeps highlight ranges aligned across a live edit, dropping any sentence the user edited directly.
+    mutating func textEdited(_ change: TextChange) {
+        let editStart = change.range.location
+        let editEnd = NSMaxRange(change.range)
+        highlights = highlights.compactMap { item in
+            let start = item.range.location
+            let end = NSMaxRange(item.range)
+            if end <= editStart { return item }
+            if start >= editEnd {
+                var shifted = item
+                shifted.range = NSRange(location: start + change.delta, length: item.range.length)
+                return shifted
+            }
+            return nil
+        }
+        sentences = highlights.map(\.sentence)
+    }
 }

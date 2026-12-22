@@ -54,15 +54,13 @@ final class OnboardingController {
         if m.hasKey != models.hasDeepSeek { m.hasKey = models.hasDeepSeek }
         if m.appleModel != models.apple { m.appleModel = models.apple }
         let engine: OnboardingEngine
-        if models.usingOllama {
-            engine = .ready(model: "Ollama (\(models.effectiveOllamaModel))", cloud: !models.ollamaIsLoopback)
-        } else if models.usingApple, AppleIntelligence.canRun {
+        if models.usingApple, AppleIntelligence.canRun {
             engine = .ready(model: AppleModel.displayName, cloud: false)
         } else if models.hasDeepSeek, settings.onlineChecksEnabled {
             engine = .ready(model: settings.cloudModel.name, cloud: true)
         } else {
             engine = .unavailable(AppleModel.unavailableMessage(models.apple == .available ? .osTooOld : models.apple)
-                                  + " " + String(localized: "Or configure Ollama or DeepSeek in Settings › Models."))
+                                  + " " + String(localized: "Or add a DeepSeek key in Settings › Models."))
         }
         if m.engine != engine { m.engine = engine }
     }

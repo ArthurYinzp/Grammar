@@ -8,24 +8,17 @@ import Foundation
 /// One pure rule; the app's `ModelController` turns `.apple` and `.cloud` into a `Corrector`.
 public enum ModelBackend: Equatable, Sendable {
     case apple
-    /// Remote Ollama server checks first (e.g. over Tailscale).
-    case ollama
-    /// DeepSeek checks alone (Apple's model can't answer).
+    /// DeepSeek checks alone (Apple's model can't answer, or user explicitly chose cloud base).
     case cloud
     /// Nothing can check: Apple's model can't answer (why) and no DeepSeek key is saved.
     case unusable(AppleModelAvailability)
 
     public static func choose(apple: AppleModelAvailability, cloudKey: Bool,
-                              prefersCloudBase: Bool = false,
-                              ollamaEnabled: Bool = false) -> ModelBackend {
-        if ollamaEnabled { return .ollama }
+                              prefersCloudBase: Bool = false) -> ModelBackend {
         if prefersCloudBase, cloudKey { return .cloud }
         if apple.isAvailable { return .apple }
         return cloudKey ? .cloud : .unusable(apple)
     }
-
-    /// DeepSeek's advanced review runs when a key is saved and the user has not switched online checks off.
-    public static func runsAdvancedReview(cloudKey: Bool) -> Bool { cloudKey }
 }
 
 /// Runs the normal on-device checker first. If Apple's model cannot answer (for example the system reports

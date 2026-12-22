@@ -151,3 +151,74 @@ public enum LanguageDetector {
         return out
     }
 }
+
+/// Script-level English and Chinese/CJK classification helpers shared by `Engine/` (`ProofreadEngine`,
+/// `CheckPipeline`, `SentenceSplitter`, `CheckScheduler`) and `Review/` (`AdvancedCheck`, `SuggestionValidator`).
+/// Living here keeps `Engine/` free of reverse dependencies on `Review/AdvancedCheck`.
+public enum ScriptChecks {
+    /// Fewer Latin letters than this: too little English to review or rate.
+    public static let minEnglishLetters = 12
+
+    /// Han ideographs and the CJK punctuation written with them.
+    public static func isChinese(_ u: Unicode.Scalar) -> Bool {
+        switch u.value {
+        case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x20000...0x2FA1F,
+             0x3000...0x303F, 0xFF00...0xFF0F, 0xFF1A...0xFF20:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The text holds Han characters or CJK punctuation.
+    public static func containsChinese(_ s: String) -> Bool { s.unicodeScalars.contains(where: isChinese) }
+
+    /// The text holds Han ideographs (not only Chinese punctuation).
+    public static func containsHan(_ s: String) -> Bool { s.unicodeScalars.contains(where: isHan) }
+
+    private static func isHan(_ u: Unicode.Scalar) -> Bool {
+        switch u.value {
+        case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF, 0x20000...0x2FA1F:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// A paragraph to send for translation even when it is mostly or entirely Chinese. A few English words inside
+    /// the Chinese do not disqualify it: the model receives the whole paragraph so it can read the full sentence.
+    /// Japanese or Korean text that happens to contain Han characters is not treated as Chinese.
+    public static func isTranslationCandidate(_ paragraph: String) -> Bool {
+        guard containsHan(paragraph), !containsKanaOrHangul(paragraph) else { return false }
+        switch LanguageDetector.language(ofChunk: paragraph) {
+        case .english, .unsure:
+            return true
+        case .other(let code):
+            return code.lowercased().hasPrefix("zh")
+        }
+    }
+
+    private static func containsKanaOrHangul(_ s: String) -> Bool {
+        s.unicodeScalars.contains { u in
+            switch u.value {
+            case 0x3040...0x30FF, 0x31F0...0x31FF, 0x1100...0x11FF, 0x3130...0x318F,
+                 0xAC00...0xD7AF, 0xD7B0...0xD7FF:
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    /// The paragraph is English enough to review: with its Chinese left out, enough Latin letters, and the detector
+    /// doesn't put it in another language.
+    public static func isEnglish(_ paragraph: String, minLetters: Int = minEnglishLetters) -> Bool {
+        let latin = String(String.UnicodeScalarView(paragraph.unicodeScalars.map { isChinese($0) ? " " : $0 }))
+        guard latin.unicodeScalars.filter({ $0.properties.isAlphabetic && $0.value < 0x250 }).count >= minLetters
+        else { return false }
+        switch LanguageDetector.language(ofChunk: latin) {
+        case .english, .unsure: return true
+        default: return false
+        }
+    }
+}

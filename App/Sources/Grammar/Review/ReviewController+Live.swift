@@ -9,8 +9,7 @@ extension ReviewController {
         guard var s = session, s.liveEligible, s.mode == .underlines else { return }
         let id = s.id
         s.live = true
-        let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
-                                        isOllama: checks.usingOllama)
+        let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
         s.scheduler = CheckScheduler(pipeline: s.pipeline, delay: .milliseconds(power.debounceMilliseconds),
                                      adaptiveDebounce: true,
                                      onPassStart: { [weak self] text in
@@ -23,22 +22,13 @@ extension ReviewController {
     }
 
     private func startLiveEarlyTranslationIfNeeded(for text: String, session id: Int) {
-        guard let s = session, s.live, s.id == id, s.list.text == text, AdvancedCheck.containsHan(text),
-              liveCheckAllowed(s) else { return }
-        if liveEarlyCloud?.text == text { return }
-        guard let reviewer = checks.dualReviewer(for: text) else { return }
-        liveEarlyCloud?.task.cancel()
+        guard let s = session, s.live, s.id == id, s.list.text == text, liveCheckAllowed(s) else { return }
         let within = s.auto ? s.snapshot.surface.visibleCharacterRange() : nil
-        let context = checks.advancedContext(for: text)
-        liveEarlyCloud = (text, Task { try await reviewer.check(text, within: within, context: context) })
+        liveEarlyCloud.startIfNeeded(for: text, within: within, checks: checks)
     }
 
     private func takeLiveEarlyCloud(for text: String) -> Task<AdvancedChecker.Result, Error>? {
-        guard let existing = liveEarlyCloud else { return nil }
-        liveEarlyCloud = nil
-        if existing.text == text { return existing.task }
-        existing.task.cancel()
-        return nil
+        liveEarlyCloud.take(for: text)
     }
 
     /// Live review: carries the fixes over to what the field holds now (`FixList.textEdited`) and asks for a
@@ -56,10 +46,7 @@ extension ReviewController {
             return true
         }
         guard let now = s.snapshot.surface.text(), now != s.list.text else { return false }
-        if liveEarlyCloud?.text != now {
-            liveEarlyCloud?.task.cancel()
-            liveEarlyCloud = nil
-        }
+        liveEarlyCloud.invalidateIfMismatch(with: now)
         // Our own write may not have settled yet (Chromium reports the old value for a moment): look again then.
         if let t = s.lastWrite, Date().timeIntervalSince(t) < 0.5 {
             scheduleValueCheck(after: 0.52 - Date().timeIntervalSince(t))
@@ -102,6 +89,7 @@ extension ReviewController {
                 + "following it")
         }
         guard let remap = s.list.textEdited(change) else { return false }
+        s.aiRate?.textEdited(change)
         s.fieldText = now
         session = s
         Log.write("review: field \(byScroll ? "scrolled" : "edited") at \(change.range.location) "
@@ -206,8 +194,7 @@ extension ReviewController {
         let surface = s.snapshot.surface
         let caret = surface.selection()?.location
         // A hotkey review covers the whole field; an automatic one, what's on screen around the caret.
-        let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
-                                        isOllama: checks.usingOllama)
+        let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
         let scope: CheckPipeline.Scope = s.auto
             ? .init(cursor: caret, visible: surface.visibleCharacterRange(), maxLength: power.autoMaxLength, typing: typing)
             : .init(cursor: caret, maxLength: .max, typing: typing)
@@ -224,10 +211,10 @@ extension ReviewController {
 
     /// The gates of ⌃⌥G, checked again before every live re-check: the text goes to the model again.
     func liveCheckAllowed(_ s: ReviewSession) -> Bool {
-        guard settings.effectiveUnderlineAsYouType, !s.snapshot.surface.isSecure else { return false }
+        guard settings.underlineAsYouType, !s.snapshot.surface.isSecure else { return false }
         let bundle = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier
         if s.auto { return settings.autoCheckAllowed(bundle) }
-        return settings.effectiveAppMode(bundle) != .off
+        return settings.appMode(bundle) != .off
     }
 
     /// A live re-check came back. Applied only when the field still holds the text it checked; the fixes
@@ -252,7 +239,7 @@ extension ReviewController {
         if update.done {
             checks.follow(ChecksController.Pass(text: update.text, within: s.auto ? s.snapshot.surface.visibleCharacterRange() : nil,
                                                 field: update.text, scopeLocation: 0, surface: s.snapshot.surface),
-                          session: id, cloud: takeLiveEarlyCloud(for: update.text))
+                          target: .forReview(self, session: id), cloud: takeLiveEarlyCloud(for: update.text))
         }
         // Nothing changed and the underlines are up: no redraw (a hide-and-show here was the flicker after a scroll).
         if s.list == unchanged, overlay.alphaValueIsShown, relayout == nil {

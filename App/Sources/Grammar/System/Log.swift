@@ -1,5 +1,7 @@
 import Foundation
 
+/// Local diagnostics log: ~/Library/Logs/Grammar/grammar.log (never leaves the Mac). Written only while
+/// Settings › Privacy › Logs is on (default off).
 enum Log {
     static var enabled: Bool { UserDefaults.standard.bool(forKey: AppSettings.Key.logEnabled) }
     static var snippetsEnabled: Bool { UserDefaults.standard.bool(forKey: AppSettings.Key.logSnippets) }

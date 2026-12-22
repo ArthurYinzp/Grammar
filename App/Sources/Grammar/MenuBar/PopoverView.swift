@@ -39,12 +39,6 @@ final class PopoverModel: ObservableObject {
     @Published var hotkey = "⌃⌥G"
     /// "0.2.0" when a new version is waiting (nil otherwise). `PopoverPanel` keeps it current.
     @Published var updateVersion: String?
-    /// Remote Ollama monitor state shown only when Ollama is enabled.
-    @Published var ollamaEnabled = false
-    @Published var ollamaOnline = false
-    @Published var ollamaLoaded = false
-    @Published var ollamaWaking = false
-    @Published var ollamaSummary = ""
 }
 
 struct PopoverActions {
@@ -54,8 +48,6 @@ struct PopoverActions {
     /// The gear: Settings › General.
     var openGeneral: () -> Void = {}
     var openModels: () -> Void = {}
-    var wakeOllama: () -> Void = {}
-    var refreshOllama: () -> Void = {}
     /// The "Update available" row: the update window.
     var showUpdate: () -> Void = {}
     var quit: () -> Void = {}
@@ -87,7 +79,6 @@ struct PopoverView: View {
             checkButton
             tiles
             modelRow
-            ollamaRow
             menuRows
         }
         .padding(10)
@@ -217,7 +208,7 @@ struct PopoverView: View {
             let paused = settings.isPaused(id)
             ToggleTile(symbol: "pause", title: String(localized: "Pause in \(model.appName ?? String(localized: "this app"))"),
                        state: paused ? String(localized: "Paused")
-                           : settings.effectiveAppMode(id) == .manual ? String(localized: "Manual") : String(localized: "Checking"),
+                           : settings.appMode(id) == .manual ? String(localized: "Manual") : String(localized: "Checking"),
                        isOn: paused) {
                 settings.setPaused(!paused, bundleID: id, name: model.appName)
             }
@@ -255,52 +246,6 @@ struct PopoverView: View {
         .buttonStyle(PressScaleStyle(hoverBrightness: true))
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the models")
-    }
-
-    // MARK: Ollama monitor
-
-    @ViewBuilder private var ollamaRow: some View {
-        if model.ollamaEnabled {
-            HStack(spacing: 8) {
-                if model.ollamaWaking {
-                    DSSpinner().scaleEffect(0.7).frame(width: 12, height: 12)
-                } else {
-                    StatusDot(color: model.ollamaOnline ? (model.ollamaLoaded ? DS.ok : DS.catPunctuation) : DS.catSpelling)
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Ollama").font(.system(size: 12, weight: .semibold)).foregroundStyle(DS.text)
-                    Text(model.ollamaSummary)
-                        .font(DS.Font.footnote)
-                        .foregroundStyle(DS.textSecondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                Button(action: actions.refreshOllama) {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(DS.textSecondary)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(DS.control2))
-                }
-                .buttonStyle(PressScaleStyle())
-                .disabled(model.ollamaWaking)
-                .accessibilityLabel("Refresh Ollama status")
-
-                Button(action: actions.wakeOllama) {
-                    Text(model.ollamaWaking ? "Waking…" : "Wake Ollama")
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(DS.onAccent)
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 8)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DS.brand))
-                        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                }
-                .buttonStyle(PressScaleStyle())
-                .disabled(model.ollamaWaking || settings.validatedOllamaURL == nil)
-            }
-            .padding(EdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10))
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.control))
-        }
     }
 
     // MARK: Menu rows
@@ -486,6 +431,11 @@ final class PopoverPanel {
             .sink { [weak self] v in self?.model.updateVersion = v }
     }
 
+    deinit {
+        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+        if let m = mouseMonitor { NSEvent.removeMonitor(m) }
+    }
+
     var isVisible: Bool { panel.isVisible }
     var windowNumber: Int { panel.windowNumber }
     #if DEBUG
@@ -499,8 +449,6 @@ final class PopoverPanel {
             openSettings: { [weak self] in self?.hide(animated: false); a.openSettings() },
             openGeneral: { [weak self] in self?.hide(animated: false); a.openGeneral() },
             openModels: { [weak self] in self?.hide(animated: false); a.openModels() },
-            wakeOllama: { a.wakeOllama() },
-            refreshOllama: { a.refreshOllama() },
             showUpdate: { [weak self] in self?.hide(animated: false); a.showUpdate() },
             quit: { a.quit() })
     }

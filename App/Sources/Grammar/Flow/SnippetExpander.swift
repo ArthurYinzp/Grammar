@@ -21,18 +21,15 @@ final class SnippetExpander {
             return
         }
         guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid(),
-              settings.effectiveAppMode(front.bundleIdentifier) != .off,
+              settings.appMode(front.bundleIdentifier) != .off,
               let snap = try? AX.snapshot(pid: front.processIdentifier),
               let sel = snap.selection, sel.length == 0,
               let edit = snippets.expansion(in: snap.text, caret: sel.location) else { return }
-        // Hold review keys and restore the clipboard if a paste fallback is used.
-        let ok = KeyGuard.shared.holding {
-            Clipboard.shared.holding {
-                snap.surface.replace(pid: snap.pid, range: edit.range, original: edit.original, replacement: edit.replacement,
-                                     expected: snap.text, pasteOnly: false, beforeKeystroke: {})
-            }
-        }
-        Log.write("snippet: \(ok ? "expanded" : "not written")")
-        if !ok { messages.toast(.error, String(localized: "The snippet couldn't be written into this field."), near: snap.frame) }
+        let outcome = SurfaceWriteCoordinator.replace(
+            in: snap.surface, pid: snap.pid, range: edit.range,
+            original: edit.original, replacement: edit.replacement, expected: snap.text
+        )
+        Log.write("snippet: \(outcome.isWritten ? "expanded" : "not written (\(outcome))")")
+        if !outcome.isWritten { messages.toast(.error, String(localized: "The snippet couldn't be written into this field."), near: snap.frame) }
     }
 }
