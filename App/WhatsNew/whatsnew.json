@@ -1,5 +1,37 @@
 [
   {
+    "version": "1.1.0",
+    "date": "2026-12-23",
+    "highlights": [
+      {
+        "kind": "new",
+        "symbol": "graduationcap",
+        "title": "My English level",
+        "body": "Choose your level in Settings › Writing. Improve and the other rewrites then aim for words and grammar you would use yourself. Corrections are never limited."
+      },
+      {
+        "kind": "improved",
+        "symbol": "checkmark.seal",
+        "title": "More rules, more careful",
+        "body": "More than 500 built-in English rules. Every rule is tested on sentences it must correct and sentences it must leave alone."
+      },
+      {
+        "kind": "improved",
+        "symbol": "gauge.with.dots.needle.50percent",
+        "title": "A more careful AI estimate",
+        "body": "The AI rate now looks at more signs of AI style and gives no rate for texts under 50 words. It is an estimate, not proof."
+      }
+    ],
+    "items": [
+      { "kind": "new", "text": "Academic rewrites list the words they added. Press one to see how often research papers use it." },
+      { "kind": "improved", "text": "Rewrites with words the Mac's dictionary doesn't know are left out." },
+      { "kind": "fixed", "text": "Underlines now also appear in apps that were still starting when you switched to them." },
+      { "kind": "fixed", "text": "Grammar no longer freezes for a moment while Word or Pages gets its document ready." },
+      { "kind": "fixed", "text": "A fix is no longer written twice in apps that are slow to show it." },
+      { "kind": "improved", "text": "Ollama is no longer supported. Grammar checks with Apple Intelligence on your Mac, or with DeepSeek and your own key." }
+    ]
+  },
+  {
     "version": "1.0.14",
     "date": "2026-12-19",
     "highlights": [

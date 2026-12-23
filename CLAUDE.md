@@ -20,7 +20,8 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 ### Reading and writing fields
 
 - **The check flow reads and writes through a `TextSurface`** (`TextSurface.swift`), never a raw element: one field (`SingleFieldSurface`, the `AX` helpers below on one element) or a document made of several fields (`CompositeSurface`). `SurfaceResolver` picks the surface with strategies that recognise the Accessibility tree's shape, never an app name, and falls back to the single field, so apps without a strategy keep the plain path. LibreOffice Writer gives one `AXTextArea` per paragraph on screen: `SiblingParagraphsStrategy` joins them (`SegmentMap` in Core), a write goes to one paragraph, and only while the document still holds exactly the text the fix positions refer to (`replace(expected:)`). Notion gives one editable text area per block, nested in wrappers inside a page-wide editing root: `NestedBlocksStrategy` joins the blocks near the screen (`BlockListShape` in Core; code blocks and the page title are left out), with `CompositeSurface.Traits` for what differs (clip to the root, blocks with no frame height get no underline, late positions, one editing host for the paste focus check). Google Docs (canvas) shares its text only with Tools › Accessibility › braille support on, as a hidden copy of the text around the caret: `MirrorStrategy` takes it, `MirrorSurface` maps the copy's positions onto the page (`MirrorGeometry`) and follows the copy when Docs moves its window (`TextWindow`); with braille support off, ⌃⌥G says how to turn it on (`AXError2.brailleSupportOff`).
-- **Behaviour that differs between field kinds is a surface trait**, asked by the flow: `textFollowsScroll` (the text changes on scroll: follow it before measuring and between Apply all writes; a single field learns it at run time when its text changes right after a scroll with no key pressed, `ScrollChangeDetector`, as Obsidian's CodeMirror does, and such a change is re-checked at once from the sentence cache), `carry` (move fixes by paragraph identity, `FixList.followParagraphs`, instead of a whole-text diff), `settlesLate` (positions lag after a scroll: show underlines once two measurements agree), `placesCaretAfterReview`, `popupGlidesAfterApply` (after Apply the card glides to the next fix; off for Google Docs, where it hides for the paste write and pops in on the next fix once underlined). Add a strategy or a trait for a new app; don't add bundle-ID checks to the check flow (`Flow/`, `Review/`).
+- **Behaviour that differs between field kinds is a surface trait**, asked by the flow: `textFollowsScroll` (the text changes on scroll: follow it before measuring and between Apply all writes; a single field learns it at run time when its text changes right after a scroll with no key pressed, `ScrollChangeDetector`, as Obsidian's CodeMirror does, and such a change is re-checked at once from the sentence cache), `carry` (move fixes by paragraph identity, `FixList.followParagraphs`, instead of a whole-text diff), `settlesLate` (positions lag after a scroll: show underlines once two measurements agree), `placesCaretAfterReview`, `popupGlidesAfterApply` (after Apply the card glides to the next fix; off for Google Docs, where it hides for the paste write and pops in on the next fix once underlined). Add a strategy or a trait for a new app; don't add bundle-ID checks to the check flow (`Checking/`, `Review/`); rules that must name an app live in `Surface/AppQuirks.swift`.
+- **One way to the focused field:** a shortcut or menu action goes through `FieldGate` (Off mode, permission, reading, the messages), which calls `FieldReader.snapshot`. That call may wait for an app to build its Accessibility tree, without holding the main thread; after each wait it checks that the app is still in front and that secure input is off. The automatic check uses `FieldReader.snapshotNow`, which never waits.
 - Inside a surface, read text, selection and bounds only through `AX.text` / `AX.selection` / `AX.select` / `AX.bounds(el, range, text:)`, never `kAXValueAttribute` directly.
 - Chromium `contenteditable` (x.com, Gmail, Notion, Slack, Obsidian) is measured through its static-text leaves (`TextLeafMap`). Mail compose (WebKit `AXWebArea`) uses text markers and is written by select + paste.
 - Apps that give no text bounds get the card below the field instead of underlines.
@@ -30,7 +31,8 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 - **Popups** (Settings › General): glass card, anchored bubble, or island (a dark capsule under the menu bar that takes ⏎ ⇧⏎ ⇥ ← → Esc and passes other keys on). Card and bubble show messages and the done line as glass toasts.
 - **Menu bar:** left-click opens the popover (status, Check focused field, Underline as I type, Pause in {App}, Improve, model row); right-click opens the context menu.
 - **Settings** (⌘,): General, Appearance (`ColorTone`, `DS.tone`; popup opacity `DS.popupOpacity`, underline wave `DS.underlineCurve`), Writing, Skills, Models (Apple Intelligence; DeepSeek key, model, balance), Apps (On / Casual / Manual / Off), Shortcuts, Privacy, About.
-- **Skills** (Settings › Skills): editable `*.skill.json` files in `~/Library/Application Support/Grammar/Skills`, shipped from `GrammarChecks/Resources/Skills`. Schema v1 has `phrase`, `term` and ICU `regex` classes, optional `before`/`after` context regexes and alternative replacements. More than 350 bundled English rules cover spelling, grammar, punctuation, email clarity/tone, conciseness, business and academic wording, inclusive language, plain language and repetition. `SkillCatalog` validates and precompiles rules; `SkillCheck: ParagraphCheck` runs them through the same registry, protected-token filters and cache as built-in checks. `SkillsStore` seeds bundled files, keeps unmodified built-ins updated, preserves user edits, watches the folder and is the single activation point. Algorithmic checks (email structure, writing reports, readability metrics, citations, AI-style signals, cloud prompts) stay in the app engine.
+- **Skills** (Settings › Skills): editable `*.skill.json` files in `~/Library/Application Support/Grammar/Skills`, shipped from `GrammarChecks/Resources/Skills`. Schema v1 has `phrase`, `term` and ICU `regex` classes, optional `before`/`after` context regexes and alternative replacements. More than 500 bundled English rules cover common learner errors, spelling, grammar, punctuation, email clarity/tone, conciseness, business and academic wording, inclusive language, plain language and repetition. Only clear errors are `error`; wording preferences are never auto-applied. Every bundled rule needs `yes` and `no` sentences in `eval/checks/skills/cases.jsonl` (a test fails without them); a phrase rule keeps the text's apostrophe, brings its a/an along and skips a phrase alone in quotes. `SkillCatalog` validates and precompiles rules; `SkillCheck: ParagraphCheck` runs them through the same registry, protected-token filters and cache as built-in checks. `SkillsStore` seeds bundled files, keeps unmodified built-ins updated, preserves user edits, watches the folder and is the single activation point. Algorithmic checks (email structure, writing reports, readability metrics, citations, AI-style signals, cloud prompts) stay in the app engine.
+- **My English level** (`EnglishLevel`, Settings › Writing, default not set): goes into `<writing_context>` in the user message (`promptLines`), so every rewrite and wording suggestion stays within the writer's CEFR level; corrections are never limited. Not set: the messages are byte-identical to before. `RewriteVocabulary` looks at the words a paragraph rewrite *adds* (above the level with a `WordLevels` list; unknown to the system spelling checker, injected by the app): too many means one retry naming them, and an unknown word is never offered.
 - **English only:** the interface and the checks are English. `LanguageDetector` is only a generic boundary check: English enters the check, clearly non-English text is skipped (`TextLanguage`: english, other, unsure), and ambiguous/short text stays on the English path. There are no per-language thresholds or language-specific post-filters.
 - **Writing settings:** the English variant (US/UK) picks the prompt once per session. Check for, Casual mode and Protect names/code/links are post-filters on the reply (`EditFilter`), never prompt text. Oxford comma (default off) is one too: off drops fixes that add a serial comma, on keeps them and drops removals (`SerialComma`).
 - **Onboarding:** first launch opens the Welcome window (Apple Intelligence / DeepSeek setup, Accessibility with a live-detected grant, sample check, popup style). Reopen from the right-click menu or Settings › About.
@@ -48,9 +50,9 @@ Quick start: `swift build && swift test`, then `Scripts/make-app.sh --install` t
 - **Kernel** (`Packages/Checks/Sources/GrammarChecks/Kernel`): a `Check` returns `Finding`s (verified UTF-16 edits, merged into the review with `FixList.mergeReview`, source `.checks`) and/or `Insight`s (scores, labels, highlights: the document panel). `Finding`, `ReviewFix` and `Fix` carry `ruleID`, `checkID`, `severity`, conservative `confidence`, `alternatives` and `canAutoApply` through the whole review. `CheckDescriptor` says scope, trigger (`asYouType` / `onDemand`), engine and privacy; `CheckRegistry.allows` is the one rule for what runs. `CheckRunner` runs checks together, caches paragraph checks per paragraph and merges conflicts by explicit priority, then severity/confidence; losing replacements for the same span become alternatives. The pipeline is wrapped as `ProofreadCheck`; dual mode stays `AdvancedChecker`. While typing, checks run with `CheckInput.insights` off.
 - **Rules** (offline): `ReadabilityCheck` (Flesch, long sentences, passive voice, repeated words; insight only), `CitationStyleCheck` (APA, MLA, Chicago, Harvard, Cardiff Harvard; in-text vs reference list), `StyleGuideCheck`, and bundled/user `SkillCheck`s. Inclusive language (44 rules) and plain-language wording (17 rules) are Skills, not Swift arrays. `PersonalDictionary` filters every edit (`ChecksController.userFilter`).
 - **LLM** (DeepSeek, BYOK): span checks (`ToneSpan`, `FluencySpan`, `HumanizeSpan`, …) composed into one request per paragraph by `ReviewComposer` (prompt fixed per composition, so byte-identical in a session); only fluency, tone and AI-style wording (off by default) go through it while typing, since `AdvancedCheck` already covers clarity, academic, translation, complex grammar and long sentences (their prompt sections are frozen by `AdvancedPromptFrozenTests`). Document checks (`ToneDetectCheck`, `ReaderReactionsCheck`, `RubricGraderCheck`, `ParaphraseCheck`, `AIJudgeCheck`) are on demand only. Every LLM edit is checked by `SuggestionValidator` (exact range, length, protected tokens, Chinese/translation shape, numbers, citations, proper names, personal dictionary and spelling-variant restoration); `ParagraphVersions` applies the same fact guards to whole-paragraph rewrites. Malformed/blank JSON gets one retry.
-- **AI rate** (all through DeepSeek, no detection service): `AIStyleSignals` (local, deterministic: AI vocabulary, stock transitions, "not just X but Y", -ing tails, inflated significance, chat residue …, weighted by kind, several kinds needed; simple or non-native English is never a signal alone) + `AIJudgeCheck` (DeepSeek, JSON, per-sentence pattern ids and a rewrite as `aiStyle` findings), blended; shown as an estimate, not proof. DeepSeek returns log probabilities only for its own tokens, so perplexity-style scoring of the user's text isn't possible.
-- **Services** (`Packages/Services`): `CitationFinder` (DeepSeek turns a claim or title into up to three search queries; Crossref and OpenAlex return the publication records), `LiteratureSimilarityCheck` (DeepSeek picks distinctive sentences and queries, the indexes return abstracts, word 4-gram containment `Shingles` decides; academic literature only, not the web). Never while typing; the document panel's local preview never falls back to DeepSeek.
-- **App**: `Flow/ChecksController.swift` (registry, runner, merge), `Flow/SnippetExpander.swift` (⌃⌥E), `Insights/` (document panel ⌃⌥D, `InsightsController`). Settings › Writing › Checks; Settings › Models. Eval: `python3 eval/checks_report.py` (rules need no model; reports precision/recall/F0.5; `--live` with `GRAMMAR_DEEPSEEK_KEY` records span and `advanced` replies; `ai_rate`: AUROC and false positives at 50, human texts include non-native student writing).
+- **AI rate** (all through DeepSeek, no detection service): `AIStyleSignals` (local, deterministic: AI vocabulary, stock transitions, "not just X but Y", -ing tails, inflated significance, chat residue …, weighted by kind, several kinds needed; simple or non-native English is never a signal alone) with `AIStyleModel` (a small logistic model over the eight length-independent `AIStyleFeatures`, measured on running prose only: lists, CVs and references are left out, coefficients in `Resources/AIStyle/model.json`, fitted and measured on held-out genres and model families by `eval/ai_style_fit.py`; the higher of the two scores counts; refit whenever a feature or a pattern weight changes) + `AIJudgeCheck` (DeepSeek, JSON, per-sentence pattern ids and a rewrite as `aiStyle` findings), blended; shown as an estimate, not proof. `AIRateScale` is the one place for how it may be read: no rate under 50 words, low confidence under 150, bands few / some / strong, and never “strong” on the model's word alone (local signals must agree); a judge score without a located quote is ignored. DeepSeek returns log probabilities only for its own tokens, so perplexity-style scoring of the user's text isn't possible.
+- **Services** (`Packages/Services`): `CitationFinder` (DeepSeek turns a claim or title into up to three search queries; Crossref and OpenAlex return the publication records), `LiteratureSimilarityCheck` (DeepSeek picks distinctive sentences and queries, the indexes return abstracts, word 4-gram containment `Shingles` decides; academic literature only, not the web). `WordUsage`: how many works use a word an academic rewrite added (OpenAlex, else Crossref titles); sends that one word, only on a click. Never while typing; the document panel's local preview never falls back to DeepSeek.
+- **App**: `Checking/ChecksController.swift` (registry, runner, merge), `Checking/SnippetExpander.swift` (⌃⌥E), `Insights/` (document panel ⌃⌥D, `InsightsController`). Settings › Writing › Checks; Settings › Models. Eval: `python3 eval/checks_report.py` (rules need no model; reports precision/recall/F0.5; `--live` with `GRAMMAR_DEEPSEEK_KEY` records span and `advanced` replies; `ai_rate`: AUROC and false positives at 50, human texts include non-native student writing).
 
 ### Paragraph actions (`Paragraph/`)
 
@@ -84,49 +86,70 @@ Dependencies go one way, through `init`: `AppDelegate` → `CheckCoordinator`, `
 ```
 App/Sources/Grammar/             menu-bar app (AppKit + SwiftUI), target "Grammar"
   AppDelegate.swift       composition root: makes every controller, connects their closures, lifecycle events. No feature logic
-  Flow/                   checking
-    CheckCoordinator      the hotkey check (⌃⌥G): gates → snapshot → pipeline, checks, review → opens a review or says why not
-    ActiveSurfaceHub      one shared FocusTracker; caches and broadcasts immutable text/selection snapshots with a generation
+  Checking/               what a check is and when it runs
+    CheckCoordinator      the hotkey check (⌃⌥G): `FieldGate` → pipeline, checks, review → opens a review or says why not
     AutomaticCheck        checking while typing: consumes shared snapshots, CheckScheduler, mute, learned Manual
     ChecksController      what a check is made of (pipeline, AdvancedChecker, span checks), the user's filters, late findings (`follow` via `ReviewFollowTarget`)
-    SurfaceWriteCoordinator  shared safe-write wrapper (`KeyGuard` + `Clipboard` + off-screen sync + `noteOwnWrite`)
-    AIRiskOverlay         shared AI-risk sentence overlay, `HighlightPanel`, and `AIHighlightLayout`
+    FieldGate             from a shortcut to the focused field, or a message that says why not
+    EarlyTranslationTracker, KeyedCache   an early DeepSeek pass for Chinese; one value per model and key
     SnippetExpander       ⌃⌥E
-    MessagePresenter      toasts, or messages in the island; owns both panels
-    (views and panels)    GlassCardView, BubbleView, IslandView, PopupController, UnderlineOverlay, ToastPanel, FieldWatcher, KeyGuard, Panels
+  Input/                  what the user does in the field
+    ActiveSurfaceHub      one shared FocusTracker; caches and broadcasts immutable text/selection snapshots with a generation
+    FieldWatcher, FocusGrace   the field of an open review; `FocusGraceToken` waits for focus to settle on a surface
+    KeyGuard, SurfaceWriteCoordinator   the guarded write every feature uses (`KeyGuard` + `Clipboard` + off-screen sync + `noteOwnWrite`)
+    ShortcutController    the global shortcuts
+  Session/                ReviewSession (the state of one review, a value: snapshot, FixList, mode, live), ReviewPresenting
   Review/                 one finished check on screen
-    ReviewSession         its state (a value: snapshot, FixList, mode, live)
-    ReviewRuntime         per-session transient timers/watchers (`ReviewSessionRuntime`) and shared `EarlyTranslationTracker`
+    ReviewController      owns the session: opening, popups, navigation, ending; +Underlines (when to redraw, watcher events), +Live (typing), +Apply, +Suppressions (ignore/mute/dictionary)
+    ReviewUnderlines      measures and draws the underlines and the AI-risk sentences
+    FixWriter             writes one fix, and follows the field's text between writes
+    LiveChecks            the re-checks of a live review, in order
+    CardContinuation      what becomes of the card after an Apply
+    ReviewRuntime         the watcher and pending redraws of one review, cleared together
     ReviewCardBuilder     pure builders for `CardState` and `IslandReview`
-    ReviewController      opening, popups, navigation, ending; +Underlines (measure, redraw, watcher events), +Live (typing), +Apply (writes), +Suppressions (ignore/mute/dictionary)
-    FocusGrace            cancellable `FocusGraceToken` waiting for focus to settle on a surface
+  Popups/                 card, bubble, island, toasts: views and panels; MessagePresenter owns the toasts and the island
+  Overlay/                UnderlineOverlay, AIRiskOverlay (`HighlightPanel`, `AIHighlightLayout`)
   Paragraph/              the bar beside the caret's paragraph, its action list and result card (⌃⌥P)
   Skills/                 SkillsStore: Application Support folder, bundled-file sync, live reload, activation, Settings actions
   Models/                 ModelController (backend choice, `DisplayInfo`, Apple availability, DeepSeek key, balance, test), AppleIntelligence, APIKeyStore
-  Surface/                reading and writing fields: Accessibility (AX, Clipboard), `WriteOutcome` + `SurfaceCapabilities` + `TextSurface` + `SurfaceResolver`,
-                          `SurfaceRuntimeCache` (`AXElementRingBuffer`, `SurfaceProcessCleanup`, `AXGeometry`), and one file per strategy
-                          (Composite, NestedBlocks, GeckoBlocks, Mirror, MarkerEditor, DormantCanvas), RichText, quirks, FieldProbe
+  Surface/                reading and writing fields
+    AX (+Fields, +Geometry, +Text, +Write), RichText, Clipboard   the Accessibility calls; +Write holds the verified replace
+    FieldReader           the focused field as a `FieldSnapshot`, or the `AXError2` that says why not
+    TextSurface, SurfaceResolver   the protocol with its traits, and the strategies in order
+    SingleFieldSurface and one file per strategy (Composite, NestedBlocks, GeckoBlocks, Mirror, Monaco, MarkerEditor)
+    CanvasWake            asks apps that hide their document (Pages, Word) for it
+    AppQuirks             every rule that names an app
+  Preferences/            AppSettings (the live values), StoredSettings (keys), +Policy (what they mean for a check, through `WritingPolicy`), SettingsMigration, SettingsPane
   MenuBar/                MenuBarController (icon, menu, popover, status), StatusItem, PopoverView
   Windows/                SettingsController, OnboardingController, WhatsNewController: when each window opens and what its actions do
-  Settings/ Onboarding/ WhatsNew/ Updates/ Insights/   the windows and their views (`DocumentModel`, `DocumentPanelView` + `Insights/Tabs/*`, `Panes/SkillsPane`), AppSettings, UpdateController (Sparkle), InsightsController (⌃⌥D)
-  System/                 ShortcutController + HotKey, WorkspaceMonitor (front app, Spaces, displays), AccessibilityAccess, LoginItem,
+  Settings/ Onboarding/ WhatsNew/ Updates/ Insights/   the windows and their views (`DocumentModel`, `DocumentPanelView` + `Insights/Tabs/*`, `Panes/SkillsPane`), UpdateController (Sparkle), InsightsController (⌃⌥D)
+  System/                 HotKey, WorkspaceMonitor (front app, Spaces, displays), AccessibilityAccess, LoginItem,
                           SingleInstance, LegacyMigration, Log
-  Design/                 tokens, glass, shared components, DEBUG gallery
-App/Tests/GrammarTests/          review and settings tests on a field in memory (`FakeSurface`): no permission, no model
-Packages/Checks/Sources/GrammarChecks/
+  Design/                 tokens, glass, shared components
+  Demo/                   DEBUG only: demo windows, gallery, field probe (`DemoLauncher`)
+App/Tests/GrammarTests/          review and settings tests on a field in memory (`FakeSurface`): no permission, no model; `FieldWriteTests`: the real Accessibility write on real text fields of the test process
+Packages/Checks/Sources/GrammarChecks/    each folder uses only the ones before it: Writing, Kernel, Rules + Skills, LLM, Paragraph
+  Writing/ Kernel/              the user's style settings; Check, CheckRunner, CheckRegistry, RemoteFindingGuard
+  Rules/ LLM/ Paragraph/        offline checks; DeepSeek checks; paragraph actions
   Skills/Skill.swift            SkillDocument/Codable schema, validation, precompiled matchers, SkillDefinition and SkillCheck
   Skills/SkillCatalog.swift     folder loading, per-file errors, BundledSkills resource discovery
-  Resources/Skills/             README, _template.skill.json, inclusive-language.skill.json, plain-language.skill.json
-Packages/Core/Sources/GrammarCore/        pure Swift, no AppKit, unit-tested, organized by domain:
-  Engine/       Prompt, ProofreadEngine, GrammarRules, CheckPipeline, SentenceSplitter, CheckScheduler, Diff, PostFilter, EditFilter, EditGuard, SerialComma, RewriteDetector, SpellingVariant, ProtectedTokens, CodeDetector, LanguageGate, TextLanguage (`ScriptChecks`), QuoteFolding, TextChange
-  Models/       LLMClient, LLMJSON, ChatCompletionsClient, AppleModel, ModelBackend, CloudCatalog, DeepSeekBalance
-  Review/       FixMeta, FixList (+Consolidate, +Live, +Paragraphs), FixDisplay, FixCategory, ConflictArbiter, Suggestion, AdvancedCheck, WritingPolicy, CheckOptions, SuppressionStore
-  SurfaceLogic/ BlockBreaks, BlockListShape, CanvasShape, MarkerEditorShape, MirrorGeometry, ParagraphBreakMap, ParagraphFieldShape, ParagraphLabels, PasteOnlyFields, ScrollChange, SegmentMap, SharedTextOffset, TextLeafMap, TextWindow
+  Resources/Skills/             README, _template.skill.json and the bundled *.skill.json files
+  Resources/WordLists/          CEFR and academic word lists (`WordLevels`, `WordList`), made by Scripts/make-word-lists.py; sources and licences in its README
+  Resources/AIStyle/model.json  coefficients of `AIStyleModel`, written by eval/ai_style_fit.py --write
+Packages/Core/Sources/GrammarCore/        pure Swift, no AppKit, unit-tested; each folder uses only the ones before it:
+  Text/         Edit, Diff, TextChange, SentenceSplitter, ParagraphSplitter, ProtectedTokens, CodeDetector, LanguageGate, TextLanguage, QuoteFolding, QuoteLocator, CitationPattern
   AppLogic/     AppRules, ClipboardLease, KeyGuardPolicy, PopupKeyMap, UpdateRules, WhatsNew
+  Policy/       CheckOptions, WritingPolicy, WritingDomain, FixCategory, FixSeverity, AdvancedFix, AdvancedPromptContext
+  Filters/      GrammarRules, PostFilter, EditFilter, EditGuard, SuggestionValidator, FixClassifier, SerialComma, RewriteDetector, SpellingVariant
+  Models/       Prompt, LLMClient, LLMJSON, JSONCompletion, ChatCompletionsClient, AppleModel, ModelBackend, CloudCatalog, DeepSeekBalance
+  Engine/       CheckPipeline (the one way a text is checked; `CheckScope` in, `CheckResult` out, `CheckPass` is its state), ProofreadEngine (one reply → edits), CheckScheduler, AdvancedCheck, AdvancedChecker, AdvancedReply
+  SurfaceLogic/ BlockBreaks, BlockListShape, CanvasShape, MarkerEditorShape, MirrorGeometry, ParagraphBreakMap, ParagraphFieldShape, ParagraphLabels, PasteOnlyFields, ScrollChange, SegmentMap, SharedTextOffset, TextLeafMap, TextWindow
+  Review/       FixMeta, FixList (+Consolidate, +Live, +Paragraphs), FixDisplay, ConflictArbiter, SuppressionStore
 Packages/Core/Tests/            Swift Testing suites
 App/Info.plist                  bundle ID com.arthuryin.grammar, LSUIElement, CFBundleIconFile AppIcon
 App/Art/                        icon and DMG background sources (SVG) and rendered files
 App/Localization/               <lang>.lproj/Localizable.strings: interface translations (keys = the English text), bundled into Contents/Resources
+App/Licenses/                   NOTICE.txt; make-app.sh puts it into Contents/Resources/Licenses with the GPL, Sparkle and word-list texts (Settings › About)
 App/WhatsNew/                   whatsnew.json (hand-written per release, newest first) + images/; bundled into Contents/Resources/WhatsNew
 Scripts/check-strings.py        builds with the compiler's list of localizable strings and reports missing, stale and %-format-mismatched translations per language
 Scripts/check-whats-new.py      checks whatsnew.json: shape on every build; release.sh fails without a new, edited entry for the version; --html writes Sparkle's notes
@@ -140,13 +163,13 @@ Scripts/make-bench-kit.sh       bench kit for a macOS 26 Mac without Xcode or Py
 docs/bench/                     long-field benchmark page
 ```
 
-Check flow: hotkey → `CheckCoordinator.check` → `AX.snapshot` (focused element → `SurfaceResolver` → `TextSurface`) → `CheckPipeline` (one request per paragraph; `PostFilter`, `Diff`, `EditFilter`) + `ChecksController` (writing checks, DeepSeek review, the user's filters) → `ReviewController.open` (`FixList`, `TextSurface.lineRects` → underlines) → click → popup → `TextSurface.replace` per fix.
+Check flow: hotkey → `CheckCoordinator.check` → `FieldGate` → `FieldReader.snapshot` (focused element → `SurfaceResolver` → `TextSurface`) → `CheckPipeline` (one request per paragraph; `PostFilter`, `Diff`, `EditFilter`) + `ChecksController` (writing checks, DeepSeek review, the user's filters) → `ReviewController.open` (`FixList`, `TextSurface.lineRects` → underlines) → click → popup → `FixWriter` → `TextSurface.replace` per fix.
 
 Runtime path: logs in `~/Library/Logs/Grammar/grammar.log` (written only with Settings › Privacy › Logs on).
 
 ## Commands
 
-DEBUG demo flags (own defaults suite, never the real state): `--settings-demo <pane> [--dark]`, `--onboarding-demo <step> [--dark] [--trusted] [--key]`, `--popover-demo [--dark]`, `--paragraph-demo [menu|nokey|rewrite|ai] [--dark]`, `--whats-new-demo`, `--demo-popups`, `--gallery`. With `GRAMMAR_DEMO_SNAPSHOT=<file.png>` the onboarding, popover and What's new demos draw their window into that file and quit (works with the screen locked). `open -a Grammar --args -logEnabled YES` logs one run without changing the setting.
+DEBUG demo flags (own defaults suite, never the real state): `--settings-demo <pane> [--dark]`, `--onboarding-demo <step> [--dark] [--trusted] [--key]`, `--popover-demo [--dark]`, `--paragraph-demo [menu|nokey|rewrite|academic|ai] [--dark]`, `--whats-new-demo`, `--demo-popups`, `--gallery`. With `GRAMMAR_DEMO_SNAPSHOT=<file.png>` the onboarding, popover and What's new demos draw their window into that file and quit (works with the screen locked). `open -a Grammar --args -logEnabled YES` logs one run without changing the setting.
 
 ```sh
 swift build                                   # app + core
@@ -158,6 +181,8 @@ python3 eval/guard.py eval/results                            # scores after pos
 python3 eval/false_fixes_report.py            # known wrong suggestions stay fixed (no model); add a line per new one
 python3 eval/settings_report.py eval/results_settings   # settings (US/UK, level, casual, protect) via Core
 python3 eval/language_report.py               # English boundary: English never left out or labelled foreign; foreign text left out (no model)
+python3 eval/skills_report.py <file.txt> …    # false positives of the bundled Skills on correct text, one paragraph per line (no model)
+python3 eval/ai_style_fit.py <data folder>    # AI-style model on held-out texts (needs numpy and public data, see the script); --write refits it
 python3 eval/code_report.py                   # code detector: prose never taken for code, no block outside fences, source files are code with no residual prose, mixed cases (no model)
 GRAMMAR_PROSE_DIRS=<dir> python3 eval/code_report.py   # same, plus every .md under <dir> as extra prose
 ```

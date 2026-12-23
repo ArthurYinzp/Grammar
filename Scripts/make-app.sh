@@ -64,6 +64,16 @@ ditto "$ROOT/App/WhatsNew" "$APP/Contents/Resources/WhatsNew"             # the 
 SKILL_BUNDLE="$BIN_DIR/Grammar_GrammarChecks.bundle"
 [ -d "$SKILL_BUNDLE" ] || { echo "Missing $SKILL_BUNDLE (the bundled Skills resources didn't build)."; exit 1; }
 ditto "$SKILL_BUNDLE/Contents/Resources/Skills" "$APP/Contents/Resources/Skills"
+ditto "$SKILL_BUNDLE/Contents/Resources/WordLists" "$APP/Contents/Resources/WordLists"
+ditto "$SKILL_BUNDLE/Contents/Resources/AIStyle" "$APP/Contents/Resources/AIStyle"
+# Licence texts (Settings › About › Licences), copied from their originals. A missing one stops the build.
+LICENSES="$APP/Contents/Resources/Licenses"
+mkdir -p "$LICENSES"
+license() { [ -s "$1" ] || { echo "Missing licence text: $1"; exit 1; }; cp "$1" "$LICENSES/$2"; }
+license "$ROOT/App/Licenses/NOTICE.txt" NOTICE.txt
+license "$ROOT/LICENSE" GPL-3.0.txt
+license "$ROOT/.build/checkouts/Sparkle/LICENSE" Sparkle.txt
+license "$ROOT/Packages/Checks/Sources/GrammarChecks/Resources/WordLists/README.md" WordLists.md
 for lproj in "$ROOT"/App/Localization/*.lproj; do                          # interface translations (Scripts/check-strings.py)
   ditto "$lproj" "$APP/Contents/Resources/$(basename "$lproj")"
 done

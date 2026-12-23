@@ -1,0 +1,10 @@
+Grammar
+
+Grammar is a rebranded and modified version of Meboki (https://github.com/mebokihq/meboki). The original project's
+copyright and GPL-3.0 notices remain in effect. Source code: https://github.com/ArthurYinzp/Grammar
+
+In this folder:
+
+- GPL-3.0.txt    the licence of Grammar
+- Sparkle.txt    the licence of the Sparkle update framework, with the licences of the code it includes
+- WordLists.md   the sources and licences of the vocabulary lists (CEFR-J, Octanove, New Academic Word List)

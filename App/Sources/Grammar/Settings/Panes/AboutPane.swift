@@ -5,11 +5,14 @@ import SwiftUI
 /// Settings › About: version, build/commit, changelog, welcome guide, issue link and GPL-3.0 attribution.
 struct AboutPane: View {
     @ObservedObject var model: SettingsModel
-    @ObservedObject private var updates = UpdateController.shared
+    @ObservedObject var updates: UpdateController
 
-    private static let issuesURL = URL(string: "https://github.com/ArthurYinzp/meboki/issues")!
-    private static let repoURL = URL(string: "https://github.com/ArthurYinzp/meboki")!
+    private static let issuesURL = URL(string: "https://github.com/ArthurYinzp/Grammar/issues")!
+    private static let repoURL = URL(string: "https://github.com/ArthurYinzp/Grammar")!
     private static let upstreamURL = URL(string: "https://github.com/mebokihq/meboki")!
+
+    /// GPL-3.0, Sparkle and the word lists (`make-app.sh` copies them). Nil when run outside a bundle.
+    private static let licensesFolder = Bundle.main.url(forResource: "Licenses", withExtension: nil)
 
     private var versionLabel: String {
         let short = UpdateController.currentVersion
@@ -78,6 +81,10 @@ struct AboutPane: View {
                             .foregroundStyle(DS.brand)
                     }
                     .padding(.top, 2)
+                    if let folder = Self.licensesFolder {
+                        Button("Licence texts…") { NSWorkspace.shared.open(folder) }
+                            .buttonStyle(.dsLink)
+                    }
                 }
                 .padding(.vertical, 12)
                 .padding(.horizontal, 14)
