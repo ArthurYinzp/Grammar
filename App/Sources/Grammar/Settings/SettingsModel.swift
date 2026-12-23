@@ -43,6 +43,8 @@ final class SettingsModel: ObservableObject {
     @Published var cloudTest: [CloudProvider: CloudTestState] = [:]
     /// Apple's built-in model on this Mac (Settings › Models' built-in row).
     @Published var appleModel: AppleModelAvailability = .osTooOld
+    /// The features whose shortcut another app holds (`ShortcutController.taken`).
+    @Published var takenShortcuts: Set<Feature> = []
     var actions = SettingsActions()
     /// The DeepSeek balance (Settings › Models, `ModelController.refreshBalance`).
     @Published var balance: BalanceState = .unknown

@@ -48,6 +48,13 @@ public struct AIJudgeCheck: DocumentLLMCheck {
             + "without exact quotes in \"sentences\" is ignored."
     }
 
+    /// A text too short for a rate isn't sent: the answer couldn't be used.
+    public func run(_ input: CheckInput) async throws -> CheckOutput {
+        guard AIRateScale.isLongEnough(input.text) else { return CheckOutput() }
+        return try await ask(input, maxTokens: min(8192, input.text.utf16.count + 1500),
+                             outputLimit: input.text.utf16.count * 4 + 8000)
+    }
+
     public func user(_ input: CheckInput) -> String {
         let domain = input.context.domain ?? WritingDomain.detect(bundleID: nil, text: input.text)
         let local = AIStyleSignals.analyse(input.text, domain: domain)
@@ -127,15 +134,12 @@ public struct AIJudgeCheck: DocumentLLMCheck {
         let local = AIStyleSignals.analyse(input.text, domain: domain)
         let ns = input.text as NSString
         guard local.words >= AIRateScale.minWords, let claimed = LLMJSON.number(json["score"]) else { return CheckOutput() }
-        // Only what the judge can quote counts: without one located quote its score can't raise the rate.
         let quoted = (json["sentences"] as? [[String: Any]] ?? []).contains {
             ($0["quote"] as? String).map { QuoteLocator.uniqueRange(of: $0, in: ns) != nil } ?? false
         }
-        let judge = quoted ? claimed : min(claimed, Double(local.score))
         let confidence = min(1, max(0, LLMJSON.number(json["confidence"]) ?? 0.5))
-        let judgeScore = Int(min(100, max(0, judge)).rounded())
+        let judgeScore = AIRateScale.supported(Int(min(100, max(0, claimed)).rounded()), quoted: quoted, local: local)
         let score = Self.calibratedBlend(local: local, judge: judgeScore, confidence: confidence, domain: domain)
-        let band = AIRateScale.band(score)
         var highlights: [Insight.Highlight] = []
         var findings: [Finding] = []
         let protected = input.protected
@@ -186,20 +190,17 @@ public struct AIJudgeCheck: DocumentLLMCheck {
                                         score: assessment.score))
             }
         }
-        var scores: [Insight.Score] = [
+        let scores: [Insight.Score] = [
             .init(id: "ai-rate", name: String(localized: "AI rate"), value: Double(score),
-                  detail: "\(band). " + AIRateScale.caveat, lowerIsBetter: true),
+                  detail: AIRateScale.detail(score, words: local.words), about: AIRateScale.about, lowerIsBetter: true),
             .init(id: "ai-local", name: String(localized: "Local style signals"), value: Double(local.score),
                   detail: Self.localDetail(local),
                   lowerIsBetter: true),
             .init(id: "ai-judge",
                   name: String(localized: "DeepSeek judgement"),
-                  value: min(100, max(0, judge)).rounded(),
+                  value: Double(judgeScore),
                   detail: String(localized: "Confidence \(Int((confidence * 100).rounded()))%"), lowerIsBetter: true),
         ]
-        if local.words < AIRateScale.confidentWords {
-            scores[0].detail = "\(band) · " + String(localized: "Low confidence: only \(local.words) words.") + " " + AIRateScale.caveat
-        }
         let human = LLMJSON.strings(json["human"]).filter { QuoteLocator.uniqueRange(of: $0, in: ns) != nil }.prefix(3)
         let insight = Insight(
             check: .aiRate,

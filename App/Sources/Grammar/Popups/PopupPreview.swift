@@ -136,7 +136,7 @@ private struct PreviewScene: View {
             editor
                 .offset(x: 56, y: 58)
             if phase == .applied, style != .island {
-                ToastView(kind: .success, title: String(localized: "3 fixes applied"), detail: String(localized: "⌘Z undoes"))
+                ToastView(kind: .success, title: String(localized: "3 fixes applied"))
                     .frame(width: 560)
                     .offset(x: 56, y: 330)
                     .transition(.opacity.combined(with: .offset(y: 8)))
@@ -239,8 +239,8 @@ private struct PreviewScene: View {
         let state = CardState(category: fix.category, swap: FixSwap(old: fix.old, new: fix.new),
                               reason: reasons ? fix.reason : nil,
                               dots: style == .card ? [.pending, .current, .pending] : [],
-                              position: 2, pending: 3,
-                              footer: style == .card ? String(localized: "On this Mac · Apple Intelligence · 1.4 s") : "")
+                              position: 2, pending: 3, applyAll: 3,
+                              footer: style == .card ? String(localized: "On this Mac · Apple Intelligence") : "")
         switch style {
         case .card:
             GlassCard(state: state)
@@ -266,8 +266,8 @@ private struct PreviewScene: View {
             .review(IslandReview(fix: IslandFix(category: fixes[0].category, swap: FixSwap(old: fixes[0].old, new: fixes[0].new)),
                                  reason: fixes[0].category.title + (reasons ? " · " + fixes[0].reason : ""),
                                  upcoming: fixes.dropFirst().map { IslandFix(category: $0.category, swap: FixSwap(old: $0.old, new: $0.new)) },
-                                 position: 1, pending: 3))
-        case .applied: .done(title: String(localized: "3 fixes applied"), detail: String(localized: "⌘Z undoes"))
+                                 position: 1, pending: 3, applyAll: 3))
+        case .applied: .done(title: String(localized: "3 fixes applied"), detail: nil)
         case .clean, .pointing: nil
         }
         return ZStack {

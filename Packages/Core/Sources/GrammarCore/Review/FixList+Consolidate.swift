@@ -1,10 +1,10 @@
 import Foundation
 
 extension FixList {
-    /// Merges all pending, non-overlapping fixes within the same sentence into a single `Edit`
-    /// that preserves intermediate original text and writes the combined replacement in one go.
-    /// Applied and skipped fixes are left untouched.
-    public mutating func consolidateBySentence() {
+    /// Merges the pending fixes of a sentence that only make sense together (`belongTogether`) into a single `Edit`
+    /// that keeps the text in between and writes the combined replacement in one go. Every other fix stays on its own,
+    /// so it can be applied, ignored or muted alone. Applied and skipped fixes are left untouched.
+    public mutating func consolidateDependent() {
         guard pendingCount > 1 else { return }
         let ns = text as NSString
         var sentences: [NSRange] = []
@@ -54,14 +54,9 @@ extension FixList {
         let old = current.map { fixes[$0] }
         var result: [Fix] = []
         var run: [Fix] = []
-        var runSentence: Int?
 
         func flush() {
-            defer {
-                run.removeAll(keepingCapacity: true)
-                runSentence = nil
-            }
-            guard !run.isEmpty else { return }
+            defer { run.removeAll(keepingCapacity: true) }
             if run.count == 1 {
                 result.append(run[0])
                 return
@@ -102,31 +97,30 @@ extension FixList {
             result.append(Fix(edit: mergedEdit, meta: meta, status: .pending, source: primary.source))
         }
 
-        for f in fixes {
-            guard f.status == .pending else {
-                flush()
-                result.append(f)
-                continue
-            }
-            let sIdx = sentenceIndex(for: f.edit.range)
-            if let prev = run.last,
-               let rSent = runSentence,
-               let fSent = sIdx,
-               rSent == fSent,
-               prev.source == f.source,
-               prev.canAutoApply == f.canAutoApply,
-               prev.isRemote == f.isRemote,
-               prev.isUserRule == f.isUserRule,
-               f.edit.range.location >= NSMaxRange(prev.edit.range),
-               !hasSentenceBoundary(between: prev, and: f) {
-                run.append(f)
-            } else {
-                flush()
-                run = [f]
-                runSentence = sIdx
-            }
+        /// `f` may join a run that ends with `prev`: the same sentence, and the same kind of fix.
+        func canFollow(_ prev: Fix, _ f: Fix) -> Bool {
+            guard let a = sentenceIndex(for: prev.edit.range), a == sentenceIndex(for: f.edit.range) else { return false }
+            return f.status == .pending && prev.status == .pending
+                && prev.source == f.source
+                && prev.canAutoApply == f.canAutoApply
+                && prev.isRemote == f.isRemote
+                && prev.isUserRule == f.isUserRule
+                && f.edit.range.location >= NSMaxRange(prev.edit.range)
+                && !hasSentenceBoundary(between: prev, and: f)
         }
-        flush()
+
+        var i = 0
+        while i < fixes.count {
+            // As far as the last fix that belongs to one of the run, over whatever lies between.
+            var last = i, j = i
+            while j + 1 < fixes.count, canFollow(fixes[j], fixes[j + 1]) {
+                j += 1
+                if fixes[i...last].contains(where: { Self.belongTogether($0, fixes[j], in: ns) }) { last = j }
+            }
+            run = Array(fixes[i...last])
+            flush()
+            i = last + 1
+        }
 
         fixes = result
         if let old {
@@ -142,6 +136,26 @@ extension FixList {
         }
     }
 
+    /// Two fixes of a sentence, in reading order, of which one alone would leave it wrong: they touch, they move a word
+    /// ("I always am" → "I am always"), or they add or remove the two halves of a pair of quotes or brackets.
+    static func belongTogether(_ a: Fix, _ b: Fix, in text: NSString) -> Bool {
+        let end = NSMaxRange(a.edit.range)
+        let gap = text.substring(with: NSRange(location: end, length: max(0, b.edit.range.location - end)))
+        if gap.isEmpty { return true }
+        // One space apart is one change, as in `Diff`, unless two different rules found them.
+        if a.ruleID == b.ruleID, gap.allSatisfy(\.isWhitespace) { return true }
+        let (o1, r1) = (FixClassifier.trimmed(a.edit.original), FixClassifier.trimmed(a.edit.replacement))
+        let (o2, r2) = (FixClassifier.trimmed(b.edit.original), FixClassifier.trimmed(b.edit.replacement))
+        func moves(_ from: String, _ to: String) -> Bool {
+            let word = from.lowercased()
+            return word == to.lowercased() && word.contains(where: \.isLetter) && !["a", "an", "the"].contains(word)
+        }
+        if r1.isEmpty, o2.isEmpty, moves(o1, r2) { return true }
+        if o1.isEmpty, r2.isEmpty, moves(r1, o2) { return true }
+        let pairs = ["()", "[]", "“”", "‘’", "\"\"", "''", "——", "––"]
+        return (o1.isEmpty && o2.isEmpty && pairs.contains(r1 + r2)) || (r1.isEmpty && r2.isEmpty && pairs.contains(o1 + o2))
+    }
+
     // MARK: - Apply all in groups (Optimization A)
 
     /// Pending fixes written to the field as one write: `range` of `text` holds `original` and becomes
@@ -154,15 +168,15 @@ extension FixList {
         public var replacement: String
     }
 
-    /// Pending fixes grouped for Apply all, last group first, so writing one group never moves the range of a
-    /// group still to be written. Neighbouring pending fixes share a group when the text between them stays in
+    /// The fixes Apply all writes (`autoApplicableIndices`), grouped, last group first, so writing one group never moves the range of a
+    /// group still to be written. Neighbouring fixes share a group when the text between them stays in
     /// one paragraph (no line break, no object replacement character), the group's span stays within `maxSpan`
     /// UTF-16 units, and `canJoin` accepts the span (the app proves it's one run of formatting, so a plain-text
     /// write can't drop a link or bold in between). Every other fix is a group of its own.
     public func applyAllGroups(maxSpan: Int = 400, canJoin: (NSRange) -> Bool) -> [ApplyGroup] {
         let ns = text as NSString
         var groups: [[Int]] = []
-        for i in pendingIndices {
+        for i in autoApplicableIndices {
             if let last = groups.last, let first = last.first {
                 let start = fixes[first].edit.range.location
                 let prevEnd = NSMaxRange(fixes[last.last!].edit.range)

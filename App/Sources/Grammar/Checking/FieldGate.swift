@@ -6,12 +6,12 @@ import GrammarCore
 @MainActor
 struct FieldGate {
     /// What the user is told when Grammar is off in the app in front.
-    enum OffNotice { case none, short, explained }
+    enum OffNotice { case short, explained }
 
     let settings: AppSettings
     let messages: MessagePresenter
 
-    /// The app in front when it may be read. Nil without a message when that is Grammar itself.
+    /// The app in front when it may be read. Nil without a message only for the check itself with Grammar in front.
     func frontApp(whenOff notice: OffNotice) -> NSRunningApplication? {
         let front = NSWorkspace.shared.frontmostApplication.flatMap { $0.processIdentifier == getpid() ? nil : $0 }
         // Off in this app (Settings › Apps, §5.8, or popover › Pause in {App}): nothing is read.
@@ -23,6 +23,7 @@ struct FieldGate {
             messages.showAccessibilityMissing()
             return nil
         }
+        if front == nil, notice == .short { messages.showSnapshotError(AXError2.noFocusedField, appName: nil) }
         return front
     }
 
@@ -42,19 +43,12 @@ struct FieldGate {
     private func sayOff(in app: NSRunningApplication, _ notice: OffNotice) {
         let name = app.localizedName ?? String(localized: "this app")
         switch notice {
-        case .none:
-            break
         case .short:
-            messages.toast(.info, String(localized: "Grammar is off in \(name)."), near: nil)
+            messages.toast(.info, String(localized: "Off in \(name)"), near: nil)
         case .explained:
-            if settings.isOffByDefault(app.bundleIdentifier), let category = AppRules.category(of: app.bundleIdentifier) {
-                // A password manager or remote desktop on the built-in list.
-                messages.toast(.info, String(localized: "Grammar is off in \(name)."),
-                               detail: String(localized: "\(category.pluralTitle) are skipped · turn it on in Settings › Apps"), near: nil)
-            } else {
-                messages.toast(.info, String(localized: "Grammar is paused in \(name)."),
-                               detail: String(localized: "Turn it back on in the menu-bar popover or Settings › Apps"), near: nil)
-            }
+            messages.toast(.info, settings.isOffByDefault(app.bundleIdentifier) ? String(localized: "Off in \(name)")
+                                                                              : String(localized: "Paused in \(name)"),
+                           opens: .apps)
         }
     }
 }

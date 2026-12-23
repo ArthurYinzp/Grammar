@@ -4,9 +4,10 @@ import GrammarCore
 /// Live review: typing updates the review instead of ending it. Fixes follow the text, and edited sentences are
 /// checked again after a pause (`CheckScheduler`).
 extension ReviewController {
-    /// A review with underlines over the whole field (any popup style): from now on typing updates the review.
+    /// A review over the whole field with underlines (any popup style), or on the automatic card: from now on typing
+    /// updates the review.
     func startLive() {
-        guard var s = session, s.liveEligible, s.mode == .underlines else { return }
+        guard var s = session, s.liveEligible, s.mode == .underlines || s.isQuietCard else { return }
         let id = s.id
         s.live = true
         let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
@@ -19,6 +20,7 @@ extension ReviewController {
         }
         session = s
         Log.write("review: live (typing re-checks after a pause)")
+        refreshQuietCard()
     }
 
     private func startLiveEarlyTranslation(for text: String, session id: Int) {
@@ -57,6 +59,7 @@ extension ReviewController {
         }
         guard let now = s.snapshot.surface.text(), now != s.list.text else { return false }
         liveChecks.textChanged(to: now)
+        runtime.awaitsReview = false
         // Our own write may not have settled yet (Chromium reports the old value for a moment): look again then.
         if let t = s.lastWrite, Date().timeIntervalSince(t) < 0.5 {
             scheduleValueCheck(after: 0.52 - Date().timeIntervalSince(t))
@@ -67,6 +70,7 @@ extension ReviewController {
         let openEdit = popup.isVisible ? s.list.currentFix?.edit : nil
         if let remap = s.snapshot.surface.carry(&s.list, to: now) {
             s.fieldText = now
+            s.aiRate?.relocate(in: now)
             session = s
             Log.write("review: document moved (\(oldLength) → \((now as NSString).length) UTF-16), "
                 + "\(remap.count) fix(es) kept, \(s.list.pendingCount) pending")
@@ -75,14 +79,14 @@ extension ReviewController {
             runtime.lastSyncCarried = true
             // The card stays on its fix when the fix survived the move (the relayout puts it under the word, or
             // closes it); otherwise it would vanish under the user's click or ⏎.
-            if !popup.isVisible || s.list.currentFix?.edit != openEdit {
+            if !s.isQuietCard, !popup.isVisible || s.list.currentFix?.edit != openEdit {
                 continuation.cardGone("the document moved (" + (s.list.currentFix == nil ? "no fix is current any more"
                     : "the current fix changed") + ")")
                 popup.hide()
             }
             overlay.current = nil
             scheduleRelayout(after: 0.05, confirm: true)
-            showLiveIsland()
+            showLivePopup()
             requestLiveCheck(s)
             return true
         }
@@ -108,16 +112,16 @@ extension ReviewController {
             runtime.lastTextMove = Date()
             runtime.restCheckDue = true
             continuation.cardGone("the field's text changed right after a scroll")
-            popup.hide()
+            if !s.isQuietCard { popup.hide() }
             overlay.current = nil
             scheduleRelayout(after: 0.05, confirm: true)
-            showLiveIsland()
+            showLivePopup()
             requestLiveCheck(s, now: true)
             return true
         }
         // The indices moved: no card on a fix that moved, and no clicks on the old marks until the redraw.
         continuation.cardGone("the field changed (\(removed.isEmpty ? "insertion" : "edit")), fixes moved")
-        popup.hide()
+        if !s.isQuietCard { popup.hide() }
         overlay.current = nil
         if s.mode == .underlines, overlay.alphaValueIsShown {
             // Typing: keep the underlines that can't have moved instead of blinking them all off and on per key.
@@ -126,13 +130,18 @@ extension ReviewController {
         } else {
             scheduleRelayout(after: 0.05)
         }
-        showLiveIsland()
+        showLivePopup()
         requestLiveCheck(s, typing: true)
         return true
     }
 
-    /// Island style in a live review: the island follows the current fix, and hides while nothing is pending.
-    func showLiveIsland() {
+    /// Island style in a live review: the island follows the current fix, and hides while nothing is pending. So does the
+    /// automatic card.
+    func showLivePopup() {
+        if session?.isQuietCard == true {
+            refreshQuietCard()
+            return
+        }
         guard let s = session, s.live, s.island else { return }
         // An automatic review shows the island only once the user clicked an underline.
         if s.auto, !island.isVisible { return }
@@ -154,7 +163,7 @@ extension ReviewController {
             cleared.list.reconcile(edits: [], covered: [NSRange(location: 0, length: (text as NSString).length)])
             session = cleared
             refreshUnderlines()
-            showLiveIsland()
+            showLivePopup()
             return
         }
         liveChecks.request(s, typing: typing, now: now)
@@ -190,7 +199,7 @@ extension ReviewController {
             if update.done {
                 Log.write("live check: \(s.list.pendingCount) pending, \(result.requests) request(s), unchanged")
             }
-            showLiveIsland()
+            showLivePopup()
             return
         }
         if update.done {
@@ -198,7 +207,7 @@ extension ReviewController {
                 + (result.foreignChunks > 0 ? ", \(result.foreignChunks) non-English paragraph(s)" : ""))
         }
         // The card stays on its fix while the check still has it.
-        if let open, s.list.currentFix?.edit != open { closeCard("the live re-check changed its fix") }
+        if let open, !s.isQuietCard, s.list.currentFix?.edit != open { closeCard("the live re-check changed its fix") }
         // Right after a scroll, a field that settles late or whose text follows the scroll still reports its old
         // positions: the check (often all from the cache, so instant) must not draw before they settle. The redraw
         // waits for two measurements that agree, like the one after the scroll itself.
@@ -209,6 +218,6 @@ extension ReviewController {
             // A pending redraw will draw the new list; refreshing now would cancel one that waits for positions to settle.
             refreshUnderlines()
         }
-        showLiveIsland()
+        showLivePopup()
     }
 }

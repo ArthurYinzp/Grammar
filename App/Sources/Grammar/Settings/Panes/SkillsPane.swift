@@ -9,23 +9,25 @@ struct SkillsPane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsGroupHeader("Skills folder", first: true)
+            SettingsGroupHeader("Folder", first: true)
             SettingsGroup {
-                SettingsRow("Editable rules") {
+                SettingsRow("My skills") {
                     HStack(spacing: 6) {
-                        Button("New Skill") { skills.createFromTemplate() }
-                            .buttonStyle(.ds(.primary, small: true))
-                        Button("Open Folder") { skills.openFolder() }
+                        Button("Reload") { skills.reload() }
                             .buttonStyle(.ds(.secondary, small: true))
+                        Button("Open folder") { skills.openFolder() }
+                            .buttonStyle(.ds(.secondary, small: true))
+                        Button("New skill") { skills.createFromTemplate() }
+                            .buttonStyle(.ds(.primary, small: true))
                     }
                 }
                 SettingsDivider()
-                SettingsRow("Reload") {
-                    Button("Reload") { skills.reload() }
+                SettingsRow("Template") {
+                    Button("Open template") { skills.openTemplate() }
                         .buttonStyle(.ds(.secondary, small: true))
                 }
                 SettingsDivider()
-                SettingsRow("Bundled skills") {
+                SettingsRow("Built-in skills") {
                     Button("Restore…") { confirmingRestore = true }
                         .buttonStyle(.ds(.secondary, small: true))
                 }
@@ -57,7 +59,7 @@ struct SkillsPane: View {
             SettingsGroupHeader("Installed skills")
             SettingsGroup {
                 if skills.skills.isEmpty {
-                    SettingsRow("No valid skills yet") { EmptyView() }
+                    SettingsEmptyRow("No skills yet")
                 } else {
                     ForEach(Array(skills.skills.enumerated()), id: \.element.id) { index, item in
                         if index > 0 { SettingsDivider() }
@@ -65,20 +67,12 @@ struct SkillsPane: View {
                     }
                 }
             }
-
-            SettingsGroupHeader("Template")
-            SettingsGroup {
-                SettingsRow("Custom skill template") {
-                    Button("Open Template") { skills.openTemplate() }
-                        .buttonStyle(.ds(.secondary, small: true))
-                }
-            }
         }
-        .alert("Restore bundled Skills?", isPresented: $confirmingRestore) {
+        .alert("Restore built-in skills?", isPresented: $confirmingRestore) {
             Button("Cancel", role: .cancel) {}
-            Button("Restore Bundled Skills", role: .destructive) { skills.restoreBundled() }
+            Button("Restore", role: .destructive) { skills.restoreBundled() }
         } message: {
-            Text("Edited built-in Skills will be replaced by the versions shipped with this app. Custom Skills are not touched.")
+            Text("Your edits to built-in skills are lost. Custom skills stay.")
         }
     }
 
@@ -91,7 +85,7 @@ struct SkillsPane: View {
     }
 }
 
-/// One installed skill: its live switch, human description, category/rule summary, and an Edit button that opens
+/// One installed skill: its live switch, category/rule summary (the description is the tooltip), and an Edit button that opens
 /// the actual JSON file in the user's default editor.
 private struct SkillRow: View {
     let item: SkillsStore.Installed
@@ -109,16 +103,11 @@ private struct SkillRow: View {
         SettingsRow(leading: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.name).font(DS.Font.bodyMedium).foregroundStyle(DS.text)
-                if !d.description.isEmpty {
-                    Text(d.description)
-                        .font(DS.Font.caption)
-                        .foregroundStyle(DS.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 Text("\(ruleSummary) · \(item.definition.category.title) · \(source)")
-                    .font(.system(size: 11))
-                    .foregroundStyle(DS.textTertiary)
+                    .font(DS.Font.caption)
+                    .foregroundStyle(DS.textSecondary)
             }
+            .explained(d.description)
         }, control: {
             HStack(spacing: 8) {
                 Button("Edit", action: onEdit)

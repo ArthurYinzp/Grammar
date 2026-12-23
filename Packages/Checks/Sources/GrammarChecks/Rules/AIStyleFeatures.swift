@@ -107,9 +107,11 @@ struct AIStyleModel: Decodable {
         return Int(min(100, max(0, step)).rounded(.down))
     }
 
-    /// What raised the score most, in words.
+    /// What raised the score most, in words: three at most, each once (two measurements share a wording).
     func reasons(_ values: [Double]) -> [String] {
-        contributions(values).filter { $0.value >= 0.4 }.sorted { $0.value > $1.value }.prefix(3).compactMap { Self.label($0.name) }
+        var seen = Set<String>()
+        return Array(contributions(values).filter { $0.value >= 0.4 }.sorted { $0.value > $1.value }
+            .compactMap { Self.label($0.name) }.filter { seen.insert($0).inserted }.prefix(3))
     }
 
     private static func label(_ name: String) -> String? {

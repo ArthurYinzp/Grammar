@@ -11,6 +11,7 @@ Rows:
   default    US, Full, protect on, casual off, Oxford comma off (what a non-chat app gets out of the box)
   UK         UK prompt (+ the same filters)
   casual     US, casual on (chat apps, or an app set to Casual)
+  no-wording full level with Wording suggestions off (the app's default)
   grammar / spelling   check levels
   oxford     US, Oxford comma on (keeps added serial commas, drops removed ones)
 """
@@ -30,6 +31,7 @@ CONFIGS = [
     ("UK", "fewshot-uk", dict(variant="UK", level="full", casual=False, protect=True)),
     ("casual", "fewshot", dict(variant="US", level="full", casual=True, protect=True)),
     ("UK+casual", "fewshot-uk", dict(variant="UK", level="full", casual=True, protect=True)),
+    ("no-wording", "fewshot", dict(variant="US", level="full", wording=False, casual=False, protect=True)),
     ("grammar", "fewshot", dict(variant="US", level="grammar", casual=False, protect=True)),
     ("spelling", "fewshot", dict(variant="US", level="spelling", casual=False, protect=True)),
     ("no-protect", "fewshot", dict(variant="US", level="full", casual=False, protect=False)),
@@ -53,7 +55,7 @@ def run_tool(items):
     for inp, out, o in items:
         if o.get("unfiltered"):
             o = dict(o, protect=False)
-        lines.append(json.dumps({"input": inp, "output": out, "variant": o["variant"], "level": o["level"],
+        lines.append(json.dumps({"input": inp, "output": out, "variant": o["variant"], "level": o["level"], "wording": o.get("wording", True),
                                  "casual": o["casual"], "protect": o["protect"], "oxford": o.get("oxford", False), "unfiltered": o.get("unfiltered", False)},
                                 ensure_ascii=False))
     p = subprocess.run([TOOL], input="\n".join(lines) + "\n", capture_output=True, text=True, check=True)

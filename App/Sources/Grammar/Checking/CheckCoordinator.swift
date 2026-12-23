@@ -10,8 +10,10 @@ final class CheckCoordinator {
     var willStart: (() -> Void)?
     /// A check runs (with a progress line) or has ended.
     var onChecking: ((Bool, String?) -> Void)?
-    /// The result was stale because the user typed on: the automatic check takes over.
-    var onFieldChanged: (() -> Void)?
+    /// The result was stale because the user typed on. True when the automatic check takes over.
+    var onFieldChanged: (() -> Bool)?
+    /// How long a check without local fixes waits for DeepSeek.
+    static let reviewLimit = Duration.seconds(45)
 
     private let settings: AppSettings
     private let models: ModelController
@@ -63,7 +65,6 @@ final class CheckCoordinator {
         let pipeline: CheckPipeline
         let options: CheckOptions
         let modelName: String
-        let started = Date()
         /// False for a selection, which is checked as it is: no code blocks are looked for in it.
         let wholeField: Bool
     }
@@ -90,18 +91,15 @@ final class CheckCoordinator {
         guard let job = await makeJob(in: front), isCurrent(id) else { return }
         onChecking?(true, String(localized: "Checking…"))
         messages.showChecking(model: job.modelName, local: job.backend.isLocal, field: job.snap.frame)
-        checks.reviewStarts()
         // Apple's model or DeepSeek handles local spelling/basic grammar; DeepSeek reviews the same text next to
         // it for complex grammar, long sentences and the higher-level checks.
-        let remoteProvider = models.remoteProviderName
-        let remoteModel = models.remoteModelName
         let cloud = checks.dualReviewer(for: job.pass.text).map { r in
             let context = checks.advancedContext(for: job.pass.text)
             return Task {
                 try await r.check(job.pass.text, protectBlocks: job.wholeField, context: context)
             }
         }
-        let handedOver = await run(job, id: id, cloud: cloud, remoteProvider: remoteProvider, remoteModel: remoteModel)
+        let handedOver = await run(job, id: id, cloud: cloud)
         if !handedOver { cloud?.cancel() }
     }
 
@@ -122,6 +120,7 @@ final class CheckCoordinator {
         guard text.rangeOfCharacter(from: .letters) != nil else {
             Log.write("check: nothing to check in \(front.bundleIdentifier ?? "pid \(front.processIdentifier)"); "
                 + FieldReader.emptyFieldDescription(snap, scope: scope))
+            messages.toast(.info, String(localized: "Nothing to check"), near: snap.frame)
             return nil
         }
         // Settings › Writing and Settings › Apps (stage 9). Only the prompt choice reaches the model (English
@@ -139,18 +138,24 @@ final class CheckCoordinator {
                    modelName: models.activeName, wholeField: NSEqualRanges(scope, whole))
     }
 
-    /// Runs the check and shows its result once all sources (pipeline, enabledChecks, cloud) have returned and merged.
-    private func run(_ job: Job, id: Int, cloud: Task<AdvancedChecker.Result, Error>?,
-                     remoteProvider: String, remoteModel: String) async -> Bool {
+    /// Runs the check. Fixes found on this Mac are shown as soon as they're there, and DeepSeek's join them when they
+    /// arrive. Without any, the check waits for DeepSeek before it says so. True when `cloud` went to the open review.
+    private func run(_ job: Job, id: Int, cloud: Task<AdvancedChecker.Result, Error>?) async -> Bool {
         let pass = job.pass, snap = job.snap
-        // Start enabled local rules, skills and composed span checks in parallel with the base pipeline and cloud review.
-        let enabledWritingChecks = checks.enabledChecks(onDemand: true)
-        let writingChecksTask: Task<(fixes: [ReviewFix], result: CheckRunner.Result)?, Never>? = enabledWritingChecks.isEmpty
-            ? nil
-            : Task { @MainActor in
-                try? await self.checks.run(enabledWritingChecks, on: pass, protectBlocks: job.wholeField)
-            }
-        defer { writingChecksTask?.cancel() }
+        // The writing checks run next to the base pipeline: the offline ones by themselves, and all of them together when
+        // some ask DeepSeek.
+        let enabled = checks.enabledChecks(onDemand: true)
+        let offline = ChecksController.local(enabled)
+        func start(_ some: [any Check]) -> Task<ChecksController.Found?, Error> {
+            Task { @MainActor in try await self.checks.run(some, on: pass, protectBlocks: job.wholeField) }
+        }
+        let offlineTask = offline.isEmpty ? nil : start(offline)
+        let allTask = offline.count == enabled.count ? nil : start(enabled)
+        var handedOver = false
+        defer {
+            offlineTask?.cancel()
+            if !handedOver { allTask?.cancel() }
+        }
 
         let result: CheckPipeline.Result
         do {
@@ -167,67 +172,105 @@ final class CheckCoordinator {
         } catch {
             guard isCurrent(id), !Task.isCancelled, !ChecksController.isCancellation(error) else { return false }
             messages.toast(.error, String(localized: "Check failed: \(error.localizedDescription)"),
-                           detail: String(localized: "Details: menu › Show Grammar Log"), near: snap.frame)
+                           actionTitle: String(localized: "Try again"), action: { [weak self] in self?.check() },
+                           near: snap.frame)
             return false
         }
         guard isCurrent(id), fieldStillThere(snap) else { return false }
         var list = FixList(text: pass.text, edits: checks.usable(result.edits, in: pass))
-        // Await the parallel writing checks and merge their findings.
-        if let writingChecksTask,
-           let (fixes, rules) = await withTaskCancellationHandler(
-               operation: { await writingChecksTask.value },
-               onCancel: { writingChecksTask.cancel() }
-           ) {
+        if let offlineTask, let (fixes, rules) = try? await withTaskCancellationHandler(
+            operation: { try await offlineTask.value }, onCancel: { offlineTask.cancel() }) {
             list.mergeReview(fixes, source: .checks, checked: pass.text, covered: rules.covered)
         }
         guard isCurrent(id) else { return false }
-        // Always wait for the cloud review before consolidating and opening the review so all suggestions arrive together.
-        var reviewed: AdvancedChecker.Result?
+        if result.foreignChunks > 0 {
+            Log.write("check: \(result.foreignChunks) non-English paragraph(s), not sent")
+        }
+
+        if !list.isEmpty {
+            guard fieldStillThere(snap) else { return false }
+            list.consolidateDependent()
+            guard let open = review.open(session(job, list: list), live: true) else {
+                if isCurrent(id) { messages.clear() }
+                return false
+            }
+            handedOver = true
+            // Without DeepSeek there's nothing to come, unless a check needs it (`follow`).
+            if cloud != nil || allTask != nil {
+                checks.follow(pass, target: .forReview(review, session: open), cloud: cloud, found: allTask,
+                              localShown: true, asked: true,
+                              onUnfinished: { [weak self] in self?.sayUnfinished(near: snap.frame) })
+            }
+            return true
+        }
+
         var rate: AIRateNote?
-        var cloudFailed = false
+        // DeepSeek's review said nothing, or not about all of the text; `refused`: the user was told why.
+        var unfinished = false, refused = false
+        let deadline = ContinuousClock.now + Self.reviewLimit
+        if cloud != nil || allTask != nil {
+            onChecking?(true, String(localized: "Reviewing with \(models.remoteModelName)…"))
+        }
         if let cloud {
-            onChecking?(true, String(localized: "Reviewing with \(remoteModel)…"))
-            do {
-                let r = try await withTaskCancellationHandler { try await cloud.value } onCancel: { cloud.cancel() }
-                let fixes = checks.usable(r.fixes, in: pass)
-                list.mergeAdvanced(fixes, checked: pass.text, covered: r.covered)
-                rate = ChecksController.aiRateNote(r.aiRate, in: pass.text, domain: checks.domain(for: pass.text))
-                ChecksController.log(r, fixes: fixes.count, rate: rate)
-                reviewed = r
-            } catch {
-                if isCurrent(id), !Task.isCancelled, !ChecksController.isCancellation(error) {
-                    cloudFailed = true
-                    checks.cloudReviewFailed(error)
-                }
+            switch await ChecksController.answer(of: cloud, by: deadline) {
+            case .answered(let r):
+                let found = checks.reviewed(r, of: pass)
+                list.mergeAdvanced(found.fixes, checked: pass.text, covered: r.covered)
+                rate = found.rate
+                unfinished = r.failed > 0
+            case .late:
+                Log.write("cloud review: no answer in \(Self.reviewLimit)")
+                unfinished = true
+            case .failed(let error):
+                guard isCurrent(id), !ChecksController.isCancellation(error) else { return false }
+                refused = true
+                checks.cloudReviewFailed(error, near: snap.frame, asked: true)
+            }
+        }
+        if let allTask, isCurrent(id), !refused {
+            switch await ChecksController.answer(of: allTask, by: deadline) {
+            case .answered(let found?):
+                list.mergeReview(found.fixes, source: .checks, checked: pass.text, covered: found.result.covered)
+                if ChecksController.isUnfinished(found.result) { unfinished = true }
+            case .answered(nil):
+                break
+            case .late, .failed:
+                unfinished = true
             }
         }
         // The checks above took time too: the text and the app may have changed since the pipeline answered.
         guard isCurrent(id), fieldStillThere(snap) else { return false }
-        list.consolidateBySentence()
-        if result.foreignChunks > 0 {
-            Log.write("check: \(result.foreignChunks) non-English paragraph(s), not sent")
+        list.consolidateDependent()
+        if !list.isEmpty || rate?.hasHighlights == true {
+            var s = session(job, list: list)
+            s.aiRate = rate
+            if cloud != nil {
+                s.reviewProvider = models.remoteProviderName
+                s.reviewModel = models.remoteModelName
+            }
+            if review.open(s, live: true) == nil, isCurrent(id), !refused, !unfinished { messages.clear() }
+        } else if !refused, !unfinished {
+            let m = CheckMessage.withoutFixes(result)
+            messages.toast(m.kind, m.title, symbol: m.kind == .warning ? "exclamationmark.triangle" : nil, near: snap.frame)
         }
-        guard !list.isEmpty || (rate?.hasHighlights == true) else {
-            if isCurrent(id), !cloudFailed { messages.clear() }
-            return false
-        }
-        var session = ReviewSession(snapshot: snap, scopeLocation: pass.scopeLocation,
-                                    island: settings.popupStyle == .island,
-                                    fieldText: snap.text, basis: snap.text, list: list, modelName: job.modelName,
-                                    cloudProvider: job.backend.cloudProvider,
-                                    checkDuration: Date().timeIntervalSince(job.started),
-                                    liveEligible: settings.underlineAsYouType && job.wholeField,
-                                    pipeline: job.pipeline)
-        if reviewed != nil {
-            session.aiRate = rate
-            session.reviewProvider = remoteProvider
-            session.reviewModel = remoteModel
-        }
-        guard review.open(session, live: true) != nil else {
-            if isCurrent(id), !cloudFailed { messages.clear() }
-            return false
-        }
-        return true
+        if unfinished, !refused { sayUnfinished(near: snap.frame) }
+        return false
+    }
+
+    private func session(_ job: Job, list: FixList) -> ReviewSession {
+        ReviewSession(snapshot: job.snap, scopeLocation: job.pass.scopeLocation, island: settings.popupStyle == .island,
+                      fieldText: job.snap.text, basis: job.snap.text, list: list, modelName: job.modelName,
+                      cloudProvider: job.backend.cloudProvider,
+                      liveEligible: settings.underlineAsYouType && job.wholeField, pipeline: job.pipeline)
+    }
+
+    /// DeepSeek timed out, was offline or answered only part of the text. A new check sends only what is missing.
+    private func sayUnfinished(near frame: CGRect?) {
+        messages.toast(.warning, String(localized: "DeepSeek review didn't finish"),
+                       detail: models.usingApple ? String(localized: "Basic check done on this Mac") : nil,
+                       symbol: "exclamationmark.triangle",
+                       actionTitle: String(localized: "Try again"), action: { [weak self] in self?.check() },
+                       near: frame, duration: 6)
     }
 
     private func isCurrent(_ id: Int) -> Bool { generation == id && task != nil }
@@ -237,8 +280,7 @@ final class CheckCoordinator {
     private func fieldStillThere(_ snap: FieldSnapshot) -> Bool {
         if spaceChangedDuringCheck || NSWorkspace.shared.frontmostApplication?.processIdentifier != snap.pid {
             Log.write("check: the field isn't in front any more; result dropped")
-            messages.toast(.info, String(localized: "The field you checked isn't in front any more."),
-                           detail: String(localized: "Check it again with \(settings.hotkey.display)"), near: nil)
+            messages.toast(.info, String(localized: "Check stopped: another window is in front"), near: nil)
             return false
         }
         if AX.secureInputIsOn {
@@ -249,7 +291,13 @@ final class CheckCoordinator {
         guard snap.surface.text() == snap.text else {
             Log.write("check: the field changed while checking; stale result dropped")
             messages.clear()  // island style: nothing is being checked any more
-            DispatchQueue.main.async { self.onFieldChanged?() }
+            // Not inline: the automatic check starts only once this one is over.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, !self.isRunning, self.review.session == nil, self.onFieldChanged?() != true else { return }
+                self.messages.toast(.info, String(localized: "The text changed during the check"),
+                                    actionTitle: String(localized: "Check again"), action: { [weak self] in self?.check() },
+                                    near: snap.frame)
+            }
             return false
         }
         return true

@@ -18,6 +18,7 @@ final class SettingsController {
     }
 
     private let models: ModelController
+    private let shortcuts: ShortcutController
     private let actions: Actions
     private let model: SettingsModel
     private let window: SettingsWindowController
@@ -31,6 +32,7 @@ final class SettingsController {
     init(settings: AppSettings, models: ModelController, shortcuts: ShortcutController,
          skills: SkillsStore, updates: UpdateController, actions: Actions) {
         self.models = models
+        self.shortcuts = shortcuts
         self.actions = actions
         model = SettingsModel(pane: SettingsPane(rawValue: settings.lastSettingsPane) ?? .general, updates: updates)
         window = SettingsWindowController(model: model, settings: settings, skills: skills)
@@ -41,8 +43,14 @@ final class SettingsController {
                 defer { self?.model.launchAtLogin = LoginItem.isOn }
                 return LoginItem.set(on)
             },
-            applyShortcut: { shortcuts.apply($0) },
-            recordingChanged: { shortcuts.recording($0) },
+            applyShortcut: { [weak self] in
+                defer { self?.refresh() }
+                return shortcuts.apply($0)
+            },
+            recordingChanged: { [weak self] in
+                shortcuts.recording($0)
+                self?.refresh()
+            },
             saveKey: { [weak self] key, p in self?.saveKey(key, for: p) },
             removeKey: { [weak self] p in self?.removeKey(p) },
             testCloud: { [weak self] p in self?.test(p) },
@@ -60,6 +68,7 @@ final class SettingsController {
     /// popups float above other windows and would cover Settings.
     func show(pane: SettingsPane? = nil) {
         actions.clearScreen()
+        shortcuts.retryTaken()
         refresh()
         model.launchAtLogin = LoginItem.isOn
         window.show(pane: pane)
@@ -68,6 +77,7 @@ final class SettingsController {
     /// The models' state, as the panes show it.
     func refresh() {
         if model.appleModel != models.apple { model.appleModel = models.apple }
+        if model.takenShortcuts != shortcuts.taken { model.takenShortcuts = shortcuts.taken }
         if model.balance != models.balance { model.balance = models.balance }
         if model.savedKeys != models.savedKeys {
             // A test result belongs to the key it ran with.

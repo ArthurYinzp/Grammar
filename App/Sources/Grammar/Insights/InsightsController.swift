@@ -5,8 +5,8 @@ import GrammarServices
 import SwiftUI
 
 /// The document panel (⌃⌥D): what the checks say about the focused field's text as a whole. Offline insights
-/// (readability, citations) appear at once; everything that sends text anywhere runs only on a button press, and
-/// says where it goes. Clicking a highlighted sentence marks it in the field (`TextSurface.lineRects`).
+/// (readability, citations) appear at once; the panel's last line says where the text goes. Everything that sends text
+/// runs on a button press. Clicking a highlighted sentence marks it in the field (`TextSurface.lineRects`).
 @MainActor
 final class InsightsController {
     let settings: AppSettings
@@ -15,9 +15,10 @@ final class InsightsController {
     private let skills: SkillsStore?
     weak var surfaceHub: ActiveSurfaceHub?
     let model = DocumentModel()
+    var onOpenModels: (() -> Void)?
     private var panel: DocumentPanel?
     private let marker = HighlightPanel()
-    private let aiOverlay = AIRiskOverlay()
+    let aiHighlights = OriginalityHighlights()
     private let runner = CheckRunner()
     private var localPipeline: CheckPipeline?
     private var advancedChecker = KeyedCache<AdvancedChecker>()
@@ -26,12 +27,17 @@ final class InsightsController {
     private var reading: Task<Void, Never>?
     /// The field the panel reads, as it was read.
     private var snapshot: FieldSnapshot?
-    private var tasks: [DocumentModel.Job: Task<Void, Never>] = [:]
+    private(set) var tasks: [DocumentModel.Job: Task<Void, Never>] = [:]
     private var jobTokens: [DocumentModel.Job: UUID] = [:]
     private var readGeneration: UInt64 = 0
+    /// A password field somewhere has the keyboard: nothing is read. Tests answer for themselves.
+    var secureInputIsOn: () -> Bool = { AX.secureInputIsOn }
+    /// DeepSeek, when a key is saved. Tests give their own.
+    private let llmClient: () -> (any RemoteChatClient)?
 
     init(settings: AppSettings, models: ModelController, messages: MessagePresenter, skills: SkillsStore? = nil,
-         surfaceHub: ActiveSurfaceHub? = nil) {
+         surfaceHub: ActiveSurfaceHub? = nil, client: (() -> (any RemoteChatClient)?)? = nil) {
+        llmClient = client ?? { models.onDemandClient() }
         self.settings = settings
         self.models = models
         self.messages = messages
@@ -49,7 +55,9 @@ final class InsightsController {
             copy: { s in
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(s, forType: .string)
-            })
+                messages.toast(.success, String(localized: "Copied"), near: nil)
+            },
+            openModels: { [weak self] in self?.onOpenModels?() })
     }
 
     var isVisible: Bool { panel?.isVisible == true }
@@ -66,7 +74,7 @@ final class InsightsController {
     private func startReading(thenShow: Bool) {
         reading?.cancel()
         reading = Task {
-            guard await read(), !Task.isCancelled, thenShow else { return }
+            guard await read(opening: thenShow), !Task.isCancelled, thenShow else { return }
             show()
         }
     }
@@ -75,7 +83,7 @@ final class InsightsController {
         reading?.cancel()
         panel?.orderOut(nil)
         marker.hide()
-        aiOverlay.hide()
+        aiHighlights.hide()
         cancelAllJobs()
     }
 
@@ -86,7 +94,7 @@ final class InsightsController {
         model.busy = []
     }
 
-    private func show() {
+    func show() {
         if panel == nil {
             let p = DocumentPanel(model: model, settings: settings)
             p.onClose = { [weak self] in
@@ -96,39 +104,79 @@ final class InsightsController {
         }
         panel?.place(near: snapshot?.frame)
         panel?.orderFrontRegardless()
-        maybeAutoRunAIRate()
         syncAIHighlights()
     }
 
     /// Reads the focused field (the selection if there is one) and runs the offline insights. False when nothing
-    /// can be read (a toast says why).
-    private func read() async -> Bool {
-        guard let front = gate.frontApp(whenOff: .short) else {
-            // The panel is in front of nothing new (a click in it): keep the last read.
-            return snapshot != nil && NSRunningApplication.current.isActive && AccessibilityAccess.isTrusted(prompt: false)
+    /// can be read (a toast says why). `opening`: not a refresh of the panel that is already up.
+    private func read(opening: Bool) async -> Bool {
+        // The panel is in front of nothing new (a click in it): it stays on its field.
+        if snapshot != nil, NSRunningApplication.current.isActive, AccessibilityAccess.isTrusted(prompt: false) {
+            if !catchUp() { messages.toast(.info, String(localized: "The field can't be read any more"), near: nil) }
+            return true
         }
-        guard let snap = await gate.read(front), !Task.isCancelled else { return false }
+        guard let front = gate.frontApp(whenOff: .short),
+              let snap = await gate.read(front), !Task.isCancelled else { return false }
+        if take(snap, opening: opening) { return true }
+        messages.toast(.info, String(localized: "Nothing to check"), near: snap.frame)
+        return false
+    }
+
+    /// The panel is about `snap` from now on. False when it holds nothing to work on.
+    func take(_ snap: FieldSnapshot, opening: Bool) -> Bool {
         let ns = snap.text as NSString
         let range = snap.selection.flatMap { $0.length > 0 && NSMaxRange($0) <= ns.length ? $0 : nil }
             ?? NSRange(location: 0, length: ns.length)
-        let selectedText = ns.substring(with: range)
-        let isEmailApp = front.bundleIdentifier.map { AppRules.emailApps.contains($0) } ?? false
-        let hasLetters = selectedText.rangeOfCharacter(from: .letters) != nil
+        let text = ns.substring(with: range)
+        let isEmailApp = snap.bundleID.map { AppRules.emailApps.contains($0) } ?? false
         // Allow opening the Email assistant even in a blank compose/reply window so users can paste a received email.
-        guard hasLetters || isEmailApp else { return false }
+        guard isEmailApp || text.rangeOfCharacter(from: .letters) != nil else { return false }
+        if opening, isEmailApp || WritingDomain.detect(bundleID: snap.bundleID, text: text) == .email { model.tab = .email }
+        load(snap, range: range, opening: opening)
+        return true
+    }
+
+    /// Shows `range` of `snap` in the panel, without what was found in the text before it.
+    private func load(_ snap: FieldSnapshot, range: NSRange, opening: Bool) {
         cancelAllJobs()
         readGeneration &+= 1
         snapshot = snap
-        let detectedDomain = WritingDomain.detect(bundleID: front.bundleIdentifier, text: selectedText)
-        model.reset(text: selectedText, offset: range.location, app: front.localizedName ?? "",
-                    isSelection: range.length < ns.length)
-        if isEmailApp || detectedDomain == .email {
-            model.tab = .email
-        }
+        let ns = snap.text as NSString
+        model.reset(text: ns.substring(with: range), offset: range.location, app: snap.app?.localizedName ?? "",
+                    isSelection: range.length < ns.length, keepsInput: !opening)
         syncLLMInfo()
-        if hasLetters { run(.offline) }
-        maybeAutoRunAIRate()
+        if model.text.rangeOfCharacter(from: .letters) != nil { run(.offline) }
         syncAIHighlights()
+    }
+
+    /// Before the text is used: the panel takes what the field holds now, when that isn't what it read. False when the
+    /// field can't be read any more.
+    private func catchUp() -> Bool {
+        guard let snap = snapshot, !secureInputIsOn(), !snap.surface.isSecure, let now = snap.surface.text() else { return false }
+        guard let change = TextChange.between(snap.text, now) else { return true }
+        var range = NSRange(location: model.offset, length: (model.text as NSString).length)
+        if NSMaxRange(change.range) <= range.location, range.location > 0 {
+            range.location += change.delta
+        } else if change.range.location <= NSMaxRange(range) {
+            let start = min(range.location, change.range.location)
+            range = NSRange(location: start, length: max(NSMaxRange(range), NSMaxRange(change.range)) + change.delta - start)
+        }
+        Log.write("document panel: the field changed; the new text is used")
+        load(FieldSnapshot(surface: snap.surface, pid: snap.pid, text: now, selection: nil, frame: snap.surface.frame()),
+             range: range, opening: false)
+        return true
+    }
+
+    /// `job` may send the panel's text: there is a key, and the text is what the field holds now. Else it says why not.
+    private func ready(_ job: DocumentModel.Job) -> Bool {
+        guard llmClient() != nil else {
+            model.needsKey(job)
+            return false
+        }
+        guard catchUp() else {
+            model.errors[job] = String(localized: "The field can't be read any more")
+            return false
+        }
         return true
     }
 
@@ -140,8 +188,6 @@ final class InsightsController {
         ctx.domain = WritingDomain.detect(bundleID: bundle, text: model.text)
         return ctx
     }
-
-    private func llmClient() -> (any RemoteChatClient)? { models.onDemandClient() }
 
     private func cachedAdvancedChecker(for client: any RemoteChatClient) -> AdvancedChecker {
         let identity = models.onDemandIdentity
@@ -163,7 +209,7 @@ final class InsightsController {
     }
 
     func syncLLMInfo() {
-        model.hasDeepSeek = models.onDemandClient() != nil
+        model.hasDeepSeek = llmClient() != nil
         model.llmName = models.remoteModelName
         model.llmProvider = models.onDemandProviderName
     }
@@ -192,6 +238,7 @@ final class InsightsController {
 
     func run(_ job: DocumentModel.Job) {
         syncLLMInfo()
+        if job != .offline, job != .citationsFind, !ready(job) { return }
         let text = model.text
         var ctx = context()
         if job == .paraphrase, let t = model.paraphraseTone { ctx.targetTone = t }
@@ -224,16 +271,22 @@ final class InsightsController {
             checks = [RubricGraderCheck(client: c, provider: providerID)]
         case .paraphrase:
             guard let c = llmClient() else { return model.needsKey(job) }
-            checks = [ParaphraseCheck(client: c, provider: providerID)]
+            checks = [ParaphraseCheck(client: c, provider: providerID, levels: .bundled,
+                                      isWord: { await SpellingDictionary.knows($0) })]
         case .aiRate:
             guard let c = llmClient() else { return model.needsKey(job) }
+            // The answer couldn't be used, so nothing is sent.
+            guard AIRateScale.isLongEnough(text) else {
+                model.errors[job] = AIRateScale.tooShort
+                return
+            }
             replacing = [.aiRate]
             checks = [AIJudgeCheck(client: c, provider: providerID)]
         case .originality:
             guard let c = llmClient() else { return model.needsKey(job) }
-            let finder = CitationFinder.standard()
             replacing = [.aiRate]
-            checks = [AIJudgeCheck(client: c, provider: providerID), LiteratureSimilarityCheck(client: c, sources: finder.sources, provider: providerID)]
+            model.errors[.aiRate] = nil
+            checks = Self.originalityChecks(for: text, client: c, sources: CitationFinder.standard().sources, provider: providerID)
         case .emailCompose:
             runEmailCompose()
             return
@@ -246,14 +299,29 @@ final class InsightsController {
             let findings = self.guardRemoteFindings(r.findings, in: text, context: ctx)
             for i in r.insights { self.model.insights[i.check] = i }
             if !replacing.isEmpty { self.model.replaceFindings(findings, replacing: replacing) }
-            if let first = r.errors.first { self.model.errors[job] = first.value }
-            if r.failed > 0, r.insights.isEmpty { self.model.errors[job] = Self.unreadableReply }
+            if let first = r.errors.first {
+                self.model.errors[job] = first.value
+            } else if let id = job.result {
+                // A press never ends in silence.
+                if r.insights.first(where: { $0.check == id })?.isEmpty != false {
+                    self.model.errors[job] = r.sent == 0 ? String(localized: "Needs more text") : Self.unreadableReply
+                }
+            } else if r.failed > 0, r.insights.isEmpty {
+                self.model.errors[job] = Self.unreadableReply
+            }
             if job == .originality || job == .aiRate { self.syncAIHighlights() }
             Log.write("document panel: \(job.rawValue), \(r.insights.count) insight(s), \(r.sent) request(s)")
         }
     }
 
-    private static let unreadableReply = String(localized: "The model's answer couldn't be read. Try again.")
+    /// Similarity with the literature, and the AI rate when the text is long enough for one.
+    static func originalityChecks(for text: String, client: any JSONCompleting, sources: [any ScholarlySource],
+                                  provider: String) -> [any Check] {
+        let similarity = LiteratureSimilarityCheck(client: client, sources: sources, provider: provider)
+        return AIRateScale.isLongEnough(text) ? [AIJudgeCheck(client: client, provider: provider), similarity] : [similarity]
+    }
+
+    private static let unreadableReply = String(localized: "The answer couldn't be read")
 
     /// Runs `work` as the panel's `job`, in place of one still running. `isCurrent` is false once the job was cancelled
     /// or the panel read another text: then its result is dropped.
@@ -300,7 +368,7 @@ final class InsightsController {
         )
         let input = CheckInput(text: draftInput, context: context())
         guard check.hasEnough(input) else {
-            model.errors[.emailCompose] = String(localized: "Write a short draft or paste the email you're replying to.")
+            model.errors[.emailCompose] = String(localized: "Needs a draft or the email you're replying to")
             return
         }
         start(.emailCompose) { isCurrent in
@@ -329,7 +397,7 @@ final class InsightsController {
             self.model.citationStyle = style
             self.model.found = r.records
             if r.records.isEmpty {
-                self.model.errors[.citationsFind] = r.errors.first ?? String(localized: "Nothing found.")
+                self.model.errors[.citationsFind] = r.errors.first ?? String(localized: "Nothing found")
             }
         }
     }
@@ -337,6 +405,10 @@ final class InsightsController {
     /// Marks `range` (in the panel's text) in the field for a moment.
     func highlight(_ range: NSRange, risk: AIStyleSignals.SentenceRiskLevel? = nil) {
         guard let snap = snapshot else { return }
+        guard snap.surface.text() == snap.text else {
+            messages.toast(.info, String(localized: "The text has changed"), near: nil)
+            return
+        }
         let r = NSRange(location: range.location + model.offset, length: range.length)
         guard let rects = snap.surface.lineRects(r, in: snap.text), !rects.isEmpty else {
             NSSound.beep()
@@ -345,44 +417,16 @@ final class InsightsController {
         marker.show(rects, risk: risk)
     }
 
-    /// Automatically starts large-model AI-rate detection when the user views the Originality tab and a
-    /// DeepSeek key is configured. Apple Intelligence is never used for AI rate.
-    private func maybeAutoRunAIRate() {
-        guard isVisible, model.tab == .originality,
-              model.insights[.aiRate] == nil,
-              model.errors[.aiRate] == nil,
-              !model.busy.contains(.aiRate),
-              !model.busy.contains(.originality),
-              AIRateScale.isLongEnough(model.text),
-              llmClient() != nil else { return }
-        run(.aiRate)
-    }
-
     /// Persistently highlights high/medium AI-risk sentences over the live target field while the
     /// Originality tab is open and editor highlighting is enabled.
     func syncAIHighlights() {
-        maybeAutoRunAIRate()
-        guard isVisible, model.tab == .originality, model.highlightAIInEditor, let snap = snapshot else {
-            aiOverlay.hide()
-            return
-        }
-        guard snap.surface.text() == snap.text else {
-            aiOverlay.hide()
-            return
-        }
         let sentences = model.visibleAIRiskSentences
-        guard !sentences.isEmpty else {
-            aiOverlay.hide()
+        guard isVisible, model.tab == .originality, model.highlightAIInEditor, let snap = snapshot, !sentences.isEmpty else {
+            aiHighlights.hide()
             return
         }
-        let entries = sentences.map { AIHighlightLayout.Entry(range: $0.range, level: $0.level) }
-        let preferredClip = snap.surface.visibleFrame() ?? snap.frame
-        guard let result = AIHighlightLayout.marks(entries: entries, in: snap.text, offset: model.offset,
-                                                   surface: snap.surface, clip: preferredClip) else {
-            aiOverlay.hide()
-            return
-        }
-        aiOverlay.show(result.marks, clip: result.clip)
+        aiHighlights.show(.init(snapshot: snap, offset: model.offset,
+                                entries: sentences.map { .init(range: $0.range, level: $0.level) }))
     }
 
     /// Writes a paraphrase or suggested email draft over the text the panel read, only while the field still holds
@@ -393,7 +437,7 @@ final class InsightsController {
         guard !AX.secureInputIsOn,
               snap.surface.text() == snap.text,
               NSWorkspace.shared.frontmostApplication?.processIdentifier == snap.pid else {
-            messages.toast(.info, String(localized: "The field changed. Read it again before replacing."), near: nil)
+            messages.toast(.info, String(localized: "Not replaced: the text has changed"), near: nil)
             return
         }
         let split = EmailContextSplitter.split(model.text)
@@ -433,7 +477,7 @@ final class InsightsController {
             hide()
         } else {
             if hidPanelForPaste { panel?.orderFrontRegardless() }
-            messages.toast(.error, String(localized: "The text couldn't be replaced in this field."), near: nil)
+            messages.toast(.error, String(localized: "This app didn't accept the change"), near: nil)
         }
     }
 }

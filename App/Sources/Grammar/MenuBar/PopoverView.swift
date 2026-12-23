@@ -39,6 +39,8 @@ final class PopoverModel: ObservableObject {
     @Published var hotkey = "⌃⌥G"
     /// "0.2.0" when a new version is waiting (nil otherwise). `PopoverPanel` keeps it current.
     @Published var updateVersion: String?
+    /// Accessibility access is off: a row to allow it.
+    @Published var needsAccess = false
 }
 
 struct PopoverActions {
@@ -50,6 +52,8 @@ struct PopoverActions {
     var openModels: () -> Void = {}
     /// The "Update available" row: the update window.
     var showUpdate: () -> Void = {}
+    /// The "Accessibility access is off" row.
+    var grantAccess: () -> Void = {}
     var quit: () -> Void = {}
 }
 
@@ -75,7 +79,15 @@ struct PopoverView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header
-            updateRow
+            if model.needsAccess {
+                NoticeRow(symbol: "exclamationmark.triangle.fill", color: DS.catPunctuation,
+                          title: String(localized: "Accessibility access is off"), button: String(localized: "Allow…"),
+                          action: actions.grantAccess)
+            }
+            if let version = model.updateVersion {
+                NoticeRow(symbol: "arrow.down.circle.fill", color: DS.ok, title: UpdateText.available(version),
+                          button: UpdateText.bannerButton, action: actions.showUpdate)
+            }
             checkButton
             tiles
             modelRow
@@ -134,8 +146,8 @@ struct PopoverView: View {
     private var checkButton: some View {
         Button(action: actions.check) {
             HStack(spacing: 8) {
-                Image(systemName: "sparkle").font(.system(size: 14, weight: .semibold)).frame(width: 16, height: 16)
-                Text("Check focused field").font(.system(size: 13.5, weight: .semibold))
+                Image(systemName: Feature.check.symbol).font(.system(size: 14, weight: .semibold)).frame(width: 18, height: 16)
+                Text(Feature.check.title).font(.system(size: 13.5, weight: .semibold))
                 Spacer(minLength: 0)
                 Text(model.hotkey)
                     .font(.system(size: 11.5, weight: .medium))
@@ -156,29 +168,7 @@ struct PopoverView: View {
             .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         .buttonStyle(PressScaleStyle(hoverBrightness: true))
-        .dsKeyLabel("Check focused field", kbd: model.hotkey)
-    }
-
-    // MARK: Update
-
-    /// A new version is waiting: one quiet row that opens the update window.
-    @ViewBuilder private var updateRow: some View {
-        if let version = model.updateVersion {
-            Button(action: actions.showUpdate) {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.down.circle.fill").font(.system(size: 13)).foregroundStyle(DS.ok)
-                    Text(UpdateText.available(version)).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(DS.text)
-                    Spacer(minLength: 0)
-                    Text("Install…").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
-                }
-                .padding(EdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10))
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.ok.opacity(0.14)))
-                .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(PressScaleStyle())
-            .accessibilityLabel(UpdateText.available(version))
-            .accessibilityHint("Opens the update window")
-        }
+        .dsKeyLabel(Feature.check.title, kbd: model.hotkey)
     }
 
     // MARK: Tiles
@@ -196,8 +186,8 @@ struct PopoverView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             // Off: accuracy and grammar only. On: context-aware wording improvements.
-            WideRow(title: String(localized: "Improve")) {
-                SettingsSwitch(isOn: $settings.improve, label: "Improve")
+            WideRow(title: String(localized: "Wording suggestions")) {
+                SettingsSwitch(isOn: $settings.improve, label: "Wording suggestions")
             }
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(DS.control))
         }
@@ -261,6 +251,31 @@ struct PopoverView: View {
 }
 
 // MARK: - Pieces
+
+/// Something that needs the user: one line in its color, a click does what the word on the right says.
+private struct NoticeRow: View {
+    let symbol: String
+    let color: Color
+    let title: String
+    let button: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol).font(.system(size: 13)).foregroundStyle(color)
+                Text(title).font(DS.Font.linkStrong).foregroundStyle(DS.text)
+                Spacer(minLength: 0)
+                Text(button).font(DS.Font.caption).foregroundStyle(DS.textSecondary)
+            }
+            .padding(EdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 10))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(color.opacity(0.14)))
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(PressScaleStyle())
+        .accessibilityLabel("\(title), \(button)")
+    }
+}
 
 /// 7 pt dot with a 3 pt halo of the same color at 22%.
 private struct StatusDot: View {
@@ -451,6 +466,7 @@ final class PopoverPanel {
             openGeneral: { [weak self] in self?.hide(animated: false); a.openGeneral() },
             openModels: { [weak self] in self?.hide(animated: false); a.openModels() },
             showUpdate: { [weak self] in self?.hide(animated: false); a.showUpdate() },
+            grantAccess: { [weak self] in self?.hide(animated: false); a.grantAccess() },
             quit: { a.quit() })
     }
 

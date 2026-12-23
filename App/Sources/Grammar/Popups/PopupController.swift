@@ -43,15 +43,16 @@ final class PopupController {
 
     /// Shows `state` under `word`, or below `field` without one. Switching between card and bubble (the style
     /// changed, or the fallback) hides the other first, so it pops in fresh.
-    func show(_ state: CardState, field: CGRect?, word: CGRect?) {
+    /// `makeKey: false` leaves the keyboard in the user's app until a click in the popup.
+    func show(_ state: CardState, field: CGRect?, word: CGRect?, makeKey: Bool = true) {
         var state = state
         if !settings.explainFixes { state.reason = nil }
         if settings.popupStyle == .bubble, let word {
             if card.isVisible { card.hide() }
-            bubble.show(state, word: word)
+            bubble.show(state, word: word, makeKey: makeKey)
         } else {
             if bubble.isVisible { bubble.hide() }
-            card.show(state, field: field, word: word)
+            card.show(state, field: field, word: word, makeKey: makeKey)
         }
     }
 

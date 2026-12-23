@@ -191,7 +191,7 @@ extension ReviewController {
             showIsland(makeKey: true)
         } else if s.mode == .underlines, let hit = overlay.hit(p) {
             openCard(on: hit.fix, word: hit.rect)
-        } else if s.mode == .fallback || popup.isVisible {
+        } else if popup.isVisible || (s.mode == .fallback && !s.isQuietCard && !runtime.awaitsReview) {
             closeCard()
         }
     }
@@ -199,7 +199,13 @@ extension ReviewController {
     /// A key press in the target app (the card is not key). Esc clears the underlines (observed, not
     /// swallowed). Any other key may be typing, so the field is checked for edits.
     func handleKey(_ code: UInt16) {
-        guard let s = session, s.watchesEdits, !popup.isVisible else { return }
+        guard let s = session else { return }
+        if s.mode == .fallback, !s.watchesEdits, popup.isVisible, !popup.isKey {
+            // DeepSeek's late fixes came up on a card without the keyboard, and the user went on in the field.
+            cancel()
+            return
+        }
+        guard s.watchesEdits, !popup.isVisible || s.isQuietCard else { return }
         if code == 53 {
             dismissReview()
         } else {

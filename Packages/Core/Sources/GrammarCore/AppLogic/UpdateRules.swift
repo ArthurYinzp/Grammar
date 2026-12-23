@@ -121,7 +121,7 @@ public enum UpdateNudge {
 
 /// The words the app uses for updates (Settings, the menu-bar popover, the menu).
 public enum UpdateText {
-    public static let checkNow = String(localized: "Check for Updates…")
+    public static let checkNow = String(localized: "Check for updates…")
     public static let automaticChecks = String(localized: "Check for updates automatically")
     public static let automaticInstall = String(localized: "Install updates automatically")
     public static let privacyTitle = String(localized: "Updates")

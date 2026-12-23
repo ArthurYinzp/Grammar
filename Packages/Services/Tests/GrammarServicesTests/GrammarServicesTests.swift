@@ -128,4 +128,57 @@ struct FakeTransport: HTTPTransport {
         #expect(i.items[0].contains("not the whole web"))
     }
 
+    @Test func anUnreadableAnswerIsNotZeroSimilarity() async throws {
+        final class Client: JSONCompleting, @unchecked Sendable {
+            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
+                ModelReply(text: "sorry", truncated: false)
+            }
+        }
+        let out = try await LiteratureSimilarityCheck(client: Client(), sources: []).run(CheckInput(text: "Waiting lists grew."))
+        #expect(out.insights.isEmpty && out.failed == 1)
+    }
+
+    /// Answers by query; a query it doesn't know fails.
+    private struct Index: ScholarlySource {
+        let name: String
+        let answers: [String: [CitationRecord]]
+        func search(_ query: String, limit: Int) async throws -> [CitationRecord] {
+            guard let a = answers[query] else { throw ServiceError(message: "down") }
+            return a
+        }
+    }
+
+    private struct Planner: JSONCompleting {
+        let reply: String
+        func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
+            ModelReply(text: reply, truncated: false)
+        }
+    }
+
+    @Test func everySourceAndQueryGetsItsShare() async {
+        func records(_ p: String) -> [CitationRecord] {
+            (1...10).map { CitationRecord(authors: [], year: 2020, title: "\(p)\($0)", doi: "10.1/\(p)\($0)") }
+        }
+        let shared = CitationRecord(authors: [], year: 2020, title: "a1", doi: "10.1/A1")
+        let finder = CitationFinder(sources: [Index(name: "one", answers: ["first": records("a"), "second": records("b")]),
+                                              Index(name: "two", answers: ["first": [shared] + records("c")])],
+                                    planner: CitationQueryPlanner(client: Planner(reply: #"{"queries":["first","second"]}"#)))
+        let r = await finder.find("Waiting lists are longer in Wales.", limit: 5)
+        #expect(r.records.count == 10)
+        for p in ["a", "b", "c"] { #expect(r.records.filter { $0.title.hasPrefix(p) }.count >= 3, "\(p)") }
+        #expect(Set(r.records.map { $0.title }).count == 10, "no duplicates")
+        #expect(r.errors == ["two: down"], "its other query still counts")
+    }
+
+    @Test func similarityWithoutAComparisonHasNoScore() async throws {
+        let picks = Planner(reply: #"{"picks":[{"quote":"Waiting lists grew fastest in rural Welsh hospitals after 2019.","query":"one"},{"quote":"Nurses left the smallest wards long before anyone else noticed it.","query":"two"}]}"#)
+        let text = "Waiting lists grew fastest in rural Welsh hospitals after 2019. Nurses left the smallest wards long before anyone else noticed it."
+        func insight(_ s: Index) async throws -> Insight {
+            try #require(try await LiteratureSimilarityCheck(client: picks, sources: [s]).run(CheckInput(text: text)).insights.first)
+        }
+        #expect(try await insight(Index(name: "x", answers: ["one": [], "two": []])).scores.isEmpty)
+        let other = CitationRecord(authors: [], year: 2020, title: "Gardens", abstract: "Roses in spring.")
+        let half = try await insight(Index(name: "x", answers: ["one": [other]]))
+        #expect(half.scores.first?.value == 0 && half.scores.first?.detail.contains("0 of 1") == true)
+    }
 }

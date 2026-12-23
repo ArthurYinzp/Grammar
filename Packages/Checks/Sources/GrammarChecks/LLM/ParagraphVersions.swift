@@ -24,3 +24,15 @@ public enum ParagraphVersions {
         return out
     }
 }
+
+/// Why a rewrite has nothing to offer.
+public enum RewriteError: Error, Equatable, LocalizedError {
+    case unreadable, noVersion
+
+    public var errorDescription: String? {
+        switch self {
+        case .unreadable: String(localized: "The answer couldn't be read")
+        case .noVersion: String(localized: "No usable version came back")
+        }
+    }
+}

@@ -32,12 +32,12 @@ private struct AppleSection: View {
                     ModelGlyph(modelID: AppleIntelligence.id, initial: "A", size: 30)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(AppleModel.displayName).font(DS.Font.bodyMedium).foregroundStyle(DS.text)
-                        Text(availability.isAvailable
-                             ? String(localized: "On this Mac · spelling, punctuation and basic grammar")
-                             : AppleIntelligence.statusText(availability, inUse: false))
-                            .font(DS.Font.caption)
-                            .foregroundStyle(availability.isAvailable ? DS.textSecondary : DS.catSpelling)
-                            .fixedSize(horizontal: false, vertical: true)
+                        if let problem = AppleIntelligence.problem(availability) {
+                            Text(problem)
+                                .font(DS.Font.caption)
+                                .foregroundStyle(DS.catSpelling)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if availability.isAvailable {
@@ -80,7 +80,7 @@ private struct DeepSeekSection: View {
                     SettingsRow(leading: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Use DeepSeek for checks").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
-                            Text("DeepSeek has no zero-data-retention option and may retain text you send.")
+                            Text("DeepSeek may keep the text you send")
                                 .font(DS.Font.caption).foregroundStyle(DS.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -195,7 +195,7 @@ private struct DeepSeekSection: View {
     private var testRow: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 1) {
-                Text("\(cloudModel.name) via \(provider.name)").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
+                Text("Connection").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
                 testLine
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -215,15 +215,14 @@ private struct DeepSeekSection: View {
         case .running:
             HStack(spacing: 6) {
                 DSSpinner()
-                Text("Sending a test sentence…").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
+                Text("Testing…").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
             }
         case .passed(let text):
             Text(text).font(DS.Font.caption).foregroundStyle(DS.ok).fixedSize(horizontal: false, vertical: true)
         case .failed(let text):
             Text(text).font(DS.Font.caption).foregroundStyle(DS.catSpelling).fixedSize(horizontal: false, vertical: true)
         case nil:
-            Text(hasKey ? "Reviews deeper writing issues" : "Save a key to turn on the DeepSeek review")
-                .font(DS.Font.caption).foregroundStyle(DS.textSecondary)
+            EmptyView()
         }
     }
 
@@ -233,6 +232,7 @@ private struct DeepSeekSection: View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 1) {
                 Text("Balance").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
+                    .explained(balanceHelp)
                 balanceDetail
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -246,7 +246,7 @@ private struct DeepSeekSection: View {
                 .buttonStyle(.ds(.secondary, small: true))
                 .fixedSize()
                 .disabled(model.balance == .loading)
-            Link("Top Up", destination: provider.topUpPage)
+            Link("Top up", destination: provider.topUpPage)
                 .font(DS.Font.small)
                 .foregroundStyle(DS.brand)
                 .fixedSize()
@@ -261,27 +261,26 @@ private struct DeepSeekSection: View {
     @ViewBuilder private var balanceDetail: some View {
         switch model.balance {
         case .unknown:
-            Text("Not checked yet").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
+            EmptyView()
         case .loading:
             HStack(spacing: 6) {
                 DSSpinner()
-                Text("Asking DeepSeek…").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
+                Text("Checking…").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
             }
-        case .loaded(let b, let at):
-            Text(Self.detail(b, at: at)).font(DS.Font.caption)
-                .foregroundStyle(b.isAvailable ? DS.textSecondary : DS.catSpelling)
-                .fixedSize(horizontal: false, vertical: true)
+        case .loaded(let b, _):
+            if !b.isAvailable {
+                Text("Used up: DeepSeek reviews are paused").font(DS.Font.caption).foregroundStyle(DS.catSpelling)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         case .failed(let text):
             Text(text).font(DS.Font.caption).foregroundStyle(DS.catSpelling).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    /// "Topped up ¥100.00 · granted ¥10.00 · 14:02", or why checks stop.
-    static func detail(_ b: DeepSeekBalance, at: Date) -> String {
+    /// The tooltip: "Topped up ¥100.00 · granted ¥10.00 · 14:02".
+    private var balanceHelp: String? {
+        guard case .loaded(let b, let at) = model.balance else { return nil }
         let time = at.formatted(date: .omitted, time: .shortened)
-        guard b.isAvailable else {
-            return String(localized: "Not enough balance: DeepSeek reviews stop until you top up · \(time)")
-        }
         let parts = b.entries.map { e in
             String(localized: "Topped up \(DeepSeekBalance.Entry(currency: e.currency, total: e.toppedUp, granted: 0, toppedUp: 0).display) · granted \(DeepSeekBalance.Entry(currency: e.currency, total: e.granted, granted: 0, toppedUp: 0).display)")
         }

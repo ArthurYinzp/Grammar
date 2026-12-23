@@ -77,7 +77,7 @@ struct AnchoredBubble: View {
     private var width: CGFloat {
         let suggestionFont = NSFont.systemFont(ofSize: 19, weight: .semibold)
         let suggestionTextWidth = BubbleTextSize.width(suggestionTextValue, font: suggestionFont)
-        let keyWidth = BubbleTextSize.width(PopupKeyMap.current.glyph(state.pending > 1 ? .applyOne : .applyAll),
+        let keyWidth = BubbleTextSize.width(PopupKeyMap.current.glyph(state.applyAll != nil ? .applyOne : .applyAll),
                                             font: .systemFont(ofSize: 11, weight: .medium)) + 10
         // Suggestion gap 10, keycap, button padding 24, and the bubble's outer padding 24.
         let suggestionWidth = suggestionTextWidth + 10 + keyWidth + 24 + 24 + 2
@@ -118,7 +118,7 @@ struct AnchoredBubble: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Kbd(PopupKeyMap.current.glyph(state.pending > 1 ? .applyOne : .applyAll))
+                Kbd(PopupKeyMap.current.glyph(state.applyAll != nil ? .applyOne : .applyAll))
                     .environment(\.dsOnAccent, true)
             }
             .foregroundStyle(DS.onAccent)
@@ -130,7 +130,7 @@ struct AnchoredBubble: View {
             .contentShape(RoundedRectangle(cornerRadius: DS.Radius.suggestion, style: .continuous))
         }
         .buttonStyle(BubbleSuggestionStyle())
-        .dsKeyLabel(accessibilityText, kbd: PopupKeyMap.current.glyph(state.pending > 1 ? .applyOne : .applyAll))
+        .dsKeyLabel(accessibilityText, kbd: PopupKeyMap.current.glyph(state.applyAll != nil ? .applyOne : .applyAll))
     }
 
     /// The new text; a deletion shows the old text struck through.
@@ -151,10 +151,10 @@ struct AnchoredBubble: View {
                 .dsKeyLabel("Ignore", kbd: PopupKeyMap.current.glyph(.ignore))
             SuppressMenu(state: state, actions: actions, iconSize: 12)
             Spacer(minLength: 0)
-            if state.pending > 1 {
-                Button(action: actions.applyAll) { DSLabel("Fix all \(state.pending)", kbd: PopupKeyMap.current.glyph(.applyAll)) }
+            if let all = state.applyAll {
+                Button(action: actions.applyAll) { DSLabel("Apply all \(all)", kbd: PopupKeyMap.current.glyph(.applyAll)) }
                     .buttonStyle(DSLinkButtonStyle(strong: true))
-                    .dsKeyLabel("Fix all \(state.pending)", kbd: PopupKeyMap.current.glyph(.applyAll))
+                    .dsKeyLabel("Apply all \(all) fixes", kbd: PopupKeyMap.current.glyph(.applyAll))
             }
         }
     }
@@ -327,7 +327,7 @@ final class BubblePanel {
 
     /// Shows `state` pointing at `word` (§5.5): left edge at the word's center − 56, 12 pt below the word, or
     /// above it when there's no room; the tip points at the word's center. Pops in when it wasn't visible,
-    /// slides when it was. `makeKey: false` only for the DEBUG demo.
+    /// slides when it was. `makeKey: false`: the keyboard stays with the user's app until a click in the bubble.
     func show(_ state: CardState, word: CGRect, makeKey: Bool = true) {
         generation += 1
         let gen = generation
@@ -351,7 +351,7 @@ final class BubblePanel {
         if !wasVisible {
             panel.alphaValue = 1
             panel.orderFrontRegardless()
-            if makeKey { keys.install { [weak self] in self?.panel.windowNumber ?? -1 } }
+            keys.install { [weak self] in self?.panel.windowNumber ?? -1 }
         }
         if !wasVisible || !appear.shown {
             DispatchQueue.main.async { [weak self] in

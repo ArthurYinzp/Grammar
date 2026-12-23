@@ -24,7 +24,7 @@ public enum CheckLevel: String, CaseIterable, Sendable {
     /// Spelling plus grammar and apostrophe fixes. Drops edits that only add or remove commas, periods,
     /// dashes and similar punctuation.
     case grammar
-    /// Everything the model fixes (the benchmarked behavior).
+    /// Everything the model fixes (the benchmarked behavior); without `CheckOptions.wording`, every correction.
     case full
 }
 
@@ -34,6 +34,9 @@ public enum CheckLevel: String, CaseIterable, Sendable {
 public struct CheckOptions: Sendable, Equatable {
     public var variant: EnglishVariant
     public var level: CheckLevel
+    /// With `level` full: also rewrites and wording (Wording suggestions). Off keeps every correction, punctuation
+    /// included, and drops those. The lower levels never have them.
+    public var wording: Bool
     /// Casual mode (chat apps, or an app set to Casual): keeps the writer's lowercase starts and
     /// missing final periods.
     public var casual: Bool
@@ -51,12 +54,13 @@ public struct CheckOptions: Sendable, Equatable {
         PromptChoice(variant: variant)
     }
 
-    public init(variant: EnglishVariant = .us, level: CheckLevel = .full, casual: Bool = false, protectTokens: Bool = true,
-                oxfordComma: Bool = false, groupRewrites: Bool = true) {
+    public init(variant: EnglishVariant = .us, level: CheckLevel = .full, wording: Bool = true, casual: Bool = false,
+                protectTokens: Bool = true, oxfordComma: Bool = false, groupRewrites: Bool = true) {
         self.oxfordComma = oxfordComma
         self.groupRewrites = groupRewrites
         self.variant = variant
         self.level = level
+        self.wording = wording
         self.casual = casual
         self.protectTokens = protectTokens
     }

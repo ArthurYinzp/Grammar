@@ -137,10 +137,13 @@ final class AIRiskOverlay {
     func show(_ marks: [AIRiskMark], clip: CGRect) {
         panel.level = .grammarUnderlines
         let frame = clip.insetBy(dx: -Self.margin, dy: -Self.margin).integral
-        if panel.frame != frame { panel.setFrame(frame, display: false) }
+        let moved = panel.frame != frame
+        if moved { panel.setFrame(frame, display: false) }
         view.clip = clip.offsetBy(dx: -frame.minX, dy: -frame.minY)
-        view.marks = marks
-        view.needsDisplay = true
+        if view.marks != marks || moved {
+            view.marks = marks
+            view.needsDisplay = true
+        }
         panel.alphaValue = 1
         if !panel.isVisible { panel.orderFrontRegardless() }
     }

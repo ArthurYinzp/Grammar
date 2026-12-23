@@ -265,7 +265,7 @@ private struct TonePreview: View {
                 note(fix: fix, color: color)
                 AnchoredBubble(state: CardState(category: category, swap: FixSwap(old: fix.old, new: fix.new),
                                                 reason: reasons ? "\(category.title): \(fix.reason)" : nil,
-                                                dots: [], position: 1, pending: 3, footer: ""))
+                                                dots: [], position: 1, pending: 3, applyAll: 3, footer: ""))
                     .padding(.leading, 80)
                     .padding(.top, 10)
             }

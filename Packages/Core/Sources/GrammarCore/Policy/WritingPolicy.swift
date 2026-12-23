@@ -54,16 +54,6 @@ public struct WritingPolicy: Equatable, Sendable {
     public var allowTranslation: Bool
     public var power: PowerPolicy
 
-    /// Resolves the effective check level, respecting the user's explicit choice (e.g. `.spelling` stays `.spelling`).
-    /// When `improve` is off and the user selected `.full`, cap to `.grammar` so improvement suggestions stay off.
-    public static func effectiveCheckLevel(stored: CheckLevel, improve: Bool) -> CheckLevel {
-        switch stored {
-        case .spelling: return .spelling
-        case .grammar: return .grammar
-        case .full: return improve ? .full : .grammar
-        }
-    }
-
     /// Resolves whether cloud DeepSeek review should run (requires both `onlineChecksEnabled` and `hasDeepSeek`).
     public static func resolveRemoteMode(
         onlineChecksEnabled: Bool,
@@ -127,10 +117,10 @@ public struct WritingPolicy: Equatable, Sendable {
         let mode = AppRules.mode(bundleID, stored: storedAppModes, learned: learnedCodeApps)
         let domain = WritingDomain.detect(bundleID: bundleID, text: text)
         let casual = mode == .casual || (casualMode && (bundleID.map { AppRules.chatApps.contains($0) } ?? false))
-        let level = effectiveCheckLevel(stored: storedCheckLevel, improve: improve)
         let options = CheckOptions(
             variant: variant,
-            level: level,
+            level: storedCheckLevel,
+            wording: improve,
             casual: casual,
             protectTokens: protectTokens,
             oxfordComma: oxfordComma
@@ -140,7 +130,7 @@ public struct WritingPolicy: Equatable, Sendable {
             hasDeepSeek: hasDeepSeek
         )
         let kinds = enabledAdvancedKinds(
-            level: level,
+            level: storedCheckLevel,
             improve: improve,
             clarityOn: clarityOn,
             academicOn: academicOn,

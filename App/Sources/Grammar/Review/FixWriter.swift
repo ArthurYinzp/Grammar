@@ -92,6 +92,7 @@ final class FixWriter {
                   let change = TextChange.between(s.list.text, now), small.textEdited(change) != nil else { return .moved }
             s.list = small
             s.fieldText = now
+            s.aiRate?.relocate(in: now)
             Log.write("apply all: document changed at \(change.range.location) (\(change.delta >= 0 ? "+" : "")\(change.delta)), "
                 + "\(small.pendingCount) pending"
                 + (small.parkedCount > 0 ? ", \(small.parkedCount) waiting for their paragraph" : ""))
@@ -99,6 +100,7 @@ final class FixWriter {
         }
         s.list = list
         s.fieldText = now
+        s.aiRate?.relocate(in: now)
         Log.write("apply all: document moved, \(remap.count) fix(es) kept, \(list.pendingCount) pending"
             + (list.parkedCount > 0 ? ", \(list.parkedCount) waiting for their paragraph" : ""))
         return .followed

@@ -143,7 +143,7 @@ public struct CitationQueryPlanner: Sendable {
 }
 
 /// Asks DeepSeek for focused queries (when a client is supplied), searches the scholarly sources, and joins their
-/// answers: one record per DOI (or title), the first source's wins.
+/// answers in turn, so no source or query fills the list: one record per DOI or title and year, the first one wins.
 public struct CitationFinder: Sendable {
     public let sources: [any ScholarlySource]
     public let planner: CitationQueryPlanner?
@@ -186,39 +186,54 @@ public struct CitationFinder: Sendable {
             }
         }
         if Task.isCancelled { return Result(records: [], errors: []) }
-        var answers: [Int: [CitationRecord]] = [:]
-        await withTaskGroup(of: (Int, [CitationRecord]?, String?).self) { group in
+        // One list of records per source and query, in reading order: every query's first hits come before any second ones.
+        var answers = [[CitationRecord]](repeating: [], count: queries.count * sources.count)
+        await withTaskGroup(of: (source: Int, found: [[CitationRecord]], error: String?).self) { group in
             for (i, s) in sources.enumerated() {
                 group.addTask {
-                    do {
-                        var found: [CitationRecord] = []
-                        for search in queries {
-                            try Task.checkCancellation()
-                            found += try await s.search(search, limit: limit)
+                    // One query after the other: the free indexes ask for that. One that fails loses only its own records.
+                    var found: [[CitationRecord]] = []
+                    var failure: String?
+                    for search in queries where !Task.isCancelled {
+                        do {
+                            found.append(try await s.search(search, limit: limit))
+                        } catch {
+                            found.append([])
+                            let cancelled = error is CancellationError || (error as? URLError)?.code == .cancelled
+                            if !cancelled { failure = failure ?? "\(s.name): \(error.localizedDescription)" }
                         }
-                        return (i, found, nil)
-                    } catch is CancellationError {
-                        return (i, nil, nil)
-                    } catch let error as URLError where error.code == .cancelled {
-                        return (i, nil, nil)
-                    } catch {
-                        return (i, nil, "\(s.name): \(error.localizedDescription)")
                     }
+                    return (i, found, failure)
                 }
             }
-            for await (i, records, error) in group {
-                if let records { answers[i] = records }
+            for await (i, found, error) in group {
+                for (q, records) in found.enumerated() { answers[q * sources.count + i] = records }
                 if let error { errors.append(error) }
             }
         }
-        var seen = Set<String>()
+        if Task.isCancelled { return Result(records: [], errors: []) }
+        return Result(records: Array(Self.interleaved(answers).prefix(limit * 2)), errors: errors)
+    }
+
+    /// The first record of every list, then the second ones, and so on: one per work.
+    static func interleaved(_ lists: [[CitationRecord]]) -> [CitationRecord] {
+        var dois = Set<String>()
+        // Title and year → the record that was taken has a DOI.
+        var titles: [String: Bool] = [:]
         var out: [CitationRecord] = []
-        for i in sources.indices {
-            for r in answers[i] ?? [] {
-                let key = r.doi?.lowercased() ?? r.title.lowercased().filter(\.isLetter)
-                if seen.insert(key).inserted { out.append(r) }
+        for rank in 0..<(lists.map(\.count).max() ?? 0) {
+            for list in lists where rank < list.count {
+                let r = list[rank]
+                let doi = r.doi?.lowercased()
+                if let doi, dois.contains(doi) { continue }
+                // The same work often has a DOI in one index only; two DOIs are two works.
+                let title = r.title.lowercased().filter { $0.isLetter || $0.isNumber } + "|\(r.year ?? 0)"
+                if let hadDOI = titles[title], !hadDOI || doi == nil { continue }
+                titles[title] = doi != nil
+                if let doi { dois.insert(doi) }
+                out.append(r)
             }
         }
-        return Result(records: Array(out.prefix(limit * 2)), errors: errors)
+        return out
     }
 }

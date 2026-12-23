@@ -132,6 +132,7 @@ if CommandLine.arguments.contains("--false-fixes") {
         let options = CheckOptions(
             variant: EnglishVariant(rawValue: o["variant"] as? String ?? "US") ?? .us,
             level: CheckLevel(rawValue: o["level"] as? String ?? "full") ?? .full,
+            wording: o["wording"] as? Bool ?? true,
             casual: o["casual"] as? Bool ?? false,
             protectTokens: o["protect"] as? Bool ?? true,
             oxfordComma: o["oxford"] as? Bool ?? false)
@@ -175,6 +176,7 @@ while let line = readLine(strippingNewline: true) {
     let options = CheckOptions(
         variant: EnglishVariant(rawValue: obj["variant"] as? String ?? "US") ?? .us,
         level: CheckLevel(rawValue: obj["level"] as? String ?? "full") ?? .full,
+        wording: obj["wording"] as? Bool ?? true,
         casual: obj["casual"] as? Bool ?? false,
         protectTokens: obj["protect"] as? Bool ?? false,
         oxfordComma: obj["oxford"] as? Bool ?? false)

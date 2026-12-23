@@ -18,6 +18,8 @@ protocol ReviewPresenting: AnyObject {
     /// Changes the review `id` with late findings and redraws what changed. Nothing happens when that review is over.
     /// `why` names the change in the log when it takes the open card's fix away.
     func merge(into id: Int, why: String, _ change: (inout ReviewSession) -> Void)
+    /// Everything that was to be merged into the review `id` has arrived.
+    func followEnded(_ id: Int)
     /// The first automatic pass goes on: the fixes of the paragraphs it just covered.
     func mergePass(edits: [Edit], covered: [NSRange])
     /// Typing updates the review from now on, if it is eligible.

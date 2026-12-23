@@ -46,6 +46,10 @@ final class ReviewController: ReviewPresenting {
     /// A write is inside `writeEdit` (only for the log line that shows a nested run loop).
     var writing = false
 
+    /// The fixes that were on an automatic card (`ReviewSession.isQuietCard`) when it was closed, and its field: they
+    /// don't bring the card back; a new one does.
+    private var closedCard: (surface: TextSurface, fixes: Set<String>)?
+
     private var strayKeysTimer: Timer?
 
     init(settings: AppSettings, messages: MessagePresenter, checks: ChecksController,
@@ -86,7 +90,9 @@ final class ReviewController: ReviewPresenting {
         popup.onPrevious = { [weak self] in self?.moveCurrent(forward: false) }
         popup.onNext = { [weak self] in self?.moveCurrent(forward: true) }
         popup.onSelect = { [weak self] i in self?.jumpTo(i) }
-        popup.onClose = { [weak self] in self?.closeCard() }
+        popup.onClose = { [weak self] in
+            if self?.session?.isQuietCard == true { self?.dismissReview() } else { self?.closeCard() }
+        }
         popup.onTyped = { [weak self] event in self?.typedWithCardOpen(event) }
         // The green update badge (§8.10 "Popup badge"): the review ends and the update window opens, as from
         // the menu.
@@ -132,11 +138,20 @@ final class ReviewController: ReviewPresenting {
 
     func merge(into id: Int, why: String, _ change: (inout ReviewSession) -> Void) {
         guard var s = session, s.id == id else { return }
+        // Nothing is on screen and the field isn't watched: the user may have gone on typing.
+        if runtime.awaitsReview, !s.watchesEdits, s.snapshot.surface.text() != s.fieldText {
+            cancel()
+            return
+        }
         let open = popup.isVisible ? s.list.currentFix?.edit : nil
         let before = s.list
         let beforeRate = s.aiRate
+        s.list.holdsCurrent = isShowingPopup
         change(&s)
+        s.list.holdsCurrent = false
         session = s
+        let returns = runtime.awaitsReview && !s.list.isDone
+        if returns { runtime.awaitsReview = false }
         guard s.list != before || s.aiRate != beforeRate else { return }
         if s.mode == .underlines {
             if let open, s.list.currentFix?.edit != open { closeCard(why) }
@@ -144,13 +159,18 @@ final class ReviewController: ReviewPresenting {
         }
         if s.list != before {
             if s.live {
-                showLiveIsland()
+                showLivePopup()
             } else if s.island {
                 showIsland()
-            } else if s.mode == .fallback, popup.isVisible {
-                showCard()
+            } else if s.mode == .fallback, popup.isVisible || returns {
+                showCard(takesKeys: popup.isKey)
             }
         }
+    }
+
+    func followEnded(_ id: Int) {
+        guard session?.id == id, runtime.awaitsReview else { return }
+        finish(placeCaret: false)
     }
 
     func mergePass(edits: [Edit], covered: [NSRange]) {
@@ -165,7 +185,7 @@ final class ReviewController: ReviewPresenting {
         } else if s.mode == .fallback, s.list != before, popup.isVisible {
             showCard()
         }
-        showLiveIsland()
+        showLivePopup()
     }
 
     func cancel() {
@@ -214,11 +234,11 @@ final class ReviewController: ReviewPresenting {
             return
         }
         if s.auto {
-            // Underlines when the app exposes text positions. Fields that don't (some Electron/web canvases)
-            // still get checked automatically; their first fix opens the fallback card instead of vanishing.
+            // Underlines when the app exposes text positions. Fields that don't (some Electron/web canvases) still get
+            // checked automatically; their fixes show on a card that leaves the keyboard where it is.
             guard let layout else {
                 s.island = false  // without underlines there is nothing to click to bring an island back
-                enterFallbackMode(s, log: "review: auto, no text bounds in \(app), card on the first fix")
+                enterQuietCardMode(s, live: live, log: "review: auto, no text bounds in \(app), card without the keyboard")
                 return
             }
             enterUnderlineMode(s, layout: layout, live: live,
@@ -272,6 +292,45 @@ final class ReviewController: ReviewPresenting {
         showCard()
     }
 
+    /// The card waits for the first pass to end (`startLive`): from then on it can follow the typing.
+    private func enterQuietCardMode(_ s: ReviewSession, live: Bool, log: String) {
+        var s = s
+        s.mode = .fallback
+        session = s
+        watch(s, observeField: true)
+        Log.write(log)
+        if live { startLive() }
+    }
+
+    /// The automatic card follows the review: it stays up while a fix is pending, and comes up for a fix it hasn't
+    /// shown before. Once the app gives text positions, underlines take over.
+    func refreshQuietCard() {
+        guard var s = session, s.isQuietCard, s.live else { return }
+        if !popup.isKey, let layout = underlines.measure(s), !layout.marks.isEmpty {
+            popup.hide()
+            enterUnderlineMode(s, layout: layout, live: false, log: "review: the app gives text positions now; underlines")
+            return
+        }
+        guard !s.list.isDone else { popup.hide(); return }
+        if !popup.isVisible {
+            let closed = closedCard.flatMap { $0.surface.owns(s.snapshot.surface.anchor) ? $0.fixes : nil } ?? []
+            guard let new = s.list.pendingIndices.first(where: { !closed.contains(Self.name(of: s.list.fixes[$0])) }) else { return }
+            s.list.select(new)
+            session = s
+        }
+        showCard()
+    }
+
+    /// The automatic card goes; its fixes don't bring it back.
+    func closeQuietCard() {
+        popup.hide()
+        guard let s = session else { return }
+        let known = closedCard.flatMap { $0.surface.owns(s.snapshot.surface.anchor) ? $0.fixes : nil } ?? []
+        closedCard = (s.snapshot.surface, known.union(s.list.pendingIndices.map { Self.name(of: s.list.fixes[$0]) }))
+    }
+
+    private static func name(of fix: Fix) -> String { fix.edit.original + "\n" + fix.edit.replacement }
+
     // MARK: Card and island
 
     /// A click on an underline: make that fix current and open the popup (card or bubble) at the clicked word.
@@ -284,7 +343,8 @@ final class ReviewController: ReviewPresenting {
 
     /// Shows the popup on the current fix, or finishes the session when no fix is pending. With underlines it
     /// sits under `word` (or the current fix's first underlined line); in the fallback, below the field.
-    func showCard(word: CGRect? = nil) {
+    /// `takesKeys`: whether it takes the keyboard. An automatic card does only once the user clicked it.
+    func showCard(word: CGRect? = nil, takesKeys: Bool? = nil) {
         guard let s = session else { return }
         guard let i = s.list.current, let pos = s.list.currentPosition, let swap = s.list.swap(at: i) else {
             reviewDone()
@@ -301,7 +361,7 @@ final class ReviewController: ReviewPresenting {
             anchor = word ?? overlay.marks.first(where: { $0.fix == i })?.rects.first
             overlay.current = i
         }
-        popup.show(state, field: s.snapshot.frame, word: anchor)
+        popup.show(state, field: s.snapshot.frame, word: anchor, makeKey: takesKeys ?? (!s.isQuietCard || popup.isKey))
         startStrayKeysTimer()
     }
 
@@ -384,6 +444,10 @@ final class ReviewController: ReviewPresenting {
             if !island.isVisible { stopStrayKeysTimer() }
             return
         }
+        if s.isQuietCard {
+            closeQuietCard()
+            return
+        }
         if s.list.appliedCount > 0 { finish() } else { cancel() }
     }
 
@@ -399,7 +463,7 @@ final class ReviewController: ReviewPresenting {
         }
         if event.type == .keyDown {
             Log.write("review: typing with the card open; card closed, key passed on")
-            if s.mode == .underlines {
+            if s.mode == .underlines || s.isQuietCard {
                 closeCard("the user typed")
             } else if s.list.appliedCount > 0 {
                 finish(placeCaret: false)
@@ -428,12 +492,20 @@ final class ReviewController: ReviewPresenting {
         if s.list.appliedCount > 0, !s.auto { finish(placeCaret: false) } else { cancel() }
     }
 
-    /// No fix is pending. A hotkey review (or a fallback auto review with no underlines/live updates) ends
-    /// quietly; an automatic underline review stays up quietly (no underlines, no popup) and waits for the next
-    /// check, until focus leaves the field.
+    /// No fix is pending. A hotkey review ends quietly, once DeepSeek's fixes are in too; an automatic review stays up
+    /// (no underlines, no popup) and waits for the next check, until focus leaves the field.
     func reviewDone() {
         guard let s = session else { return }
-        guard s.auto, s.mode == .underlines else {
+        if !s.auto, checks.isFollowing {
+            runtime.awaitsReview = true
+            popup.hide()
+            if s.island { island.hide() }
+            overlay.current = nil
+            overlay.hide()
+            placeCaret(after: s)
+            return
+        }
+        guard s.auto else {
             finish()
             return
         }
@@ -465,16 +537,18 @@ final class ReviewController: ReviewPresenting {
         session = nil
         liveChecks.stop(ended?.scheduler)
         guard let s = ended else { return }
-        if placeCaret, s.snapshot.surface.placesCaretAfterReview, s.list.appliedCount > 0,
-           let now = s.snapshot.surface.text() {
-            let end = s.scopeLocation + (s.list.text as NSString).length
-            if end <= (now as NSString).length {
-                _ = s.snapshot.surface.select(NSRange(location: end, length: 0), in: now)
-            }
-        }
+        if placeCaret { self.placeCaret(after: s) }
         // An automatic review that ended while its field still has focus (a failed write, secure input): the
         // automatic check takes over again. Asynchronous, so a hotkey check that ended it has started first. A
         // finished hotkey review doesn't start a pass by itself; the next edit does.
         if notifyAutomaticEnded, s.auto { DispatchQueue.main.async { [weak self] in self?.onAutomaticEnded?() } }
+    }
+
+    /// The caret goes after the checked text (§5.7), when fixes were written into it.
+    private func placeCaret(after s: ReviewSession) {
+        guard s.snapshot.surface.placesCaretAfterReview, s.list.appliedCount > 0, let now = s.snapshot.surface.text() else { return }
+        let end = s.scopeLocation + (s.list.text as NSString).length
+        guard end <= (now as NSString).length else { return }
+        _ = s.snapshot.surface.select(NSRange(location: end, length: 0), in: now)
     }
 }

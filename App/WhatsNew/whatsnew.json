@@ -23,6 +23,8 @@
       }
     ],
     "items": [
+      { "kind": "improved", "text": "A cleaner look: less explaining text, and the same buttons, messages and symbols everywhere." },
+      { "kind": "new", "text": "⌃⌥G now says when it finds no mistakes." },
       { "kind": "new", "text": "Academic rewrites list the words they added. Press one to see how often research papers use it." },
       { "kind": "improved", "text": "Rewrites with words the Mac's dictionary doesn't know are left out." },
       { "kind": "fixed", "text": "Underlines now also appear in apps that were still starting when you switched to them." },

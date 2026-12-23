@@ -36,7 +36,6 @@ struct ReviewSession {
     let modelName: String
     /// The provider when a cloud model checked the text (the card shows a cloud instead of the lock).
     let cloudProvider: CloudProvider?
-    let checkDuration: TimeInterval
     /// Set by `ReviewController.open`; late results of older sessions drop themselves.
     var id = 0
     /// Typing may update this review (Milestone B): the whole field was checked with Apple Intelligence,
@@ -44,8 +43,8 @@ struct ReviewSession {
     let liveEligible: Bool
     /// The check's pipeline: its sentence cache makes the re-checks cheap.
     let pipeline: CheckPipeline
-    /// Started by the automatic check (FocusTracker), not the hotkey: underlines only (never the card below
-    /// the field), the island doesn't take the keys until a click, and with nothing pending the review
+    /// Started by the automatic check (FocusTracker), not the hotkey: underlines (without text positions, a card that
+    /// doesn't take the keyboard, `isQuietCard`), the island doesn't take the keys until a click, and with nothing pending the review
     /// stays up quietly until focus leaves the field.
     var auto = false
     /// Typing updates the review instead of ending it: the fixes follow the text and the edited sentences
@@ -63,7 +62,10 @@ struct ReviewSession {
 
     /// Edits the user makes in the field end the session: with underlines, or in island style (which
     /// shows fixes even without underlines).
-    var watchesEdits: Bool { mode == .underlines || island }
+    var watchesEdits: Bool { mode == .underlines || island || isQuietCard }
+    /// The automatic check's card in a field without text positions. It never takes the keyboard by itself, and follows
+    /// the typing like underlines do.
+    var isQuietCard: Bool { auto && mode == .fallback }
 }
 
 /// Dual mode's AI rate from DeepSeek: the score and the high/medium-risk sentences located in the checked
@@ -96,6 +98,19 @@ struct AIRateNote: Equatable {
                 return shifted
             }
             return nil
+        }
+        sentences = highlights.map(\.sentence)
+    }
+
+    /// The text moved as a whole: each highlight goes where its sentence is now, or leaves when that isn't clear.
+    mutating func relocate(in text: String) {
+        let ns = text as NSString
+        highlights = highlights.compactMap { item in
+            if NSMaxRange(item.range) <= ns.length, ns.substring(with: item.range) == item.sentence { return item }
+            guard let r = QuoteLocator.uniqueRange(of: item.sentence, in: ns) else { return nil }
+            var moved = item
+            moved.range = r
+            return moved
         }
         sentences = highlights.map(\.sentence)
     }

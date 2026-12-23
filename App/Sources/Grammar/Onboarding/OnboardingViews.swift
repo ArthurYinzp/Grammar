@@ -65,7 +65,7 @@ struct OnboardingRootView: View {
     @ViewBuilder private var mainButton: some View {
         switch model.step {
         case .welcome:
-            Button("Get Started") { model.next() }
+            Button("Get started") { model.next() }
                 .buttonStyle(.dsPrimary)
                 .keyboardShortcut(.defaultAction)
         case .model:
@@ -77,9 +77,7 @@ struct OnboardingRootView: View {
                     .buttonStyle(.dsPrimary)
                     .keyboardShortcut(.defaultAction)
             } else {
-                Text("Waiting for Accessibility access…")
-                    .font(DS.Font.footnote)
-                    .foregroundStyle(DS.textSecondary)
+                Button("Continue") {}.buttonStyle(.dsPrimary).disabled(true)
             }
         case .tryIt:
             // No Return shortcut here: Return belongs to the sample text field.
@@ -188,29 +186,6 @@ struct Box<Content: View>: View {
     }
 }
 
-private struct StatusLine: View {
-    enum Kind { case ok, waiting, warning, plain }
-    let kind: Kind
-    let text: String
-
-    var body: some View {
-        HStack(spacing: 7) {
-            switch kind {
-            case .ok: Image(systemName: "checkmark.circle.fill").foregroundStyle(DS.ok)
-            case .waiting: DSSpinner()
-            case .warning: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(DS.catPunctuation)
-            case .plain: EmptyView()
-            }
-            Text(text)
-                .font(kind == .ok ? DS.Font.bodySemibold : DS.Font.body)
-                .foregroundStyle(kind == .ok ? DS.text : DS.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .font(.system(size: 14))
-        .accessibilityElement(children: .combine)
-    }
-}
-
 // MARK: - 1. Welcome
 
 private struct WelcomePage: View {
@@ -225,21 +200,12 @@ private struct WelcomePage: View {
                 .foregroundStyle(DS.text)
                 .padding(.top, 18)
                 .accessibilityAddTraits(.isHeader)
-            Text("Spelling and grammar fixes in the apps you already use.\nYour text stays on this Mac.")
-                .font(.system(size: 14))
-                .foregroundStyle(DS.textSecondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(3)
-                .padding(.top, 8)
             VStack(alignment: .leading, spacing: 16) {
-                feature("text.badge.checkmark", 0x0A84FF, String(localized: "Underlines in any app"),
-                        String(localized: "Mail, Notes, Slack, browsers and more. Click an underline to see the fix."))
-                feature("keyboard", 0xFF375F, String(localized: "One shortcut"),
-                        String(localized: "Press \(settings.hotkey.display) to check the field you're typing in, or just the selected text."))
-                feature("lock.shield", 0x30B850, String(localized: "Private by design"),
-                        String(localized: "Apple Intelligence checks spelling and basic grammar on this Mac. Optionally add DeepSeek with your own API key for deeper review."))
+                feature("underline", 0x0A84FF, String(localized: "Underlines mistakes in your apps"))
+                feature(Feature.check.symbol, 0xFF375F, Feature.check.title, keys: settings.hotkey.glyphs)
+                feature("lock.shield", 0x30B850, String(localized: "On this Mac, or with your own DeepSeek key"))
             }
-            .frame(maxWidth: 440, alignment: .leading)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.top, 34)
             Spacer(minLength: 0)
         }
@@ -247,19 +213,17 @@ private struct WelcomePage: View {
         .padding(.horizontal, 44)
     }
 
-    private func feature(_ symbol: String, _ color: UInt32, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 13) {
+    private func feature(_ symbol: String, _ color: UInt32, _ title: String, keys: [String] = []) -> some View {
+        HStack(spacing: 13) {
             let square = RoundedRectangle(cornerRadius: 8, style: .continuous)
             square.fill(Color(nsColor: .hex(color)))
                 .overlay(InnerTopHighlight(shape: square, color: .white.opacity(0.3)))
                 .overlay(Image(systemName: symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(DS.onAccent))
                 .frame(width: 32, height: 32)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(DS.Font.bodySemibold).foregroundStyle(DS.text)
-                Text(text).font(DS.Font.body).foregroundStyle(DS.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text(title).font(DS.Font.bodySemibold).foregroundStyle(DS.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if !keys.isEmpty { KeyField(glyphs: keys) }
         }
         .accessibilityElement(children: .combine)
     }
@@ -275,13 +239,12 @@ private struct AccessPage: View {
             PageHeader(symbol: "accessibility", color: 0x0A84FF, title: String(localized: "Allow Accessibility access"))
             HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 13) {
-                    NumberedStep(number: 1, text: String(localized: "Click Open System Settings."), done: model.askedForAccess || model.trusted)
-                    NumberedStep(number: 2, text: String(localized: "Turn on Grammar in the Accessibility list. macOS may ask for your password."),
+                    NumberedStep(number: 1, text: String(localized: "Open System Settings"), done: model.askedForAccess || model.trusted)
+                    NumberedStep(number: 2, text: String(localized: "Turn on Grammar in the list"),
                                  done: model.trusted)
-                    NumberedStep(number: 3, text: String(localized: "Come back here. This page updates by itself."), done: model.trusted)
                     Group {
                         if model.trusted {
-                            StatusLine(kind: .ok, text: String(localized: "Access allowed"))
+                            StatusLine(kind: .done, text: String(localized: "Access allowed"))
                         } else {
                             VStack(alignment: .leading, spacing: 10) {
                                 Button { model.actions.openAccessibility() } label: {
@@ -289,7 +252,7 @@ private struct AccessPage: View {
                                 }
                                 .buttonStyle(.dsPrimary)
                                 .fixedSize()
-                                if model.askedForAccess { StatusLine(kind: .waiting, text: String(localized: "Waiting for access…")) }
+                                if model.askedForAccess { StatusLine(kind: .working, text: String(localized: "Waiting for access…")) }
                             }
                         }
                     }
@@ -304,7 +267,7 @@ private struct AccessPage: View {
                 Box(padding: 12) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Not working?").font(DS.Font.bodySemibold).foregroundStyle(DS.text)
-                        Text("Grammar isn't in the list: click +, then choose Grammar. The switch is on but this page doesn't change: select Grammar, remove it with −, and add it again.")
+                        Text("Remove Grammar from the list with −, then add it again with +.")
                             .font(DS.Font.caption)
                             .foregroundStyle(DS.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -417,11 +380,12 @@ private struct ModelPage: View {
                     .opacity(a.isAvailable ? 1 : 0.5)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(AppleModel.displayName).font(DS.Font.bodySemibold).foregroundStyle(DS.text)
-                    Text(a.isAvailable ? String(localized: "Built into macOS · no download · on this Mac")
-                                       : AppleModel.unavailableMessage(a))
-                        .font(DS.Font.caption)
-                        .foregroundStyle(a.isAvailable ? DS.textSecondary : DS.catPunctuation)
-                        .fixedSize(horizontal: false, vertical: true)
+                    if let problem = AppleIntelligence.problem(a) {
+                        Text(problem)
+                            .font(DS.Font.caption)
+                            .foregroundStyle(DS.catSpelling)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if a == .notEnabled {
                         Button("Open System Settings", action: model.actions.openAppleSettings).buttonStyle(.dsLink).padding(.leading, -6)
                     }
@@ -439,9 +403,7 @@ private struct ModelPage: View {
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 6) {
                     Text("DeepSeek").font(DS.Font.bodySemibold).foregroundStyle(DS.text)
-                    if model.hasKey {
-                        Text("Key saved in your Keychain").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
-                    } else {
+                    if !model.hasKey {
                         APIKeyField(provider: provider, draft: $keyDraft, width: 240, save: saveKey)
                         APIKeyNote(provider: provider, error: keyDraft.error)
                     }
@@ -481,7 +443,7 @@ private struct TryPage: View {
             Spacer(minLength: 10)
             Box(padding: 0) {
                 VStack(spacing: 0) {
-                    SettingsRow("Now in any app") {
+                    SettingsRow("Shortcut in any app") {
                         KeyField(glyphs: settings.hotkey.glyphs)
                     }
                     SettingsDivider()
@@ -514,16 +476,12 @@ private struct TryPage: View {
         switch model.engine {
         case .ready(let name, let cloud):
             if model.tryState == .checking {
-                StatusLine(kind: .waiting, text: String(localized: "Checking with \(name)…"))
+                StatusLine(kind: .working, text: String(localized: "Checking…"))
             } else {
-                PrivacyLine(text: cloud ? String(localized: "Sent to \(name) (cloud)") : String(localized: "On this Mac · \(name)"),
-                            symbol: cloud ? "cloud" : "lock")
+                DestinationLine(destination: cloud ? .sends(DestinationLine.whenRun(name)) : .thisMac)
             }
         case .unavailable(let msg):
-            HStack(spacing: 8) {
-                StatusLine(kind: .warning, text: msg)
-                Button("Set up") { model.go(.model) }.buttonStyle(.dsLinkStrong)
-            }
+            StatusLine(kind: .setup, text: msg, actionTitle: String(localized: "Set up")) { model.go(.model) }
         }
     }
 
@@ -532,10 +490,10 @@ private struct TryPage: View {
         case .idle, .checking:
             EmptyView()
         case .failed(let msg):
-            StatusLine(kind: .warning, text: String(localized: "Check failed: \(msg)"))
-        case .done(let text, let edits, let seconds):
+            StatusLine(kind: .error, text: String(localized: "Check failed: \(msg)"))
+        case .done(let text, let edits, _):
             if edits.isEmpty {
-                StatusLine(kind: .ok, text: String(localized: "No mistakes found ·") + " " + String(format: "%.1f s", seconds))
+                StatusLine(kind: .done, text: CheckMessage.noMistakes)
             } else {
                 Box(padding: 12) {
                     VStack(alignment: .leading, spacing: 9) {
@@ -544,7 +502,7 @@ private struct TryPage: View {
                             .lineSpacing(3)
                             .fixedSize(horizontal: false, vertical: true)
                         FlowChips(edits: edits, text: text)
-                        Text(Self.resultLine(count: edits.count, seconds: seconds))
+                        Text(Self.resultLine(count: edits.count))
                             .font(DS.Font.caption)
                             .foregroundStyle(DS.textSecondary)
                     }
@@ -553,12 +511,8 @@ private struct TryPage: View {
         }
     }
 
-    /// "2 fixes in 1.4 s. In other apps …", one string per form for translators.
-    static func resultLine(count: Int, seconds: Double) -> String {
-        let secs = String(format: "%.1f", seconds)
-        return count == 1
-            ? String(localized: "\(count) fix in \(secs) s. In other apps these show as underlines; click one to apply it.")
-            : String(localized: "\(count) fixes in \(secs) s. In other apps these show as underlines; click one to apply it.")
+    static func resultLine(count: Int) -> String {
+        count == 1 ? String(localized: "\(count) fix") : String(localized: "\(count) fixes")
     }
 
     private func check() {
@@ -767,7 +721,7 @@ private struct DonePage: View {
             }))
         }
         if case .unavailable = model.engine {
-            rows.append(AnyView(SettingsRow(String(localized: "Nothing can check yet")) {
+            rows.append(AnyView(SettingsRow(String(localized: "No model to check with")) {
                 Button("Set up…") { model.go(.model) }.buttonStyle(.ds(.primary, small: true))
             }))
         }

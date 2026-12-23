@@ -176,11 +176,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.paragraphs.close()
         }
         coordinator.onChecking = { [weak self] on, status in self?.menuBar.setChecking(on, status: status) }
-        coordinator.onFieldChanged = { [weak self] in self?.automatic.resume() }
+        coordinator.onFieldChanged = { [weak self] in self?.automatic.resume() ?? false }
         automatic.hotkeyCheckRuns = { [weak self] in self?.coordinator.isRunning ?? false }
         automatic.onAppLearned = { [weak self] in self?.appModesChanged() }
         review.onDismissed = { [weak self] surface in self?.automatic.mute(surface) }
-        review.onAutomaticEnded = { [weak self] in self?.automatic.resume() }
+        review.onAutomaticEnded = { [weak self] in _ = self?.automatic.resume() }
         review.onUpdate = { [weak self] in self?.showUpdate() }
         shortcuts.onCheck = { [weak self] in self?.coordinator.check() }
         shortcuts.onPanel = { [weak self] in self?.insights.toggle() }
@@ -192,6 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.menuBar.hidePopover(animated: false)
             if self.review.session?.island == true { self.review.cancel() } else if self.review.isShowingPopup { self.review.closeCard() }
         }
+        insights.onOpenModels = { [weak self] in self?.settingsWindow.show(pane: .models) }
         paragraphs.onOpenModels = { [weak self] in self?.settingsWindow.show(pane: .models) }
         paragraphs.onClose = { [weak self] in self?.gutter.refresh(after: 0.1) }
         paragraphs.onReplaced = { [weak self] pid, element, surface, expectedText in
@@ -203,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         messages.onOpenSettings = { [weak self] pane in self?.settingsWindow.show(pane: pane) }
 
         models.onChange = { [weak self] in self?.refreshStatus() }
-        models.onReady = { [weak self] in self?.automatic.resume() }
+        models.onReady = { [weak self] in _ = self?.automatic.resume() }
         access.onAllowed = { [weak self] in
             self?.surfaceHub.retarget()
             self?.refreshStatus()
@@ -218,12 +219,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.menuBar.refresh()
             self.paragraphs.appActivated(app.processIdentifier)
             self.gutter.refresh()
+            self.insights.aiHighlights.appActivated()
             if let s = self.review.session, app.processIdentifier != s.snapshot.pid { self.review.cancel() }
         }
         workspace.onSpaceChange = { [weak self] in
             self?.menuBar.hidePopover(animated: false)
             self?.coordinator.spaceChanged()
             self?.review.spaceChanged()
+            self?.insights.aiHighlights.spaceChanged()
             self?.paragraphs.close()
             self?.gutter.refresh(after: 0.3, freshSnapshot: true)
         }
@@ -320,9 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func sayShortcutTaken() {
         let shortcut = settings.hotkey.display
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            self.messages.toast(.warning, String(localized: "\(shortcut) is taken by another app."),
-                                detail: String(localized: "Choose another shortcut in Settings › Shortcuts"),
-                                symbol: "exclamationmark.triangle", near: nil, duration: 8)
+            self.messages.toast(.warning, String(localized: "\(shortcut) is taken by another app"), opens: .shortcuts, duration: 8)
         }
     }
 

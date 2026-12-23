@@ -47,7 +47,6 @@ final class AutomaticCheck {
     /// Requests to `scheduler`, chained so they reach it in typing order.
     private var chain: Task<Void, Never>?
     /// When the text of the pending check was handed over (for the card's check time).
-    private var requestedAt = Date()
     /// The writing checks and DeepSeek's review of a text the base check found nothing in (`lookFurther`).
     private var furtherTask: Task<Void, Never>?
     /// Parallel Chinese translation review started as soon as the typing debounce fires, adopted on `done`.
@@ -118,10 +117,12 @@ final class AutomaticCheck {
     func mute(_ surface: TextSurface) { muted = surface }
 
     /// A review or a hotkey check ended: if its field still has focus, the automatic check watches it again.
-    func resume() {
-        guard let t = target, isIdle, surfaceHub.isFocused(t.element) else { return }
+    /// True when a check of its text is on the way.
+    @discardableResult
+    func resume() -> Bool {
+        guard let t = target, isIdle, surfaceHub.isFocused(t.element) else { return false }
         let snapshot = surfaceHub.capture(element: t.element, surface: t.surface, pid: t.pid)
-        request(snapshot: snapshot)
+        return request(snapshot: snapshot)
     }
 
     private var isIdle: Bool { review.session == nil && !hotkeyCheckRuns() }
@@ -195,24 +196,25 @@ final class AutomaticCheck {
     /// The target's text changed (or it just got focus): hand it to the scheduler, which checks it after a
     /// typing pause. A review in progress handles its own edits (`ReviewController.syncLive`). `caretOnly`: only the
     /// caret moved (an editable web area), so nothing happens unless the text changed too.
-    private func request(snapshot: ActiveSurfaceHub.Snapshot, caretOnly: Bool = false) {
+    @discardableResult
+    private func request(snapshot: ActiveSurfaceHub.Snapshot, caretOnly: Bool = false) -> Bool {
         guard var t = target, snapshot.pid == t.pid,
               snapshot.surface === t.surface || t.surface.owns(snapshot.element),
               snapshot.generation >= t.generation,
-              allowed(t), let backend = models.backend() else { return }
+              allowed(t), let backend = models.backend() else { return false }
         t.generation = snapshot.generation
         let raw = snapshot.text
         let typing = t.seen.map { $0 != raw ?? "" } ?? false
         t.seen = raw ?? ""
         target = t
         if surfaceHub.shouldSuppressOwnWrite(pid: snapshot.pid, element: snapshot.element, text: raw) {
-            return
+            return false
         }
         guard let text = raw, text.rangeOfCharacter(from: .letters) != nil else {
             stop()
-            return
+            return false
         }
-        if caretOnly, text == t.requested { return }
+        if caretOnly, text == t.requested { return false }
         // What still runs is about the previous text.
         furtherTask?.cancel()
         furtherTask = nil
@@ -221,7 +223,7 @@ final class AutomaticCheck {
         if !t.judged, CodeAppLearner.isEvidence(scan.verdict, residualProse: scan.hasResidualProse) {
             t.judged = true
             target = t
-            if learn(from: t, verdict: scan.verdict, residualProse: scan.hasResidualProse) { return }
+            if learn(from: t, verdict: scan.verdict, residualProse: scan.hasResidualProse) { return false }
         }
         // A field that holds only code (a script, JSON, a terminal session) in an app that isn't on the skip
         // list: no automatic check while it looks like code. Select text and press ⌃⌥G to check it anyway.
@@ -231,7 +233,7 @@ final class AutomaticCheck {
             }
             target?.code = true
             stop()
-            return
+            return false
         }
         let immediate = t.requested == nil
         t.code = false
@@ -249,7 +251,6 @@ final class AutomaticCheck {
                                         maxLength: power.autoMaxLength,
                                         typing: typing)
         // The card's time should be model time, not the debounce already spent before the request.
-        requestedAt = Date().addingTimeInterval(immediate ? 0 : Double(power.debounceMilliseconds) / 1000.0)
         let previous = chain
         chain = Task {
             await previous?.value
@@ -263,6 +264,7 @@ final class AutomaticCheck {
                 await scheduler.textChanged(text, scope: scope)
             }
         }
+        return true
     }
 
     /// The scheduler for the current pipeline (one per model, like the pipeline).
@@ -377,11 +379,9 @@ final class AutomaticCheck {
         if let app = NSRunningApplication(processIdentifier: t.pid), let id = app.bundleIdentifier {
             settings.noteChecked(bundleID: id, name: app.localizedName ?? id)
         }
-        checks.reviewStarts()
         var s = ReviewSession(snapshot: snap, scopeLocation: 0, island: settings.popupStyle == .island,
                               fieldText: snap.text, basis: snap.text, list: list,
                               modelName: models.activeName, cloudProvider: models.usingCloud ? settings.cloudModel.provider : nil,
-                              checkDuration: max(0, Date().timeIntervalSince(requestedAt)),
                               liveEligible: true, pipeline: pipe, auto: true)
         s.aiRate = rate
         s.reviewProvider = reviewProvider
@@ -394,6 +394,7 @@ final class AutomaticCheck {
     private func lookFurther(_ pass: ChecksController.Pass, pipe: CheckPipeline,
                              cloud: Task<AdvancedChecker.Result, Error>? = nil) {
         let enabled = checks.enabledChecks(onDemand: false)
+        let offline = ChecksController.local(enabled)
         let reviewer = cloud == nil ? checks.dualReviewer(for: pass.text) : nil
         guard !enabled.isEmpty || cloud != nil || reviewer != nil else { return }
         furtherTask?.cancel()
@@ -404,52 +405,61 @@ final class AutomaticCheck {
                 return t
             }
             let context = self.checks.advancedContext(for: pass.text)
-            let provider = self.models.remoteProviderName
-            let model = self.models.remoteModelName
-            // Overlap enabled writing checks (local rules/skills + composed span checks) with the dual reviewer.
-            let checksTask: Task<(fixes: [ReviewFix], result: CheckRunner.Result)?, Never>? = enabled.isEmpty
-                ? nil
-                : Task { @MainActor in
-                    try? await self.checks.run(enabled, on: pass, protectBlocks: true)
-                }
+            func start(_ some: [any Check]) -> Task<ChecksController.Found?, Error> {
+                Task { @MainActor in try await self.checks.run(some, on: pass, protectBlocks: true) }
+            }
+            // The offline rules by themselves, and next to them everything that asks DeepSeek.
+            let offlineTask = offline.isEmpty ? nil : start(offline)
+            let allTask = offline.count == enabled.count ? nil : start(enabled)
             let cloudTask: Task<AdvancedChecker.Result, Error>? = cloud ?? reviewer.map { r in
                 Task { try await r.check(pass.text, within: pass.within, context: context) }
             }
+            var handedOver = false
             defer {
-                checksTask?.cancel()
-                cloudTask?.cancel()
+                offlineTask?.cancel()
+                if !handedOver {
+                    allTask?.cancel()
+                    cloudTask?.cancel()
+                }
             }
 
             var list = FixList(text: pass.text, edits: [])
-            if let checksTask,
-               let (fixes, result) = await withTaskCancellationHandler(
-                   operation: { await checksTask.value },
-                   onCancel: { checksTask.cancel() }
-               ) {
+            if let offlineTask, let (fixes, result) = try? await withTaskCancellationHandler(
+                operation: { try await offlineTask.value }, onCancel: { offlineTask.cancel() }) {
                 list.mergeReview(fixes, source: .checks, checked: pass.text, covered: result.covered)
             }
-            guard current() != nil else { return }
+            guard let now = current() else { return }
+            if !list.isEmpty {
+                // Found on this Mac: shown at once, and DeepSeek's join them.
+                guard let id = self.open(now, text: pass.text, list: list, pipe: pipe, live: true) else { return }
+                handedOver = true
+                if cloudTask != nil || allTask != nil {
+                    self.checks.follow(pass, target: .forReview(self.review, session: id), cloud: cloudTask, found: allTask,
+                                       localShown: true)
+                }
+                return
+            }
             var rate: AIRateNote?
-            var reviewProvider: String?
-            var reviewModel: String?
             if let cloudTask {
                 do {
                     let r = try await withTaskCancellationHandler { try await cloudTask.value } onCancel: { cloudTask.cancel() }
                     guard current() != nil else { return }
-                    let fixes = self.checks.usable(r.fixes, in: pass)
-                    list.mergeAdvanced(fixes, checked: pass.text, covered: r.covered)
-                    rate = ChecksController.aiRateNote(r.aiRate, in: pass.text, domain: self.checks.domain(for: pass.text))
-                    reviewProvider = provider
-                    reviewModel = model
-                    ChecksController.log(r, fixes: fixes.count, rate: rate)
+                    let found = self.checks.reviewed(r, of: pass)
+                    list.mergeAdvanced(found.fixes, checked: pass.text, covered: r.covered)
+                    rate = found.rate
                 } catch {
                     guard current() != nil, !ChecksController.isCancellation(error) else { return }
-                    if list.isEmpty { self.checks.cloudReviewFailed(error) }
+                    self.checks.cloudReviewFailed(error, asked: false)
                 }
+            }
+            if let allTask, let (fixes, result) = try? await withTaskCancellationHandler(
+                operation: { try await allTask.value }, onCancel: { allTask.cancel() }) {
+                list.mergeReview(fixes, source: .checks, checked: pass.text, covered: result.covered)
             }
             guard (!list.isEmpty || rate?.hasHighlights == true), let t = current() else { return }
             _ = self.open(t, text: pass.text, list: list, pipe: pipe, live: true,
-                          rate: rate, reviewProvider: reviewProvider, reviewModel: reviewModel)
+                          rate: rate, reviewProvider: cloudTask == nil ? nil : self.models.remoteProviderName,
+                          reviewModel: cloudTask == nil ? nil : self.models.remoteModelName)
         }
     }
 }

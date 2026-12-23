@@ -43,20 +43,20 @@ struct AboutPane: View {
                 }
                 SettingsDivider()
                 SettingsRow("Setup guide") {
-                    Button("Welcome Guide…", action: model.actions.showWelcome)
+                    Button("Welcome guide…", action: model.actions.showWelcome)
                         .buttonStyle(.ds(.secondary, small: true))
                 }
                 if updates.isEnabled {
                     SettingsDivider()
                     SettingsRow("Software updates") {
-                        Button(updates.available == nil ? "Check Now" : "Install…", action: model.actions.showUpdate)
+                        Button(updates.available == nil ? "Check now" : "Install…", action: model.actions.showUpdate)
                             .buttonStyle(.ds(updates.available == nil ? .secondary : .primary, small: true))
                             .disabled(!updates.canCheck)
                     }
                 }
                 SettingsDivider()
                 SettingsRow("Feedback") {
-                    Link("Report an Issue", destination: Self.issuesURL)
+                    Link("Report an issue", destination: Self.issuesURL)
                         .font(DS.Font.small)
                         .foregroundStyle(DS.brand)
                 }
@@ -68,7 +68,7 @@ struct AboutPane: View {
                     Text("Open source under GPL-3.0")
                         .font(DS.Font.bodyMedium)
                         .foregroundStyle(DS.text)
-                    Text("Grammar is a modified version of Meboki. The original project’s copyright and GPL-3.0 notices remain in effect.")
+                    Text("A modified version of Meboki. Its copyright and GPL-3.0 notices still apply.")
                         .font(DS.Font.caption)
                         .foregroundStyle(DS.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -97,14 +97,9 @@ struct AboutPane: View {
         HStack(spacing: 16) {
             AppIconView(size: 56)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Grammar")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(DS.text)
-                Text("Private English proofreading for macOS")
-                    .font(DS.Font.caption)
-                    .foregroundStyle(DS.textSecondary)
-            }
+            Text("Grammar")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(DS.text)
             Spacer(minLength: 0)
         }
         .padding(16)

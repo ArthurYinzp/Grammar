@@ -71,6 +71,45 @@ import Testing
         #expect(fixed("Never write “end result” here.") == "Never write “end result” here.")
     }
 
+    @Test(arguments: [
+        ("honest honesty honestly honour honor honourable honorary hour hourly heir heiress heirloom", true),
+        ("umbrella unusual unimportant uninteresting unidentified unintended uninstall unarmed undo unanimated usher us", true),
+        ("utmost utter ulcer urban urgent urn onerous only orange apple idea umami x-ray", true),
+        ("MRI FBI HIV NHS SMS RNA EU MP3 MSc LED X-ray F1 S-curve RSVP HTML 8 11 18 80", true),
+        ("unanimous unanimously unanimity university unique unit union united uniform universal unilateral unary", false),
+        ("user used useful usual usage usurp utensil utility utopia ubiquitous uranium urine urology ukulele uvula", false),
+        ("European euphemism euro ewe one once oneself one-off ouija", false),
+        ("historic house hotel honey honeymoon Honolulu year result", false),
+        ("UK US USA USB URL UN UNESCO UNICEF UFO U-turn BBC PhD PDF T-shirt NASA 7 110", false),
+    ]) func vowelSounds(words: String, vowel: Bool) {
+        for w in words.split(separator: " ").map(String.init) {
+            #expect(CompiledSkillRule.startsWithVowelSound(w) == vowel, "\(w)")
+        }
+    }
+
+    /// In a text in capitals a word is no abbreviation.
+    @Test func capitalsAloneAreNoAbbreviation() {
+        #expect(!CompiledSkillRule.startsWithVowelSound("RESULT"))
+        #expect(CompiledSkillRule.startsWithVowelSound("HONEST ANSWER"))
+        #expect(!CompiledSkillRule.startsWithVowelSound("“university”"))
+    }
+
+    @Test func everyAlternativeBringsItsOwnArticle() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "fit-alternatives", name: "Fit alternatives", category: "style",
+            rules: [SkillRule(id: "b", type: .phrase, find: "big", replace: "large", reason: "Plainer.",
+                              alternatives: ["enormous", "huge"]),
+                    SkillRule(id: "f", type: .phrase, find: "frank", replace: "direct", reason: "Plainer.",
+                              alternatives: ["plain"])]))
+        func finding(_ s: String) throws -> Finding { try #require(definition.check.ruleFindings(in: s).first) }
+        let f = try finding("It was a big job.")
+        #expect(f.edit.original == "a big" && f.edit.replacement == "a large")
+        #expect(f.alternatives == ["an enormous", "a huge"])
+        // No version needs another article: the article stays out of the fix.
+        let same = try finding("It was a frank answer.")
+        #expect(same.edit.original == "frank" && same.edit.replacement == "direct" && same.alternatives == ["plain"])
+    }
+
     @Test func templateIsValidAndShowsAllThreeRuleClasses() throws {
         let template = try #require(BundledSkills.files().first { $0.lastPathComponent == "_template.skill.json" })
         let definition = try SkillCatalog.parse(Data(contentsOf: template), file: template)

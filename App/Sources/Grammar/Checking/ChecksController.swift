@@ -28,13 +28,16 @@ final class ChecksController {
         let isActive: @MainActor () -> Bool
         let errorAnchor: @MainActor () -> CGRect?
         let merge: @MainActor (_ why: String, _ change: (inout ReviewSession) -> Void) -> Void
+        /// Everything has arrived (or failed).
+        let ended: @MainActor () -> Void
 
         static func forReview(_ review: ReviewPresenting, session id: Int) -> ReviewFollowTarget {
             ReviewFollowTarget(
                 sessionID: id,
                 isActive: { [weak review] in review?.session?.id == id },
                 errorAnchor: { [weak review] in review?.session?.snapshot.frame },
-                merge: { [weak review] why, change in review?.merge(into: id, why: why, change) }
+                merge: { [weak review] why, change in review?.merge(into: id, why: why, change) },
+                ended: { [weak review] in review?.followEnded(id) }
             )
         }
     }
@@ -56,8 +59,9 @@ final class ChecksController {
     /// The cloud review and the writing checks running now (one of each: a newer pass cancels the older).
     private var reviewTask: Task<Void, Never>?
     private var checksTask: Task<Void, Never>?
-    /// A review error was shown in this session: while typing it isn't shown again on every pass.
-    private var reviewErrorShown = false
+    /// How many of the two are still to answer, for the `follow` with this number.
+    private var follow = (id: 0, running: 0)
+    private var failureNotice = CloudFailureNotice()
 
     init(settings: AppSettings, models: ModelController, messages: MessagePresenter,
          targetBundle: @escaping () -> String?, skills: SkillsStore? = nil) {
@@ -170,8 +174,14 @@ final class ChecksController {
                                            allowedProviders: allowedProviders, onDemand: onDemand))
     }
 
+    /// The findings of a run of the writing checks.
+    typealias Found = (fixes: [ReviewFix], result: CheckRunner.Result)
+
+    /// Those of `checks` that answer at once, without the network.
+    static func local(_ checks: [any Check]) -> [any Check] { checks.filter { !$0.descriptor.privacy.leavesMac } }
+
     /// Runs the writing checks on `pass` and returns the findings the field can take. Nil when none is on.
-    func run(_ checks: [any Check], on pass: Pass, protectBlocks: Bool) async throws -> (fixes: [ReviewFix], result: CheckRunner.Result)? {
+    func run(_ checks: [any Check], on pass: Pass, protectBlocks: Bool) async throws -> Found? {
         guard !checks.isEmpty else { return nil }
         let p = policy(for: pass.text)
         var ctx = settings.checkContext
@@ -211,7 +221,7 @@ final class ChecksController {
             if !muted.isEmpty, muted.contains(FixClassifier.classify(edit, in: text)) { return false }
             return true
         }
-        return PersonalDictionary.parse(settings.dictionaryText).filter(kept)
+        return PersonalDictionary.parse(settings.dictionaryText).filter(kept, in: text)
     }
 
     /// `edits` of `pass` that pass the user's filters and that the app lets anyone write.
@@ -226,9 +236,8 @@ final class ChecksController {
         let dictionary = PersonalDictionary.parse(settings.dictionaryText)
         let remote = RemoteFindingGuard(text: pass.text, options: policy(for: pass.text).options, dictionary: dictionary,
                                         alreadyValidated: true)
-        let allowed = findings.compactMap(remote.allowed).filter { f in
+        let allowed = dictionary.filter(findings.compactMap(remote.allowed), in: pass.text, edit: \.edit).filter { f in
             !store.shouldSuppress(edit: f.edit, category: f.category, ruleID: f.ruleID, in: pass.text, bundleID: bundle)
-                && !dictionary.filter([f.edit]).isEmpty
         }
         let writable = pass.surface.writableEdits(allowed.map(\.edit), in: pass.field, scopeLocation: pass.scopeLocation)
         return allowed.filter { writable.contains($0.edit) }.map(\.reviewFix)
@@ -258,14 +267,16 @@ final class ChecksController {
     }
 
     /// Converts the large model's (`AdvancedChecker`) `ai_rate` into an `AIRateNote` with sentence ranges and risk
-    /// levels: the model's own score and sentences, within `AIRateScale` (no rate for short text, and no “strong”
-    /// unless the local signals point the same way).
+    /// levels: the model's own score and sentences, within `AIRateScale` (no rate for short text, no “strong” unless
+    /// the local signals point the same way, and nothing above them without a sentence that is in the text).
     static func aiRateNote(_ rate: AIRate?, in checked: String, domain: WritingDomain = .general) -> AIRateNote? {
         guard let rate, AIRateScale.isLongEnough(checked) else { return nil }
         let ns = checked as NSString
-        let llmScore = AIRateScale.capped(min(100, max(0, rate.score)), local: AIStyleSignals.analyse(checked, domain: domain))
+        let local = AIStyleSignals.analyse(checked, domain: domain)
         let ranges = rate.sentences.filter { $0.location >= 0 && $0.length > 0 && NSMaxRange($0) <= ns.length }
-        guard llmScore >= 50, !ranges.isEmpty else {
+        let llmScore = AIRateScale.supported(AIRateScale.capped(min(100, max(0, rate.score)), local: local),
+                                             quoted: !ranges.isEmpty, local: local)
+        guard llmScore >= AIRateScale.highlightFrom, !ranges.isEmpty else {
             return AIRateNote(score: llmScore, sentences: [], highlights: [])
         }
         let level: AIStyleSignals.SentenceRiskLevel = llmScore >= AIRateScale.strongFrom ? .high : .medium
@@ -277,64 +288,145 @@ final class ChecksController {
 
     // MARK: Following an open review
 
-    /// A new review starts: its first cloud error is shown again.
-    func reviewStarts() { reviewErrorShown = false }
+    /// DeepSeek's review or a writing check of the open review is still to answer.
+    var isFollowing: Bool { follow.running > 0 }
 
     /// After a pass of the open review `target`: DeepSeek's review and the writing checks of the same text, merged in
-    /// when they answer. `cloud` is the review when it is already running.
-    func follow(_ pass: Pass, target: ReviewFollowTarget,
-                cloud: Task<AdvancedChecker.Result, Error>? = nil) {
+    /// when they answer, the ones on this Mac first. `cloud` and `found` are the review and the run of all writing checks
+    /// when they're already running. `localShown`: the review opened with the local findings in it.
+    /// `asked`: the user started the check, so every failure is told; `onUnfinished`: part of DeepSeek's answer is missing.
+    func follow(_ pass: Pass, target: ReviewFollowTarget, cloud: Task<AdvancedChecker.Result, Error>? = nil,
+                found: Task<Found?, Error>? = nil, localShown: Bool = false, asked: Bool = false,
+                onUnfinished: (() -> Void)? = nil) {
+        reviewTask?.cancel()
+        reviewTask = nil
+        checksTask?.cancel()
+        checksTask = nil
+        follow = (follow.id + 1, 0)
+        let id = follow.id
+        var told = false
+        /// One of the two is through. At most one message about it, the most telling one.
+        func answered(unfinished: Bool = false, error: Error? = nil) {
+            guard follow.id == id else { return }
+            if let error {
+                told = true
+                cloudReviewFailed(error, near: target.errorAnchor(), asked: asked)
+            } else if unfinished, !told {
+                told = true
+                onUnfinished?()
+            }
+            follow.running -= 1
+            if follow.running == 0 { target.ended() }
+        }
+
         if policy(for: pass.text).remoteMode == .cloud,
            let run = cloud ?? dualReviewer(for: pass.text).map({ r in
                let context = advancedContext(for: pass.text)
                return Task { try await r.check(pass.text, within: pass.within, context: context) }
            }) {
-            followCloud(run, pass: pass, target: target)
+            follow.running += 1
+            reviewTask = Task { @MainActor in
+                do {
+                    let result = try await withTaskCancellationHandler { try await run.value } onCancel: { run.cancel() }
+                    guard !Task.isCancelled, target.isActive() else { return }
+                    self.merge(result, of: pass, into: target)
+                    answered(unfinished: result.failed > 0)
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    answered(error: Self.isCancellation(error) ? nil : error)
+                }
+            }
         } else {
             cloud?.cancel()
-            reviewTask?.cancel()
-            reviewTask = nil
         }
-        checksTask?.cancel()
-        checksTask = nil
+
         let checks = enabledChecks(onDemand: false)
-        guard !checks.isEmpty else { return }
+        guard found != nil || !checks.isEmpty else {
+            if follow.running == 0 { target.ended() }
+            return
+        }
+        follow.running += 1
+        let protectBlocks = pass.within == nil || pass.scopeLocation == 0
         checksTask = Task { @MainActor in
-            guard let (fixes, result) = try? await self.run(checks, on: pass, protectBlocks: pass.within == nil || pass.scopeLocation == 0),
-                  !Task.isCancelled else { return }
+            let local = Self.local(checks)
+            // Only added here: what DeepSeek found before stays until its new answer.
+            if !localShown, !local.isEmpty, local.count < checks.count,
+               let now = try? await self.run(local, on: pass, protectBlocks: protectBlocks), !Task.isCancelled {
+                self.merge(now.fixes, of: pass, covered: [], into: target)
+            }
+            let all: Found?
+            if let found {
+                all = try? await withTaskCancellationHandler { try await found.value } onCancel: { found.cancel() }
+            } else {
+                all = try? await self.run(checks, on: pass, protectBlocks: protectBlocks)
+            }
+            guard !Task.isCancelled else { return }
+            guard let (fixes, result) = all, target.isActive() else {
+                answered()
+                return
+            }
             for (check, error) in result.errors { Log.write("check \(check): \(error)") }
-            guard target.isActive() else { return }
             if !fixes.isEmpty || result.sent > 0 {
                 Log.write("checks: \(fixes.count) fix(es), \(result.sent) request(s), \(result.failed) failed")
             }
-            target.merge("the checks changed its fix") {
-                $0.list.mergeReview(fixes, source: .checks, checked: pass.text, covered: result.covered)
+            if localShown {
+                self.merge(fixes.filter(\.isRemote), of: pass, covered: [], into: target)
+            } else {
+                self.merge(fixes, of: pass, covered: result.covered, into: target)
             }
+            answered(unfinished: Self.isUnfinished(result))
         }
     }
 
-    private func followCloud(_ run: Task<AdvancedChecker.Result, Error>, pass: Pass, target: ReviewFollowTarget) {
+    /// A check that asks DeepSeek got no answer, or not for all of the text.
+    static func isUnfinished(_ r: CheckRunner.Result) -> Bool { r.failed > 0 || !r.errors.isEmpty }
+
+    private func merge(_ fixes: [ReviewFix], of pass: Pass, covered: [NSRange], into target: ReviewFollowTarget) {
+        guard target.isActive(), !fixes.isEmpty || !covered.isEmpty else { return }
+        target.merge("the checks changed its fix") {
+            $0.list.mergeReview(fixes, source: .checks, checked: pass.text, covered: covered)
+        }
+    }
+
+    private func merge(_ result: AdvancedChecker.Result, of pass: Pass, into target: ReviewFollowTarget) {
         let info = models.displayInfo
-        reviewTask?.cancel()
-        reviewTask = Task { @MainActor in
-            let result: AdvancedChecker.Result
-            do {
-                result = try await withTaskCancellationHandler { try await run.value } onCancel: { run.cancel() }
-            } catch {
-                guard !Task.isCancelled, !Self.isCancellation(error) else { return }
-                self.cloudReviewFailed(error, near: target.errorAnchor())
-                return
-            }
-            guard !Task.isCancelled, target.isActive() else { return }
-            let fixes = self.usable(result.fixes, in: pass)
-            let rate = Self.aiRateNote(result.aiRate, in: pass.text, domain: self.domain(for: pass.text))
-            Self.log(result, fixes: fixes.count, rate: rate)
-            target.merge("the cloud review changed its fix") {
-                $0.list.mergeAdvanced(fixes, checked: pass.text, covered: result.covered)
-                $0.aiRate = rate
-                $0.reviewProvider = info.remoteProviderName
-                $0.reviewModel = info.remoteModelName
-            }
+        let (fixes, rate) = reviewed(result, of: pass)
+        target.merge("the cloud review changed its fix") {
+            $0.list.mergeAdvanced(fixes, checked: pass.text, covered: result.covered)
+            $0.aiRate = rate
+            $0.reviewProvider = info.remoteProviderName
+            $0.reviewModel = info.remoteModelName
+        }
+    }
+
+    /// DeepSeek's review of `pass` answered: the fixes the field can take, and the AI rate.
+    func reviewed(_ result: AdvancedChecker.Result, of pass: Pass) -> (fixes: [AdvancedFix], rate: AIRateNote?) {
+        if result.sent > result.failed { failureNotice.requestSucceeded() }
+        let fixes = usable(result.fixes, in: pass)
+        let rate = Self.aiRateNote(result.aiRate, in: pass.text, domain: domain(for: pass.text))
+        Log.write("cloud review: \(fixes.count) fix(es), \(result.sent) paragraph(s) sent, \(result.failed) failed"
+            + (rate.map { ", AI rate \($0.score)%" } ?? ""))
+        return (fixes, rate)
+    }
+
+    /// The answer of a task, or why there is none.
+    enum Answer<T> {
+        case answered(T)
+        /// Not there by the deadline: the task is cancelled.
+        case late
+        case failed(Error)
+    }
+
+    static func answer<T: Sendable>(of task: Task<T, Error>, by deadline: ContinuousClock.Instant) async -> Answer<T> {
+        let timer = Task {
+            try await Task.sleep(until: deadline, clock: .continuous)
+            task.cancel()
+        }
+        defer { timer.cancel() }
+        do {
+            return .answered(try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() })
+        } catch {
+            return isCancellation(error) && ContinuousClock.now >= deadline ? .late : .failed(error)
         }
     }
 
@@ -352,25 +444,39 @@ final class ChecksController {
         reviewTask = nil
         checksTask?.cancel()
         checksTask = nil
+        follow = (follow.id + 1, 0)
     }
 
-    func cloudReviewFailed(_ error: Error, near anchor: CGRect? = nil) {
+    /// DeepSeek refused (a bad key, no balance). `asked`: the user started the check; an automatic one says it once
+    /// (`CloudFailureNotice`).
+    func cloudReviewFailed(_ error: Error, near anchor: CGRect? = nil, asked: Bool) {
         Log.write("cloud review failed: \(error.localizedDescription)")
-        guard !reviewErrorShown else { return }
-        reviewErrorShown = true
-        messages.toast(.error, String(localized: "Remote review failed: \(error.localizedDescription)"),
+        var balance: DeepSeekBalance?
+        if case .loaded(let b, _) = models.balance { balance = b }
+        guard failureNotice.shouldShow(identity: models.onDemandIdentity, balance: balance, asked: asked) else { return }
+        messages.toast(.error, String(localized: "DeepSeek review failed: \(error.localizedDescription)"),
                        // Only true with Apple's model: otherwise the same remote model does the base check too.
-                       detail: models.usingApple ? String(localized: "Spelling and grammar are still checked on this Mac") : nil,
+                       detail: models.usingApple ? String(localized: "Basic check done on this Mac") : nil,
                        near: anchor)
-    }
-
-    static func log(_ result: AdvancedChecker.Result, fixes: Int, rate: AIRateNote?) {
-        Log.write("cloud review: \(fixes) fix(es), \(result.sent) paragraph(s) sent, \(result.failed) failed"
-            + (rate.map { ", AI rate \($0.score)%" } ?? ""))
     }
 
     /// Cancelled work (`CancellationError`, or `URLError.cancelled` from URLSession) stays silent.
     static func isCancellation(_ error: Error) -> Bool {
         error is CancellationError || (error as? URLError)?.code == .cancelled
     }
+}
+
+/// Whether a DeepSeek failure that hits every request is told: always when the user asked for the check, else once, until
+/// the key, the model or the balance changes or a request succeeds.
+struct CloudFailureNotice {
+    private var shown: (identity: String, balance: DeepSeekBalance?)?
+
+    mutating func shouldShow(identity: String, balance: DeepSeekBalance?, asked: Bool) -> Bool {
+        let known = shown.map { $0.identity == identity && ($0.balance == nil || balance == nil || $0.balance == balance) } ?? false
+        // A balance that wasn't known when the failure was shown is the one it was shown for.
+        shown = (identity, balance ?? (known ? shown?.balance : nil))
+        return asked || !known
+    }
+
+    mutating func requestSucceeded() { shown = nil }
 }

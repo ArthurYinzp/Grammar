@@ -435,84 +435,85 @@ func expectRangesValid(_ list: FixList, sourceLocation: SourceLocation = #_sourc
     }
 }
 
-@Suite struct ConsolidateBySentenceTests {
-    @Test func mergesPendingFixesWithinSameSentence() {
-        let text = "i think we shoud postpone teh release."
+@Suite struct ConsolidateDependentTests {
+    private func consolidated(_ text: String, _ corrected: String) -> FixList {
+        var list = FixList(text: text, edits: Diff.edits(from: text, to: corrected, merge: false))
+        list.consolidateDependent()
+        expectRangesValid(list)
+        return list
+    }
+
+    @Test func independentFixesOfASentenceStaySeparate() {
         let corrected = "I think we should postpone the release."
-        var list = FixList(text: text, edits: Diff.edits(from: text, to: corrected, merge: false))
-        #expect(list.fixes.count == 3)
+        var list = consolidated("i think we shoud postpone teh release.", corrected)
+        #expect(list.fixes.map(\.edit.original) == ["i", "shoud", "teh"])
+        #expect(list.applyAllCount == 3)
+        list.skip(at: 1)
+        #expect(list.pendingCount == 2, "one can be ignored alone")
+        #expect(list.applyAll() == "I think we shoud postpone the release.")
+    }
 
-        list.consolidateBySentence()
-
+    @Test func aMovedWordIsOneFix() {
+        let corrected = "I am always late on Monday."
+        var list = consolidated("I always am late on Monday.", corrected)
         #expect(list.fixes.count == 1)
-        #expect(list.fixes[0].edit.original == "i think we shoud postpone teh")
-        #expect(list.fixes[0].edit.replacement == "I think we should postpone the")
-        #expect(list.current == 0)
-        expectRangesValid(list)
         #expect(list.applyAll() == corrected)
     }
 
-    @Test func doesNotMergeAcrossSentences() {
-        let text = "i think we shoud go. there is to many bugs."
+    @Test func bothHalvesOfAPairAreOneFix() {
+        let corrected = "He said \"we are late\" and left the room."
+        var list = consolidated("He said we are late and left the room.", corrected)
+        #expect(list.fixes.count == 1)
+        #expect(list.applyAll() == corrected)
+    }
+
+    @Test func nothingIsMergedAcrossSentences() {
         let corrected = "I think we should go. There are too many bugs."
-        var list = FixList(text: text, edits: Diff.edits(from: text, to: corrected, merge: false))
-        #expect(list.fixes.count >= 3)
-
-        list.consolidateBySentence()
-
-        #expect(list.fixes.count == 2)
-        #expect(list.fixes[0].edit.original == "i think we shoud")
-        #expect(list.fixes[0].edit.replacement == "I think we should")
-        #expect(list.fixes[1].edit.original == "there is to")
-        #expect(list.fixes[1].edit.replacement == "There are too")
-        expectRangesValid(list)
+        var list = consolidated("i think we shoud go. there is to many bugs.", corrected)
+        #expect(list.fixes.allSatisfy { !$0.edit.original.contains(".") })
         #expect(list.applyAll() == corrected)
     }
 
-    @Test func nonAutoApplyStaysNonAutoApplyAfterConsolidation() {
+    @Test func applyAllLeavesTheFixesThatNeedAYes() throws {
         let text = "We was late and teh plan was very bad."
         let ns = text as NSString
         var list = FixList(text: text, edits: [
             Edit(range: ns.range(of: "was"), original: "was", replacement: "were"),
             Edit(range: ns.range(of: "teh"), original: "teh", replacement: "the"),
         ])
-        let rewrite = ReviewFix(
-            edit: Edit(range: ns.range(of: "very bad"), original: "very bad", replacement: "flawed"),
-            category: .rewrite,
-            reason: "More concise wording.",
-            confidence: 0.7,
-            canAutoApply: false
-        )
+        let rewrite = ReviewFix(edit: Edit(range: ns.range(of: "very bad"), original: "very bad", replacement: "flawed"),
+                                category: .rewrite, reason: "More concise wording.", confidence: 0.7, canAutoApply: false)
         list.mergeReview([rewrite], source: .advanced, checked: text, covered: [NSRange(location: 0, length: ns.length)])
-        #expect(list.fixes.count == 3)
-
-        list.consolidateBySentence()
-
-        // Safe mechanical `.local` fixes merge cleanly and remain auto-applicable, while the
-        // subjective `.advanced` rewrite stays separate and non-auto-applicable.
-        #expect(list.fixes.count == 2)
-        #expect(list.fixes[0].source == .local)
-        #expect(list.fixes[0].canAutoApply == true)
-        #expect(list.fixes[1].source == .advanced)
-        #expect(list.fixes[1].canAutoApply == false)
-        #expect(list.autoApplicableIndices == [0])
-        #expect(list.fixes[1].confidence == 0.7)
-        #expect(list.applyAll() == "We were late and the plan was flawed.")
+        list.consolidateDependent()
+        #expect(list.pendingCount == 3 && list.applyAllCount == 2)
+        for g in list.applyAllGroups(canJoin: { _ in true }) { list.applyGroup(g) }
+        #expect(list.text == "We were late and the plan was very bad.")
+        #expect(list.currentFix?.edit.replacement == "flawed", "the popup moves on to it")
+        #expect(list.applyAllCount == nil, "⏎ applies this one only")
     }
 
-    @Test func leavesAppliedAndSkippedFixesUnmerged() {
-        let text = "i has a cat and teh dog."
-        let corrected = "I have a cat and the dog."
-        var list = FixList(text: text, edits: Diff.edits(from: text, to: corrected, merge: false))
-        #expect(list.fixes.count == 3)
-        list.skip(at: 1)
+    @Test func appliedAndSkippedFixesAreLeftAlone() {
+        let text = "I always am late."
+        var list = FixList(text: text, edits: Diff.edits(from: text, to: "I am always late.", merge: false))
+        let n = list.fixes.count
+        #expect(n > 1)
+        list.skip(at: 0)
+        list.consolidateDependent()
+        #expect(list.fixes.count == n && list.fixes[0].status == .skipped)
+    }
 
-        list.consolidateBySentence()
-
-        #expect(list.fixes.count == 3)
-        #expect(list.fixes[0].status == .pending)
-        #expect(list.fixes[1].status == .skipped)
-        #expect(list.fixes[2].status == .pending)
-        expectRangesValid(list)
+    @Test func aLateReviewNeverTakesTheFixOnScreen() {
+        let text = "We was late to school."
+        let ns = text as NSString, all = [NSRange(location: 0, length: ns.length)]
+        func rule(_ old: String, _ new: String) -> ReviewFix {
+            ReviewFix(edit: Edit(range: ns.range(of: old), original: old, replacement: new), category: .grammar, reason: "", severity: .error)
+        }
+        for held in [true, false] {
+            var list = FixList(text: text, edits: [Edit(range: ns.range(of: "was"), original: "was", replacement: "were")])
+            list.holdsCurrent = held
+            list.mergeReview([rule("was late", "were tardy"), rule("school", "the school")], source: .checks, checked: text, covered: all)
+            #expect((list.currentFix?.edit.replacement == "were") == held)
+            #expect(list.pendingCount == 2)
+        }
     }
 }

@@ -26,7 +26,8 @@ enum ReviewCardBuilder {
             && !rawOriginal.contains(where: \.isWhitespace)
             && rawOriginal.rangeOfCharacter(from: .letters) != nil) ? rawOriginal : nil
         return CardState(category: fix.category, swap: swap, reason: fix.reason, dots: dots,
-                         position: position.n, pending: position.total, footer: footer,
+                         position: position.n, pending: position.total,
+                         applyAll: session.list.applyAllCount, footer: footer,
                          cloud: isCloudFix,
                          update: updateBadge,
                          canMuteRule: !(fix.ruleID ?? "").isEmpty,
@@ -44,7 +45,7 @@ enum ReviewCardBuilder {
         let reason = explainFixes ? "\(fix.category.title) · \(fix.reason)" : fix.category.title
         return IslandReview(fix: IslandFix(category: fix.category, swap: swap), reason: reason,
                             upcoming: upcoming, position: position.n, pending: position.total,
-                            update: updateBadge)
+                            applyAll: session.list.applyAllCount, update: updateBadge)
     }
 
     private static func footerLine(for fix: Fix, in s: ReviewSession, settings: AppSettings) -> (String, Bool) {
@@ -54,7 +55,7 @@ enum ReviewCardBuilder {
         var footer: String
         let isCloudFix: Bool
         if isLocalOfflineCheck {
-            footer = localLabel + " · " + String(localized: "Grammar checks")
+            footer = localLabel
             isCloudFix = false
         } else if fromReview {
             let provider = s.reviewProvider ?? CloudProvider.deepSeek.name
@@ -66,10 +67,10 @@ enum ReviewCardBuilder {
             let head = s.modelName.hasPrefix(place + " ") || s.modelName.hasPrefix(place + " (")
                 ? s.modelName
                 : "\(place) · \(s.modelName)"
-            footer = "\(head) · " + String(format: "%.1f s", s.checkDuration)
+            footer = head
             isCloudFix = s.cloudProvider != nil
         }
-        if let rate = s.aiRate { footer += " · " + String(localized: "AI rate \(rate.score)%") }
+        if let rate = s.aiRate { footer += " · " + String(localized: "AI rate about \(rate.score)%") }
         return (footer, isCloudFix)
     }
 }

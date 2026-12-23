@@ -349,6 +349,9 @@ public enum AIStyleSignals {
         return mutable as String
     }
 
+    /// How many words `analyse` reads.
+    static func proseWords(in text: String) -> Int { TextUnits.words(in: proseMasked(text)).count }
+
     public static func analyse(_ text: String, domain: WritingDomain = .general) -> Report {
         var r = Report()
         let prose = proseMasked(text)

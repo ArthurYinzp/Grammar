@@ -72,13 +72,13 @@ enum SettingsPane: String, CaseIterable, Identifiable {
     private var searchKeys: [String.LocalizationValue] {
         switch self {
         case .general:
-            ["Correction popup", "Glass card", "Anchored bubble", "Island HUD", "Apply keys", "Launch at login",
-             "Show in menu bar", "Underline mistakes as I type", "Show a bar beside the paragraph", "Updates",
+            ["Correction popup", "Glass card", "Anchored bubble", "Island", "Apply keys", "Launch at login",
+             "Show in menu bar", "Underline mistakes as I type", "Bar beside the paragraph", "Updates",
              "Check for updates automatically", "Install updates automatically"]
         case .appearance: ["Color tone", "Colors", "Vivid", "Eased", "Muted", "Dusty", "Preview", "Opacity",
                            "Transparency", "Transparent", "Solid", "Glass", "Underline", "Wave", "Wavy", "Curvy", "Flat"]
         case .writing:
-            ["English variant", "US", "UK", "Check for", "Spelling", "Grammar", "Full", "Improve", "Casual mode in chat apps",
+            ["English variant", "US", "UK", "Check for", "Spelling", "Grammar", "Full", "Wording suggestions", "Improve", "My English level", "Casual mode in chat apps",
              "Protect names, code and links", "Oxford comma", "Serial comma", "Explain each fix",
              "Email report", "Writing reports", "Readability", "Citations", "Style guide", "Clarity", "Academic style",
              "Fluency", "Tone", "AI-style wording", "Personal dictionary", "Snippets", "Muted", "Ignored", "Restore"]
@@ -87,15 +87,15 @@ enum SettingsPane: String, CaseIterable, Identifiable {
              "Inclusive language", "Plain language", "Edit rule"]
         case .models: ["Model", "Apple Intelligence", "Built in", "Dual mode", "Cloud", "API key", "BYOK", "DeepSeek",
                        "Balance", "Top up", "Complex grammar", "Long sentences"]
-        case .apps: ["Check text in", "Casual", "Manual", "Off", "Add App", "Skipped by default", "Skip", "Terminal",
+        case .apps: ["Check text in", "Casual", "Manual", "Off", "Add app", "Skipped by default", "Skip", "Terminal",
                      "Code editor", "IDE", "Password manager", "Remote desktop", "Code", "Password fields"]
         case .shortcuts: ["Global", "Check text", "Document panel", "Paragraph actions", "Expand snippet",
                           "Apply all fixes", "Apply this fix", "Skip", "Ignore", "Previous / next fix", "Close",
-                          "Hotkey", "Keyboard shortcut", "Keyboard", "Restore Defaults"]
+                          "Hotkey", "Keyboard shortcut", "Keyboard", "Restore defaults"]
         case .privacy: ["Text sent to the internet", "Text sent off this Mac", "DeepSeek", "Logs", "Diagnostics",
-                        "Short text snippets in logs"]
-        case .about: ["About", "Version", "Changelog", "Release notes", "Welcome Guide", "Licence", "License",
-                      "GPL", "Meboki", "Report an Issue", "GitHub"]
+                        "Short text snippets in logs", "Crossref", "OpenAlex"]
+        case .about: ["About", "Version", "Changelog", "Release notes", "Welcome guide", "Licence", "License",
+                      "GPL", "Meboki", "Report an issue", "GitHub"]
         #if DEBUG
         case .debug: ["Debug", "Onboarding"]
         #endif

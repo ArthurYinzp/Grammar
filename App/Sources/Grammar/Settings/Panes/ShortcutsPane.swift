@@ -11,19 +11,19 @@ struct ShortcutsPane: View {
         VStack(alignment: .leading, spacing: 0) {
             SettingsGroupHeader("Global", first: true)
             SettingsGroup {
-                SettingsRow("Check text") {
-                    HotkeyField(model: model, shortcut: settings.hotkey, target: nil, actionTitle: String(localized: "Check text"))
+                featureRow(.check) {
+                    HotkeyField(model: model, shortcut: settings.hotkey, target: nil, actionTitle: Feature.check.title)
                 }
                 SettingsDivider()
-                SettingsRow("Document panel") {
+                featureRow(.document) {
                     KeyField(glyphs: ["⌃", "⌥", "D"])
                 }
                 SettingsDivider()
-                SettingsRow("Paragraph actions") {
+                featureRow(.rewrite) {
                     KeyField(glyphs: ["⌃", "⌥", "P"])
                 }
                 SettingsDivider()
-                SettingsRow("Expand snippet") {
+                featureRow(.snippets) {
                     KeyField(glyphs: ["⌃", "⌥", "E"])
                 }
             }
@@ -38,15 +38,26 @@ struct ShortcutsPane: View {
                 }
                 SettingsDivider()
                 SettingsRow("Default popup keys") {
-                    Button("Restore Defaults") {
+                    Button("Restore defaults") {
                         settings.popupKeys = .default
-                        model.showToast(.info, String(localized: "Popup keys restored to defaults"))
+                        model.showToast(.info, String(localized: "Popup keys restored"))
                     }
                     .buttonStyle(.ds(.secondary, small: true))
                     .disabled(settings.popupKeys == .default)
                 }
             }
         }
+    }
+
+    private func featureRow(_ feature: Feature, @ViewBuilder key: () -> some View) -> some View {
+        SettingsRow(leading: { SettingsLabel(feature) }, control: {
+            HStack(spacing: 10) {
+                if model.takenShortcuts.contains(feature) {
+                    StatusLine(kind: .warning, text: String(localized: "Taken by another app"), font: DS.Font.small)
+                }
+                key()
+            }
+        })
     }
 }
 
@@ -56,7 +67,7 @@ extension PopupAction {
         switch self {
         case .applyAll: String(localized: "Apply all fixes")
         case .applyOne: String(localized: "Apply this fix")
-        case .ignore: String(localized: "Skip / Ignore")
+        case .ignore: String(localized: "Ignore")
         case .previous: String(localized: "Previous fix")
         case .next: String(localized: "Next fix")
         case .close: String(localized: "Close")

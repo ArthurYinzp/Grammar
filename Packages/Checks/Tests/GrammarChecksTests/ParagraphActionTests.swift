@@ -4,6 +4,25 @@ import Testing
 @testable import GrammarChecks
 
 @Suite struct ParagraphActionTests {
+    @Test func aMissSaysWhy() {
+        func miss(_ text: String, code: [NSRange] = []) -> ParagraphLocator.Miss? {
+            if case .failure(let m) = ParagraphLocator.find(at: 1, in: text, code: code) { return m }
+            return nil
+        }
+        #expect(miss("Hi there.") == .tooShort)
+        #expect(miss("\n\n") == .noParagraph)
+        #expect(miss("这是一个中文段落，里面没有任何英文内容，所以不应该显示。") == .notEnglish)
+        let line = "The team met on Monday to talk about the garden."
+        #expect(miss(line, code: [NSRange(location: 0, length: 10)]) == .code)
+        #expect(miss(line) == nil)
+    }
+
+    @Test func theAIRateNeedsFiftyWords() {
+        let line = "The team met on Monday to talk about the garden. "
+        #expect(AIRateAction().unavailable(for: line) == AIRateScale.tooShort)
+        #expect(AIRateAction().unavailable(for: String(repeating: line, count: 6)) == nil)
+    }
+
     @Test func findsTheParagraphOfTheCaret() {
         let text = "Intro.\n  😀 This is the second paragraph of the text.  \n\n• A list item with enough words in it\nif x { y() }"
         let ns = text as NSString
@@ -121,6 +140,54 @@ import Testing
             == [["diagnostic", "facilitate"]])
         let mine = CheckContext(personalDictionary: PersonalDictionary.parse("utilizement"))
         #expect(try await action.run("The use of tests helps.", context: mine, client: client).versions.count == 2)
+    }
+
+    @Test func aParaphraseWithAnInventedWordIsAskedForOnceMoreAndNeverOffered() async throws {
+        let text = "The use of tests helps."
+        let bad = #"{"versions": ["The utilizement of tests helps.", "Using tests helps."]}"#
+        let isWord: @Sendable (String) async -> Bool = { $0 != "utilizement" }
+
+        // Still there after the retry: that version is left out, and there is no third request.
+        let stubborn = FakeClient { _, _ in bad }
+        let kept = try await ParaphraseCheck(client: stubborn, isWord: isWord).run(CheckInput(text: text))
+        #expect(kept.insights.first?.items == ["Using tests helps."])
+        #expect(kept.findings.map(\.edit.replacement) == ["Using tests helps."])
+        #expect(kept.sent == 2 && stubborn.calls.count == 2)
+        #expect(stubborn.calls[1].user.contains("Do not use them: utilizement"))
+        #expect(stubborn.calls[0].system == stubborn.calls[1].system)
+
+        // The second answer is better: it is the one offered.
+        let better = FakeClient { user, _ in
+            user.contains("utilizement") ? #"{"versions": ["Tests are helpful.", "Using tests helps."]}"# : bad
+        }
+        #expect(try await ParaphraseCheck(client: better, isWord: isWord).run(CheckInput(text: text)).insights.first?.items
+            == ["Tests are helpful.", "Using tests helps."])
+
+        // An unreadable second answer leaves the first; no usable version at all is an error, not an empty page.
+        let once = FakeClient { user, _ in user.contains("utilizement") ? "sorry" : bad }
+        #expect(try await ParaphraseCheck(client: once, isWord: isWord).run(CheckInput(text: text)).insights.first?.items
+            == ["Using tests helps."])
+        let none = FakeClient { _, _ in #"{"versions": ["The utilizement of tests helps."]}"# }
+        await #expect(throws: RewriteError.noVersion) {
+            _ = try await ParaphraseCheck(client: none, isWord: isWord).run(CheckInput(text: text))
+        }
+
+        // Known words: one request.
+        let fine = FakeClient { _, _ in #"{"versions": ["Using tests helps."]}"# }
+        _ = try await ParaphraseCheck(client: fine, isWord: isWord).run(CheckInput(text: text))
+        #expect(fine.calls.count == 1)
+    }
+
+    @Test func aParaphraseAboveTheLevelIsAskedForOnceMore() async throws {
+        let text = "This plan can make the problem small and help people."
+        let client = FakeClient { user, _ in
+            user.contains("above the writer's level") ? #"{"versions": ["This plan can make the problem smaller and help people."]}"#
+                : #"{"versions": ["This strategy can mitigate and ameliorate the problem and help people."]}"#
+        }
+        let out = try await ParaphraseCheck(client: client, levels: Self.levels)
+            .run(CheckInput(text: text, context: CheckContext(level: .b1)))
+        #expect(out.insights.first?.items == ["This plan can make the problem smaller and help people."])
+        #expect(client.calls.count == 2)
     }
 
     @Test func theLevelReachesEveryPromptAndNothingChangesWithoutIt() {

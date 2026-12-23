@@ -11,6 +11,8 @@ public protocol ParagraphAction: Sendable {
     /// An SF Symbol name.
     var symbol: String { get }
     var group: ParagraphActionGroup { get }
+    /// Why it can't do anything with `paragraph`; nil when it can.
+    func unavailable(for paragraph: String) -> String?
     /// `paragraph` is one paragraph with no line break at its ends.
     func run(_ paragraph: String, context: CheckContext, client: any JSONCompleting) async throws -> ParagraphActionResult
 }
@@ -52,14 +54,16 @@ public enum ParagraphActionError: Error, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .tooShort: String(localized: "This paragraph is too short for a useful answer.")
-        case .unreadable: String(localized: "The model's answer couldn't be read. Try again.")
-        case .noVersion: String(localized: "No usable version came back. Try again.")
+        case .tooShort: String(localized: "The paragraph is too short")
+        case .unreadable: String(localized: "The answer couldn't be read")
+        case .noVersion: String(localized: "No usable version came back")
         }
     }
 }
 
 extension ParagraphAction {
+    public func unavailable(for paragraph: String) -> String? { nil }
+
     /// Runs one of the document checks on the paragraph.
     func output(of check: any DocumentLLMCheck, on paragraph: String, context: CheckContext) async throws -> CheckOutput {
         let out = try await check.run(CheckInput(text: paragraph, context: context))

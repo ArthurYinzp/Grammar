@@ -11,6 +11,7 @@ import AppKit
 /// - `--whats-new-demo [--from <version>|--from-none] [--current <version>] [--dark]`: the shipped What's new content.
 /// - `--popover-demo [--dark]`: the menu-bar popover under a fake icon.
 /// - `--paragraph-demo [menu|nokey|rewrite|ai] [--dark]`: the paragraph list or a result.
+/// - `--document-demo [tab] [--dark] [--nokey|--busy|--error|--empty]`: the document panel.
 /// - `--contrast-probe`: glass over flat backdrops, for contrast measurements.
 /// - `--probe-field <bundle id> [word …] [--select word]`: what the text adapter sees in that app's focused field.
 ///   Prints and exits.
@@ -46,6 +47,8 @@ enum DemoLauncher {
             PopoverDemo.show(dark: dark)
         } else if let what = value(after: "--paragraph-demo") {
             ParagraphDemo.show(what.isEmpty ? "menu" : what, dark: dark)
+        } else if let tab = value(after: "--document-demo") {
+            DocumentDemo.show(tab: DocumentModel.Tab(rawValue: tab) ?? .overview, dark: dark, args: args)
         } else if args.contains("--contrast-probe") {
             ContrastProbe.show()
         } else if args.contains("--demo-popups") {

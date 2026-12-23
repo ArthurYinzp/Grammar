@@ -106,11 +106,11 @@ struct GlassCard: View {
                 .dsKeyLabel("Ignore", kbd: PopupKeyMap.current.glyph(.ignore))
             SuppressMenu(state: state, actions: actions, iconSize: 13)
             Spacer(minLength: 0)
-            if state.pending > 1 {
+            if let all = state.applyAll {
                 Button(action: actions.applyOne) { DSLabel("Apply", kbd: PopupKeyMap.current.glyph(.applyOne)) }.buttonStyle(.dsSecondary)
                     .dsKeyLabel("Apply this fix", kbd: PopupKeyMap.current.glyph(.applyOne))
-                Button(action: actions.applyAll) { DSLabel("Apply all \(state.pending)", kbd: PopupKeyMap.current.glyph(.applyAll)) }.buttonStyle(.dsPrimary)
-                    .dsKeyLabel("Apply all \(state.pending) fixes", kbd: PopupKeyMap.current.glyph(.applyAll))
+                Button(action: actions.applyAll) { DSLabel("Apply all \(all)", kbd: PopupKeyMap.current.glyph(.applyAll)) }.buttonStyle(.dsPrimary)
+                    .dsKeyLabel("Apply all \(all) fixes", kbd: PopupKeyMap.current.glyph(.applyAll))
             } else {
                 Button(action: actions.applyOne) { DSLabel("Apply", kbd: PopupKeyMap.current.glyph(.applyAll)) }.buttonStyle(.dsPrimary)
                     .dsKeyLabel("Apply", kbd: PopupKeyMap.current.glyph(.applyAll))
@@ -220,7 +220,7 @@ final class CardPanel {
     /// Shows `state` under `word` (§5.4: left edge 16 pt left of the word, top 10 pt below it; above the word
     /// when there's no room), or below `field` when there is no word rect (the fallback). Pops in when it
     /// wasn't visible; when it was, it slides to the new position without popping again.
-    /// `makeKey: false` only for the DEBUG `--demo-popups` mode, which must not take the keyboard.
+    /// `makeKey: false`: the keyboard stays with the user's app until a click in the card.
     func show(_ state: CardState, field: CGRect?, word: CGRect? = nil, makeKey: Bool = true) {
         generation += 1
         let gen = generation
@@ -235,7 +235,7 @@ final class CardPanel {
         if !wasVisible {
             panel.alphaValue = 1
             panel.orderFrontRegardless()
-            if makeKey { keys.install { [weak self] in self?.panel.windowNumber ?? -1 } }
+            keys.install { [weak self] in self?.panel.windowNumber ?? -1 }
         }
         if !wasVisible || !appear.shown {
             DispatchQueue.main.async { [weak self] in

@@ -51,20 +51,20 @@ public struct WritingReportsCheck: Check {
             Insight(
                 check: .writingReports,
                 scores: [
-                    .init(id: "writing", name: String(localized: "Writing report"), value: Double(overall),
-                          detail: String(localized: "Local, English-only writing diagnostics")),
+                    .init(id: "writing", name: String(localized: "Writing report"), value: Double(overall)),
                     .init(id: "sentence-variety", name: String(localized: "Sentence variety"), value: Double(varietyScore),
                           detail: String(localized: "\(short) short · \(medium) medium · \(long) long · \(veryLong) very long")),
                     .init(id: "conciseness", name: String(localized: "Conciseness"), value: Double(conciseScore),
-                          detail: String(localized: "\(sticky.count) sticky sentence(s)")),
+                          detail: String(localized: "Sticky sentences: \(sticky.count)")),
                     .init(id: "repetition", name: String(localized: "Repetition"), value: Double(repetitionScore),
-                          detail: String(localized: "\(overused.count) overused word(s), \(echoes.count) repeated phrase(s)")),
+                          detail: String(localized: "Overused words: \(overused.count) · repeated phrases: \(echoes.count)")),
                     .init(id: "phrasing", name: String(localized: "Phrasing"), value: Double(phrasingScore),
-                          detail: String(localized: "\(cliches.count) cliché(s)")),
+                          detail: String(localized: "Clichés: \(cliches.count)")),
                     .init(id: "paragraphs", name: String(localized: "Paragraphs"), value: Double(paragraphScore),
-                          detail: String(localized: "\(longParagraphs.count) long paragraph(s)")),
+                          detail: String(localized: "Long paragraphs: \(longParagraphs.count)")),
                     .init(id: "ai-style-local", name: String(localized: "AI-style signals (local)"),
-                          value: Double(localAIScore), detail: String(localized: "Local style patterns only; not an AI detector."),
+                          value: Double(localAIScore), detail: AIRateScale.estimate,
+                          about: AIRateScale.about,
                           lowerIsBetter: true),
                 ],
                 highlights: highlights,
@@ -227,8 +227,8 @@ public struct WritingReportsCheck: Check {
             let phrases = r.echoes.prefix(4).map { "“\($0.phrase)” ×\($0.count)" }.joined(separator: ", ")
             r.items.append(String(localized: "Repeated phrases:") + " " + phrases)
         }
-        if !r.cliches.isEmpty { r.items.append(String(localized: "\(r.cliches.count) common cliché(s) found.")) }
-        if !r.longParagraphs.isEmpty { r.items.append(String(localized: "\(r.longParagraphs.count) paragraph(s) exceed 120 words.")) }
+        if !r.cliches.isEmpty { r.items.append(String(localized: "Common clichés: \(r.cliches.count)")) }
+        if !r.longParagraphs.isEmpty { r.items.append(String(localized: "Paragraphs over 120 words: \(r.longParagraphs.count)")) }
         r.items.append(String(localized: "Local AI-style signals: \(r.localAIScore)/100. This is a style estimate, not proof."))
 
         r.highlights += r.sticky.prefix(8).map {

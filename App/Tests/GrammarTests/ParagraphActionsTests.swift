@@ -2,6 +2,7 @@ import AppKit
 import Carbon
 import GrammarChecks
 import GrammarCore
+import GrammarServices
 import Testing
 @testable import Grammar
 
@@ -50,6 +51,18 @@ struct ParagraphActionsTests {
         #expect(!actions.isOpen)
     }
 
+    @Test func theAIRateOfAShortParagraphIsOff() {
+        open()
+        #expect(actions.face != .menu(selected: 0), "the AI rate comes first and needs 50 words")
+        actions.run(AIRateAction())
+        #expect(actions.action == nil && client.sent == 0)
+        for _ in 0..<10 {
+            _ = actions.key(kVK_DownArrow)
+            #expect(actions.face != .menu(selected: 0))
+        }
+        actions.close()
+    }
+
     @Test func replacesOnlyTheParagraph() async {
         open()
         await rewrite()
@@ -90,6 +103,66 @@ struct ParagraphActionsTests {
         await task?.value
         #expect(!actions.isOpen)
         #expect(actions.face == .running, "a late answer changes nothing")
+    }
+
+    /// Looks a word up in place of the literature indexes.
+    private final class Index: @unchecked Sendable {
+        private let lock = NSLock()
+        private var _asked = 0, _cancelled = false
+        var fails = true, waits = false
+        var asked: Int { lock.withLock { _asked } }
+        var cancelled: Bool { lock.withLock { _cancelled } }
+        func count(_ word: String) async throws -> WordUsage.Count {
+            lock.withLock { _asked += 1 }
+            if waits {
+                do { try await Task.sleep(for: .seconds(20)) } catch {
+                    lock.withLock { _cancelled = true }
+                    throw error
+                }
+            }
+            if fails { throw ServiceError(message: "No answer") }
+            return .init(source: "OpenAlex", works: 7, scope: "titles")
+        }
+    }
+
+    private func controller(_ index: Index) -> ParagraphActionsController {
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "GrammarTests.paragraph")!)
+        let client = client
+        return ParagraphActionsController(settings: settings, messages: MessagePresenter(settings: settings), client: { client },
+                                          wordUsage: { try await index.count($0) })
+    }
+
+    private func wait(until done: () -> Bool) async {
+        for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test func aFailedLookupCanBePressedAgainAndAnAnswerStays() async {
+        let index = Index(), actions = controller(index)
+        let range = (surface.value as NSString).range(of: paragraph)
+        actions.open(ParagraphTarget(surface: surface, pid: getpid(), text: surface.value, range: range,
+                                     rect: surface.bounds(range, text: surface.value)))
+        actions.run(RewriteAction(.improve))
+        await actions.task?.value
+
+        actions.lookUp("early")
+        await wait { actions.usage["early"] == "No answer" }
+        #expect(actions.usage["early"] == "No answer")
+        index.fails = false
+        actions.lookUp("early")
+        await wait { actions.usage["early"]?.contains("7") == true }
+        #expect(actions.usage["early"]?.contains("OpenAlex") == true && index.asked == 2)
+        actions.lookUp("early")
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(index.asked == 2, "an answer is kept")
+
+        // Leaving the result stops a lookup that still runs.
+        index.waits = true
+        actions.lookUp("home")
+        actions.lookUp("home")
+        await wait { index.asked == 3 }
+        actions.close()
+        await wait { index.cancelled }
+        #expect(index.cancelled && index.asked == 3)
     }
 
     @Test func barSitsLeftOfTheText() {

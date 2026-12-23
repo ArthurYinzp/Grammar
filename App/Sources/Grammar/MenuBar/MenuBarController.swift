@@ -32,6 +32,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let icon: StatusItem
     private let statusLine = NSMenuItem(title: String(localized: "Starting…"), action: nil, keyEquivalent: "")
     private let permissionItem: NSMenuItem
+    /// Nothing can check: leads to Settings › Models.
+    private let modelItem: NSMenuItem
     private let checkItem: NSMenuItem
     private var isChecking = false
     private var observers: Set<AnyCancellable> = []
@@ -44,8 +46,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         self.workspace = workspace
         self.actions = actions
         popover = PopoverPanel(settings: settings, updates: updates)
-        permissionItem = NSMenuItem(title: String(localized: "Grant Accessibility Permission…"), action: #selector(grantAccess), keyEquivalent: "")
-        checkItem = NSMenuItem(title: String(localized: "Proofread Focused Field"), action: #selector(check), keyEquivalent: "")
+        permissionItem = NSMenuItem(title: String(localized: "Allow Accessibility access…"), action: #selector(grantAccess), keyEquivalent: "")
+        modelItem = NSMenuItem(title: String(localized: "Set up a model…"), action: #selector(showModels), keyEquivalent: "")
+        checkItem = NSMenuItem(title: Feature.check.title, action: #selector(check), keyEquivalent: "")
         icon = StatusItem(menu: NSMenu())
         super.init()
         buildMenu(icon.menu)
@@ -65,20 +68,29 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         func add(_ title: String, _ action: Selector, key: String = "") {
             menu.addItem(NSMenuItem(title: title, action: action, keyEquivalent: key))
         }
+        /// One of the app's functions: its own symbol, and its ⌃⌥ shortcut as the menu shows shortcuts.
+        func add(_ feature: Feature, _ action: Selector, key: String) {
+            let item = NSMenuItem(title: feature.title, action: action, keyEquivalent: key)
+            item.keyEquivalentModifierMask = [.control, .option]
+            item.image = NSImage(systemSymbolName: feature.symbol, accessibilityDescription: nil)
+            menu.addItem(item)
+        }
+        checkItem.image = NSImage(systemSymbolName: Feature.check.symbol, accessibilityDescription: nil)
         menu.addItem(statusLine)
         menu.addItem(.separator())
-        menu.addItem(checkItem)
         menu.addItem(permissionItem)
+        menu.addItem(modelItem)
+        menu.addItem(checkItem)
+        add(.rewrite, #selector(paragraphActions), key: "p")
+        add(.document, #selector(documentPanel), key: "d")
+        add(.snippets, #selector(expandSnippet), key: "e")
         menu.addItem(.separator())
-        add(String(localized: "Document Panel (⌃⌥D)"), #selector(documentPanel))
-        add(String(localized: "Paragraph Actions (⌃⌥P)"), #selector(paragraphActions))
-        add(String(localized: "Expand Snippet (⌃⌥E)"), #selector(expandSnippet))
         add(String(localized: "Settings…"), #selector(showSettings), key: ",")
-        add(String(localized: "Welcome Guide…"), #selector(showWelcome))
-        add(String(localized: "What’s New…"), #selector(showWhatsNew))
+        add(String(localized: "Welcome guide…"), #selector(showWelcome))
+        add(String(localized: "What’s new…"), #selector(showWhatsNew))
         if updates.isEnabled { add(UpdateText.checkNow, #selector(checkForUpdates)) }
         menu.addItem(.separator())
-        add(String(localized: "Show Grammar Log"), #selector(showLog))
+        add(String(localized: "Show log"), #selector(showLog))
         #if DEBUG
         menu.addItem(NSMenuItem(title: "Component Gallery (Debug)", action: #selector(showGallery), keyEquivalent: ""))
         #endif
@@ -98,6 +110,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             openGeneral: { [weak self] in self?.actions.settings(.general) },
             openModels: { [weak self] in self?.actions.settings(.models) },
             showUpdate: { [weak self] in self?.actions.update() },
+            grantAccess: { [weak self] in self?.actions.grantAccess() },
             quit: { NSApp.terminate(nil) }))
         // `@Published` sends before the new value is stored: act on the next pass.
         settings.$showInMenuBar.dropFirst().receive(on: DispatchQueue.main)
@@ -148,6 +161,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     // Windows open after the menu has closed.
     @objc private func showSettings() { DispatchQueue.main.async { self.actions.settings(nil) } }
+    @objc private func showModels() { DispatchQueue.main.async { self.actions.settings(.models) } }
     @objc private func showWelcome() { DispatchQueue.main.async { self.actions.welcome() } }
     @objc private func showWhatsNew() { DispatchQueue.main.async { self.actions.whatsNew() } }
     @objc private func checkForUpdates() { DispatchQueue.main.async { self.actions.update() } }
@@ -191,16 +205,16 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     /// The menu's status line, the popover and the icon, from what the models and the front app are now.
     func refresh() {
         permissionItem.isHidden = AccessibilityAccess.isTrusted(prompt: false)
-        let hotkey = settings.hotkey.display
+        modelItem.isHidden = models.usingApple || models.usingCloud
         let deepSeekActive = models.hasDeepSeek && settings.onlineChecksEnabled
         if models.usingApple {
             statusLine.title = deepSeekActive
-                ? String(localized: "Ready · \(AppleModel.displayName) + DeepSeek · \(hotkey)")
-                : String(localized: "Ready · \(AppleModel.displayName) · \(hotkey)")
+                ? String(localized: "Ready · \(AppleModel.displayName) + DeepSeek")
+                : String(localized: "Ready · \(AppleModel.displayName)")
         } else if models.usingCloud {
-            statusLine.title = String(localized: "Ready · \(settings.cloudModel.name) via DeepSeek · \(hotkey)")
+            statusLine.title = String(localized: "Ready · \(settings.cloudModel.name)")
         } else {
-            statusLine.title = String(localized: "\(AppleIntelligence.shortStatus(models.apple)) · add a DeepSeek key in Settings › Models")
+            statusLine.title = AppleIntelligence.shortStatus(models.apple)
         }
         refreshPopover()
     }
@@ -242,8 +256,10 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if p.appBundleID != app?.bundleIdentifier { p.appBundleID = app?.bundleIdentifier }
         if p.appName != app?.localizedName { p.appName = app?.localizedName }
         if p.hotkey != settings.hotkey.display { p.hotkey = settings.hotkey.display }
-        if !AccessibilityAccess.isTrusted(prompt: false) {
-            let s = PopoverStatus(kind: .error, text: String(localized: "Needs Accessibility access · right-click the icon"))
+        let needsAccess = !AccessibilityAccess.isTrusted(prompt: false)
+        if p.needsAccess != needsAccess { p.needsAccess = needsAccess }
+        if needsAccess {
+            let s = PopoverStatus(kind: .error, text: String(localized: "Not ready"))
             if p.status != s { p.status = s }
         }
         // The icon's paused dot is for the frontmost app only (not Grammar's own windows).

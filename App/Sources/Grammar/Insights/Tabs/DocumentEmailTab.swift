@@ -4,120 +4,72 @@ import SwiftUI
 
 extension DocumentPanelView {
     @ViewBuilder var email: some View {
-        section(String(localized: "Email writing & reply"))
-        Text(emailHasContext
-             ? String(localized: "Suggest replies using the other person's email and your notes.")
-             : String(localized: "Polish your draft or paste the email you're replying to for tailored suggestions."))
-            .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
-            .fixedSize(horizontal: false, vertical: true)
-
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("Other person's email / context (optional)")
-                    .font(.system(size: 10, weight: .medium)).foregroundStyle(DS.textSecondary)
+                section(String(localized: "Replying to"))
                 Spacer()
                 if !model.emailContextText.isEmpty {
-                    Button("Clear") { model.emailContextText = "" }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 10))
-                        .foregroundStyle(DS.textSecondary)
+                    Button("Clear") { model.emailContextText = "" }.buttonStyle(.dsLink)
                 }
             }
-            TextEditor(text: $model.emailContextText)
-                .font(.system(size: 11))
-                .scrollContentBackground(.hidden)
-                .frame(minHeight: 56, maxHeight: 110)
-                .padding(4)
-                .background(RoundedRectangle(cornerRadius: 6).fill(DS.group))
+            textBox($model.emailContextText, label: String(localized: "Replying to"), height: 80)
         }
-
-        HStack(spacing: 8) {
+        option(String(localized: "Goal")) {
             Picker("Goal", selection: $model.emailIntent) {
-                ForEach(EmailIntent.allCases) { intent in
-                    Text(intent.title).tag(intent)
-                }
+                ForEach(EmailIntent.allCases) { Text($0.title).tag($0) }
             }
-            .labelsHidden()
-            .controlSize(.small)
-            Picker("Tone", selection: $model.emailTone) {
-                ForEach([Tone.neutral, .formal, .friendly, .direct, .empathetic], id: \.self) { t in
-                    Text(t.title).tag(t)
-                }
-            }
-            .labelsHidden()
-            .controlSize(.small)
         }
-
-        runButton(emailHasContext
-                  ? String(localized: "Suggest replies")
-                  : String(localized: "Suggest wording"),
-                  .emailCompose,
-                  sends: model.hasDeepSeek ? sendsLLM : nil)
+        option(String(localized: "Tone")) {
+            Picker("Tone", selection: $model.emailTone) {
+                ForEach([Tone.neutral, .formal, .friendly, .direct, .empathetic], id: \.self) { Text($0.title).tag($0) }
+            }
+        }
+        runButton(emailHasContext ? String(localized: "Write a reply") : String(localized: "Improve the draft"),
+                  .emailCompose, working: String(localized: "Writing…"))
 
         if !model.emailTips.isEmpty {
-            section(String(localized: "Writing tips"))
-            ForEach(model.emailTips.indices, id: \.self) { i in
-                Label(model.emailTips[i], systemImage: "lightbulb")
-                    .font(.system(size: 11)).foregroundStyle(DS.text)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            section(String(localized: "Tips"))
+            ForEach(model.emailTips.indices, id: \.self) { item(model.emailTips[$0]) }
         }
-
         if !model.emailDrafts.isEmpty {
-            section(String(localized: "Suggested drafts"))
+            section(String(localized: "Drafts"))
             ForEach(model.emailDrafts) { draft in
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(draft.label)
-                            .font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.text)
-                        if !draft.tone.isEmpty {
-                            Text(draft.tone.capitalized)
-                                .font(.system(size: 10)).foregroundStyle(DS.textTertiary)
-                        }
-                        Spacer()
-                        Button("Copy") { model.actions.copy(draft.body) }
-                            .buttonStyle(.ds(.secondary, small: true))
-                        Button("Replace") { model.actions.applyParaphrase(draft.body) }
-                            .buttonStyle(.ds(.primary, small: true))
-                    }
-                    if let subject = draft.subject, !subject.isEmpty {
-                        Text("Subject: \(subject)")
-                            .font(.system(size: 11, weight: .medium)).foregroundStyle(DS.textSecondary)
-                            .textSelection(.enabled)
-                    }
-                    Text(draft.body)
-                        .font(.system(size: 12)).foregroundStyle(DS.text)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(8)
-                .background(RoundedRectangle(cornerRadius: 8).fill(DS.group))
+                version(draft.body, title: draft.label, subject: draft.subject)
             }
         }
 
         DSSeparator().padding(.vertical, 4)
 
         if let e = model.insights[.email] {
-            section(String(localized: "Local email report"))
+            section(String(localized: "Report"))
             ForEach(e.scores.indices, id: \.self) { i in scoreRow(e.scores[i]) }
             if !e.items.isEmpty {
-                section(String(localized: "Email suggestions"))
-                ForEach(e.items.indices, id: \.self) { i in
-                    Label(e.items[i], systemImage: "arrow.up.right")
-                        .font(.system(size: 11)).foregroundStyle(DS.text)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                section(String(localized: "Suggestions"))
+                ForEach(e.items.indices, id: \.self) { item(e.items[$0]) }
             }
             if !e.highlights.isEmpty {
-                section(String(localized: "Where to look"))
+                section(String(localized: "Sentences to review"))
                 highlights(e.highlights)
             }
         } else {
-            Text("This doesn't look like an email. For an email report, check text with a Subject line or both a greeting and a sign-off.")
-                .font(.system(size: 11)).foregroundStyle(DS.textSecondary).fixedSize(horizontal: false, vertical: true)
+            StatusLine(kind: .empty, text: String(localized: "No email found"))
         }
-        Text("Local report stays on this Mac. Reply suggestions run only when you click the button.")
-            .font(.system(size: 10)).foregroundStyle(DS.textTertiary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// Text the model wrote, to copy or to put into the field: drafts and paraphrases.
+    func version(_ text: String, title: String? = nil, subject: String? = nil) -> some View {
+        card {
+            VStack(alignment: .leading, spacing: 6) {
+                if let title { Text(title).font(DS.Font.bodySemibold).foregroundStyle(DS.text) }
+                if let subject, !subject.isEmpty { note(String(localized: "Subject: \(subject)")).textSelection(.enabled) }
+                item(text)
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("Copy") { model.actions.copy(text) }.buttonStyle(.ds(.secondary, small: true))
+                    Button("Replace") { model.actions.applyParaphrase(text) }.buttonStyle(.ds(.primary, small: true))
+                }
+            }
+        }
     }
 
     private var emailHasContext: Bool {

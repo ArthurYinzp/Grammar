@@ -27,15 +27,15 @@ public enum EditFilter {
                 e = c
             }
             return keepParts(of: e, in: chunk) { allowsSerialComma($0, in: chunk, oxford: options.oxfordComma) }
-                .flatMap { filter($0, level: options.level, in: chunk) }
+                .flatMap { filter($0, level: options.level, wording: options.wording, in: chunk) }
         }
     }
 
     /// The edit, or the parts of it that belong to `level`. The diff merges changes one space apart
     /// ("definately has" → "definitely have"), so each part is classified on its own.
-    static func filter(_ edit: Edit, level: CheckLevel, in chunk: String) -> [Edit] {
-        if level == .full { return [edit] }
-        return keepParts(of: edit, in: chunk) { allows($0, level: level, in: chunk) }
+    static func filter(_ edit: Edit, level: CheckLevel, wording: Bool = true, in chunk: String) -> [Edit] {
+        if level == .full, wording { return [edit] }
+        return keepParts(of: edit, in: chunk) { allows($0, level: level, wording: wording, in: chunk) }
     }
 
     /// The edit if `keep` takes all its parts (`Diff` with `merge: false`), otherwise the parts it keeps.
@@ -364,23 +364,22 @@ public enum EditFilter {
     // MARK: Check level
 
     /// True when the edit belongs to `level` (design_code.md §8.2 "Check for"), using `FixClassifier`:
-    /// - full: every edit;
+    /// - full: every edit; without `wording`, what grammar keeps plus punctuation;
     /// - grammar: spelling, grammar and accuracy fixes, plus a repeated-word deletion and punctuation that
     ///   changes a word (an apostrophe); punctuation-only edits and semantic rewrites are dropped;
     /// - spelling: spelling (typos, capitalization), repeated words, and apostrophes inside a word that
     ///   aren't a grammar pair ("dont" → "don't" yes, "its" → "it's" no).
-    public static func allows(_ edit: Edit, level: CheckLevel, in chunk: String) -> Bool {
-        if level == .full { return true }
+    public static func allows(_ edit: Edit, level: CheckLevel, wording: Bool = true, in chunk: String) -> Bool {
+        if level == .full, wording { return true }
         let category = FixClassifier.classify(edit, in: chunk)
         let old = FixClassifier.trimmed(edit.original), new = FixClassifier.trimmed(edit.replacement)
         let wordsOnly = category == .punctuation && wordKey(edit.original) == wordKey(edit.replacement)
         let repeatedWord = FixClassifier.isRepeatedWordDeletion(edit, old: old, new: new, in: chunk)
         switch level {
-        case .full: return true
-        case .grammar:
+        case .full, .grammar:
             switch category {
             case .spelling, .grammar: return true
-            case .punctuation: return !wordsOnly
+            case .punctuation: return level == .full || !wordsOnly
             case .clarity: return repeatedWord
             case .rewrite, .academic, .translation, .tone, .fluency, .inclusive, .readability, .citation, .style, .aiStyle:
                 return false

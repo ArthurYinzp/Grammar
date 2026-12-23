@@ -15,6 +15,8 @@ struct ReviewSessionRuntime {
     var restCheckDue = false
     var valueCheck: DispatchWorkItem?
     var scrollCheck: DispatchWorkItem?
+    /// Every fix so far is done, but DeepSeek's are still to come: the review waits for them, with nothing on screen.
+    var awaitsReview = false
 
     mutating func reset() {
         focusGraceWork?.cancel()
@@ -24,6 +26,7 @@ struct ReviewSessionRuntime {
         lastTextMove = nil
         lastSyncCarried = false
         restCheckDue = false
+        awaitsReview = false
         watcher?.stop()
         watcher = nil
         relayout?.cancel()

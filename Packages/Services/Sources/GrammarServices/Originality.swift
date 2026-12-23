@@ -32,15 +32,19 @@ public struct LiteratureSimilarityCheck: Check {
     }
 
     public func run(_ input: CheckInput) async throws -> CheckOutput {
-        let picks = try await picker.picks(input.text)
+        guard let picks = try await picker.picks(input.text) else { return CheckOutput(failed: 1, sent: 1) }
         var matches: [Match] = []
         var errors = 0
+        // Sentences an index answered for, and whether any of the answers held a paper.
+        var compared = 0, papers = false
         for pick in picks {
             try Task.checkCancellation()
             var candidates: [CitationRecord] = []
+            var answered = false
             for source in sources {
                 do {
                     candidates += try await source.search(pick.query, limit: 5)
+                    answered = true
                 } catch is CancellationError {
                     throw CancellationError()
                 } catch let error as URLError where error.code == .cancelled {
@@ -49,6 +53,8 @@ public struct LiteratureSimilarityCheck: Check {
                     errors += 1
                 }
             }
+            if answered { compared += 1 }
+            if !candidates.isEmpty { papers = true }
             if let best = Self.bestMatch(pick.sentence, in: candidates) {
                 matches.append(Match(sentence: pick.range, record: best.record, overlap: best.overlap))
             }
@@ -56,7 +62,7 @@ public struct LiteratureSimilarityCheck: Check {
         if !picks.isEmpty, !sources.isEmpty, errors == picks.count * sources.count {
             throw ServiceError(message: "The literature indexes didn't answer. Try again later.")
         }
-        return CheckOutput(insights: [Self.insight(matches, picked: picks.count)], sent: 1 + picks.count * sources.count)
+        return CheckOutput(insights: [Self.insight(matches, compared: papers ? compared : 0)], sent: 1 + picks.count * sources.count)
     }
 
     /// The candidate whose title and abstract hold most of the sentence's 4-grams, at the threshold or above.
@@ -67,14 +73,17 @@ public struct LiteratureSimilarityCheck: Check {
             .map { (record: $0.0, overlap: $0.1) }
     }
 
-    static func insight(_ matches: [Match], picked: Int) -> Insight {
-        let share = picked == 0 ? 0 : Double(matches.count) / Double(picked) * 100
+    /// No score when nothing was compared: 0% would say that the text is original.
+    static func insight(_ matches: [Match], compared: Int) -> Insight {
         let link: (CitationRecord) -> String = { r in r.doi.map { "https://doi.org/\($0)" } ?? r.url ?? r.title }
         return Insight(
             check: .similarity,
-            scores: [.init(id: "similarity", name: String(localized: "Similarity"), value: share.rounded(),
-                           detail: String(localized: "\(matches.count) of \(picked) distinctive sentences match a paper's title or abstract"),
-                           lowerIsBetter: true)],
+            scores: compared == 0 ? [] : [
+                .init(id: "similarity", name: String(localized: "Similarity"),
+                      value: (Double(matches.count) / Double(compared) * 100).rounded(),
+                      detail: String(localized: "\(matches.count) of \(compared) distinctive sentences match a paper's title or abstract"),
+                      lowerIsBetter: true),
+            ],
             highlights: matches.map { .init(range: $0.sentence, kind: "match",
                                             note: String(format: "%.0f%% · %@ · %@", $0.overlap * 100, $0.record.title, link($0.record))) },
             items: [String(localized: "Academic literature only (titles and abstracts in OpenAlex and Crossref), not the whole web.")])

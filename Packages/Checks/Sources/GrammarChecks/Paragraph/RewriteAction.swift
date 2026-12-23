@@ -77,35 +77,9 @@ public struct RewriteAction: ParagraphAction {
         + "3 different rewrites, from closest to the original to freest."
 
     public func run(_ paragraph: String, context: CheckContext, client: any JSONCompleting) async throws -> ParagraphActionResult {
-        typealias Rated = (text: String, problems: RewriteVocabulary.Problems)
-        func ask(_ extra: String) async throws -> [Rated] {
-            var out: [Rated] = []
-            for v in try await versions(of: paragraph, context: context, client: client, extra: extra) {
-                out.append((v, await RewriteVocabulary.problems(in: v, original: paragraph, context: context,
-                                                                levels: levels, isWord: isWord)))
-            }
-            return out
+        let best = try await RewriteVocabulary.versions(of: paragraph, context: context, levels: levels, isWord: isWord) {
+            try await versions(of: paragraph, context: context, client: client, extra: $0)
         }
-        let count = RewriteVocabulary.words(in: paragraph).count
-        var best = try await ask("")
-        // One retry that names the words, only when a version has too many of them; the better answer stays.
-        let bad = best.map(\.problems).filter { $0.isTooMany(for: count) }.reduce(RewriteVocabulary.Problems(), +)
-        if !bad.isEmpty {
-            do {
-                let again = try await ask(bad.retryLine)
-                best = best.enumerated().map { i, old in
-                    guard again.indices.contains(i), again[i].problems.weight < old.problems.weight else { return old }
-                    return again[i]
-                }
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                // The first answer stands.
-            }
-        }
-        // A word nobody knows is never offered.
-        var seen = Set<String>()
-        best = best.filter { $0.problems.notWords.isEmpty && seen.insert($0.text).inserted }
         guard !best.isEmpty else { throw ParagraphActionError.noVersion }
         return ParagraphActionResult(versions: best.map(\.text), level: context.level, aboveLevel: best.map(\.problems.aboveLevel),
                                      newTerms: style != .academic ? [] : best.map {

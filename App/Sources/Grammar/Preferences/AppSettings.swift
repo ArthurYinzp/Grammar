@@ -9,9 +9,9 @@ enum PopupStyle: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .card: String(localized: "Glass Card")
-        case .bubble: String(localized: "Anchored Bubble")
-        case .island: String(localized: "Island HUD")
+        case .card: String(localized: "Glass card")
+        case .bubble: String(localized: "Anchored bubble")
+        case .island: String(localized: "Island")
         }
     }
 }

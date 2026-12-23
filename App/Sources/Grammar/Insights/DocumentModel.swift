@@ -16,7 +16,7 @@ final class DocumentModel: ObservableObject {
             case .tone: String(localized: "Tone")
             case .originality: String(localized: "Originality")
             case .citations: String(localized: "Citations")
-            case .reader: String(localized: "Reader & Grade")
+            case .reader: String(localized: "Reader and grade")
             case .rewrite: String(localized: "Rewrite")
             }
         }
@@ -34,7 +34,22 @@ final class DocumentModel: ObservableObject {
         }
     }
 
-    enum Job: String, Hashable { case offline, correctness, tone, reader, rubric, paraphrase, aiRate, originality, citationsFind, emailCompose }
+    enum Job: String, Hashable {
+        case offline, correctness, tone, reader, rubric, paraphrase, aiRate, originality, citationsFind, emailCompose
+
+        /// The insight its button promises.
+        var result: CheckID? {
+            switch self {
+            case .tone: .toneDetect
+            case .reader: .readerReactions
+            case .rubric: .rubric
+            case .paraphrase: .paraphrase
+            case .aiRate: .aiRate
+            case .originality: .similarity
+            case .offline, .correctness, .citationsFind, .emailCompose: nil
+            }
+        }
+    }
 
     struct Actions {
         var run: (Job) -> Void = { _ in }
@@ -45,6 +60,7 @@ final class DocumentModel: ObservableObject {
         var findCitations: (String) -> Void = { _ in }
         var applyParaphrase: (String) -> Void = { _ in }
         var copy: (String) -> Void = { _ in }
+        var openModels: () -> Void = {}
     }
 
     struct AIRiskSentence: Identifiable, Equatable {
@@ -82,7 +98,11 @@ final class DocumentModel: ObservableObject {
     @Published var emailDrafts: [EmailDraftSuggestion] = []
     @Published var emailTips: [String] = []
 
-    func reset(text: String, offset: Int, app: String, isSelection: Bool) {
+    /// What the last text put into the two email fields: anything else in them is the user's.
+    private var emailParts = (draft: "", context: "")
+
+    /// Another text: everything found in the last one goes. `keepsInput`: what the user typed or pasted stays.
+    func reset(text: String, offset: Int, app: String, isSelection: Bool, keepsInput: Bool = false) {
         self.text = text
         self.offset = offset
         self.app = app
@@ -94,8 +114,9 @@ final class DocumentModel: ObservableObject {
         emailDrafts = []
         emailTips = []
         let split = EmailContextSplitter.split(text)
-        emailDraftText = split.draft
-        emailContextText = split.quotedContext
+        if !keepsInput || emailDraftText == emailParts.draft { emailDraftText = split.draft }
+        if !keepsInput || emailContextText == emailParts.context { emailContextText = split.quotedContext }
+        emailParts = (split.draft, split.quotedContext)
     }
 
     /// Sentence-level AI risk list returned directly by DeepSeek.
@@ -125,8 +146,20 @@ final class DocumentModel: ObservableObject {
         aiHighlightHighOnly ? aiRiskSentences.filter { $0.level == .high } : aiRiskSentences
     }
 
+    /// Where the open tab's text goes.
+    var destination: DestinationLine.Destination {
+        if tab == .reports { return .thisMac }
+        guard hasDeepSeek else { return .needsKey }
+        switch tab {
+        case .citations: return .sends(String(localized: "Search uses \(llmProvider), Crossref and OpenAlex"))
+        case .originality:
+            return .sends(DestinationLine.whenRun(llmProvider) + " · " + String(localized: "similarity also uses Crossref and OpenAlex"))
+        default: return .sends(DestinationLine.whenRun(llmProvider))
+        }
+    }
+
     func needsKey(_ job: Job) {
-        errors[job] = String(localized: "Add a DeepSeek key in Settings › Models.")
+        errors[job] = String(localized: "Needs a DeepSeek key")
     }
 
     /// Replaces the suggestions produced by the checks that just ran, keeping every other check's findings.

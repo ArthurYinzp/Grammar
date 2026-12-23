@@ -8,6 +8,12 @@ public struct WordUsage: Sendable {
         public var works: Int
         /// Where the word was looked for.
         public var scope: String
+
+        public init(source: String, works: Int, scope: String) {
+            self.source = source
+            self.works = works
+            self.scope = scope
+        }
     }
 
     public let transport: any HTTPTransport

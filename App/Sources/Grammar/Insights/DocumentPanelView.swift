@@ -32,6 +32,8 @@ struct DocumentPanelView: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            DSSeparator()
+            footer
         }
         .frame(minWidth: 340, minHeight: 420)
         .background(DS.window)
@@ -44,13 +46,14 @@ struct DocumentPanelView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(model.isSelection ? String(localized: "Selection in \(model.app)") : model.app)
-                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(DS.text)
+                    .font(DS.Font.bodySemibold).foregroundStyle(DS.text)
                 Spacer()
                 Button { model.actions.reread() } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.dsGhost).help(String(localized: "Read the field again"))
+                    .buttonStyle(.dsGhost)
+                    .help(String(localized: "Read the field again")).accessibilityLabel(String(localized: "Read the field again"))
             }
             .padding(.top, 26)
-            ScrollView(.horizontal, showsIndicators: false) {
+            ScrollViewReader { tabs in ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(DocumentModel.Tab.allCases) { t in
                         let selected = model.tab == t
@@ -74,13 +77,24 @@ struct DocumentPanelView: View {
                         }
                         .buttonStyle(.plain)
                         .foregroundStyle(selected ? DS.text : DS.textSecondary)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
                 .padding(2)
                 .background(Capsule().fill(DS.control))
             }
+            .onAppear { tabs.scrollTo(model.tab.id, anchor: .center) }
+            .onChange(of: model.tab) { _, tab in withAnimation(DS.Motion.reduceMotion ? nil : .default) { tabs.scrollTo(tab.id, anchor: .center) } }
+            }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
+    /// Under every tab: where its text goes.
+    private var footer: some View {
+        DestinationLine(destination: model.destination, openModels: model.actions.openModels)
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Shared parts
@@ -88,16 +102,15 @@ struct DocumentPanelView: View {
     func scoreRow(_ s: Insight.Score) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(s.name).font(.system(size: 12, weight: .medium)).foregroundStyle(DS.text)
+                Text(s.name).font(DS.Font.small).foregroundStyle(DS.text)
                 Spacer()
-                Text("\(Int(s.value))").font(.system(size: 12, weight: .semibold).monospacedDigit())
+                Text("\(Int(s.value))").font(DS.Font.chip.monospacedDigit())
                     .foregroundStyle(DS.text)
             }
-            DSMeter(value: (s.lowerIsBetter ? 100 - s.value : s.value) / 100)
-            if !s.detail.isEmpty {
-                Text(s.detail).font(.system(size: 11)).foregroundStyle(DS.textSecondary).fixedSize(horizontal: false, vertical: true)
-            }
+            DSMeter(value: s.value / 100)
+            if !s.detail.isEmpty { note(s.detail) }
         }
+        .explained(s.about)
     }
 
     func highlights(_ list: [Insight.Highlight]) -> some View {
@@ -105,40 +118,74 @@ struct DocumentPanelView: View {
             ForEach(list.indices, id: \.self) { i in
                 let h = list[i]
                 Button { model.actions.highlight(h.range) } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(model.snippet(h.range)).font(.system(size: 12)).foregroundStyle(DS.text)
-                            .multilineTextAlignment(.leading)
-                        if !h.note.isEmpty {
-                            Text(h.note).font(.system(size: 11)).foregroundStyle(DS.textSecondary)
+                    card {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.snippet(h.range)).font(DS.Font.body).foregroundStyle(DS.text)
+                                .multilineTextAlignment(.leading)
+                            if !h.note.isEmpty { note(h.note) }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(DS.group))
                 }
                 .buttonStyle(.plain)
-                .help(String(localized: "Show in the field"))
+                .explained(String(localized: "Show in the field"))
             }
         }
     }
 
     func section(_ title: String) -> some View {
-        Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(DS.textSecondary).textCase(.uppercase)
+        Text(title).font(DS.Font.pill).foregroundStyle(DS.textSecondary).accessibilityAddTraits(.isHeader)
+    }
+
+    func note(_ s: String) -> some View {
+        Text(s).font(DS.Font.caption).foregroundStyle(DS.textSecondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// One line of a result.
+    func item(_ s: String) -> some View {
+        Text(s).font(DS.Font.body).foregroundStyle(DS.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+    }
+
+    func card(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous).fill(DS.group))
+    }
+
+    /// A setting of the tab: its label on the left, the control on the right.
+    func option(_ title: String, @ViewBuilder _ control: () -> some View) -> some View {
+        HStack {
+            Text(title).font(DS.Font.body).foregroundStyle(DS.text)
+            Spacer()
+            control().labelsHidden().frame(width: 170)
+        }
+    }
+
+    func textBox(_ text: Binding<String>, label: String, height: CGFloat) -> some View {
+        TextEditor(text: text)
+            .font(DS.Font.body)
+            .scrollContentBackground(.hidden)
+            .frame(height: height)
+            .padding(4)
+            .background(RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous).fill(DS.control))
+            .accessibilityLabel(label)
+    }
+
+    /// Runs a job that sends the text to DeepSeek. Below it, while it runs or when it failed, its state.
+    @ViewBuilder
+    func runButton(_ title: String, _ job: DocumentModel.Job, working: String = String(localized: "Checking…")) -> some View {
+        Button { model.actions.run(job) } label: { DSLabel(title, systemImage: "cloud") }
+            .buttonStyle(.dsPrimary)
+            .disabled(!model.hasDeepSeek || model.busy.contains(job))
+        status([job], working: working)
     }
 
     @ViewBuilder
-    func runButton(_ title: String, _ job: DocumentModel.Job, sends: String?) -> some View {
-        HStack(spacing: 8) {
-            Button(title) { model.actions.run(job) }.buttonStyle(.dsPrimary).disabled(model.busy.contains(job))
-            if model.busy.contains(job) { DSSpinner() }
-        }
-        if let sends {
-            Label(sends, systemImage: "cloud").font(.system(size: 10)).foregroundStyle(DS.textTertiary)
-        }
-        if let e = model.errors[job] {
-            Text(e).font(.system(size: 11)).foregroundStyle(DS.catPunctuation).fixedSize(horizontal: false, vertical: true)
+    func status(_ jobs: [DocumentModel.Job], working: String = String(localized: "Checking…")) -> some View {
+        if jobs.contains(where: model.busy.contains) {
+            StatusLine(kind: .working, text: working)
+        } else if let e = jobs.lazy.compactMap({ model.errors[$0] }).first {
+            StatusLine(kind: .error, text: e)
         }
     }
-
-    var sendsLLM: String { String(localized: "Sends the text to \(model.llmProvider) (\(model.llmName))") }
 }

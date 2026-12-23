@@ -375,16 +375,46 @@ struct CompiledSkillRule: @unchecked Sendable {
     }
 
     private static let articleRE = try! NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}'’\\-])(an?)(\\s+)$", options: [.caseInsensitive])
-    private static let vowelSoundRE = try! NSRegularExpression(
-        pattern: "^(?:[aeio]|u(?!ni(?!n)|s[aeu]|ti|biq|k)|hour|hono|heir)", options: [.caseInsensitive])
+    /// Words that start with a vowel letter and a “y” or “w” sound: a university, a user, a unanimous vote, a European, a one-off.
+    private static let consonantSoundRE = try! NSRegularExpression(pattern: "^(?:eu|ewe|ones?$|once$|oneself$|ouija|"
+        // uni-: not the “un” of unimportant, uninteresting, unidentified, unironic.
+        + "u(?:ni(?!n|m(?!od)|dent|dio|deal|deol|ssu|ron|llu|rrig)|nanim(?!at)|nary$|nesco$"
+        + "|s[aeu]|t[eio]|tah$|biq|r[aeiou]|v|k|gand|fo|lys))")
+    private static let vowelSoundRE = try! NSRegularExpression(pattern: "^(?:[aeiou]|hour|heir|honest|honou?r)")
+    /// Abbreviations read letter by letter although they hold a vowel. Those without one (NHS, HTML) need no list.
+    private static let spelledOut: Set<String> = [
+        "MRI", "FBI", "HIV", "RNA", "LED", "MIT", "MBA", "NIH", "NGO", "MSc", "MEP", "SEO", "SOS", "FDA", "HIIT", "EU", "EUR",
+        "UK", "US", "USA", "USB", "USD", "UN", "UI", "UX", "URL", "URI", "UFO", "UTC", "UCL", "UAE", "UV",
+    ]
+    /// Read as a word by many (“sequel”).
+    private static let ambiguous: Set<String> = ["SQL"]
+    /// Letters whose own name starts with a vowel sound: an F, an MRI, an X-ray.
+    private static let vowelNamed: Set<Character> = ["a", "e", "f", "h", "i", "l", "m", "n", "o", "r", "s", "x"]
 
+    /// Whether “an” goes before `s`. By sound, not by letter: an hour, a user, an MRI, a UK firm.
     static func startsWithVowelSound(_ s: String) -> Bool {
-        let l = s.lowercased()
-        if l.hasPrefix("eu") || l.hasPrefix("one") || l.hasPrefix("once") { return false }
-        return vowelSoundRE.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil
+        let start = s.drop { !$0.isLetter && !$0.isNumber }
+        let digits = start.prefix { $0.isNumber }
+        // eight, eighteen, eighty, eleven
+        if !digits.isEmpty { return digits.hasPrefix("8") || digits == "11" || digits == "18" }
+        let word = String(start.prefix { $0.isLetter })
+        let l = word.lowercased()
+        guard let first = l.first else { return false }
+        if word.count == 1 || isSpelledOut(word) { return vowelNamed.contains(first) }
+        let all = NSRange(location: 0, length: (l as NSString).length)
+        return consonantSoundRE.firstMatch(in: l, range: all) == nil && vowelSoundRE.firstMatch(in: l, range: all) != nil
     }
 
-    /// “an end result” → “a result”: when the new wording needs the other article, the article is part of the fix.
+    private static func isSpelledOut(_ word: String) -> Bool {
+        // MRIs, URLs
+        let w = word.count > 2 && word.hasSuffix("s") ? String(word.dropLast()) : word
+        if spelledOut.contains(w) { return true }
+        // Capitals alone say nothing (a whole text may be in capitals), but no word goes without a vowel.
+        return (2...5).contains(w.count) && w == w.uppercased() && !w.contains { "AEIOUY".contains($0) } && !ambiguous.contains(w)
+    }
+
+    /// “an end result” → “a result”: when the new wording, or one of its alternatives, needs the other article, the article
+    /// is part of the fix and each wording brings its own.
     private static func withArticle(_ m: SkillMatch, in ns: NSString) -> SkillMatch {
         let start = max(0, m.range.location - 12)
         let lead = NSRange(location: start, length: m.range.location - start)
@@ -394,7 +424,7 @@ struct CompiledSkillRule: @unchecked Sendable {
             let first = String(article.prefix(1))
             return first + (startsWithVowelSound(s) ? (first == "A" && article == "AN" ? "N" : "n") : "") + space + s
         }
-        guard startsWithVowelSound(m.replacement) != (article.count == 2) else { return m }
+        guard ([m.replacement] + m.alternatives).contains(where: { startsWithVowelSound($0) != (article.count == 2) }) else { return m }
         let range = NSRange(location: a.range.location, length: NSMaxRange(m.range) - a.range.location)
         return SkillMatch(range: range, original: ns.substring(with: range), replacement: fitted(m.replacement),
                           alternatives: m.alternatives.map(fitted))

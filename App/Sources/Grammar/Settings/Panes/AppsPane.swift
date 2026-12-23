@@ -54,15 +54,15 @@ struct AppsPane: View {
             SettingsGroup {
                 let list = apps
                 if list.isEmpty {
-                    SettingsRow("No apps yet") { EmptyView() }
+                    SettingsEmptyRow("No apps yet")
                     SettingsDivider()
                 }
                 ForEach(list) { app in
-                    appRow(app, subtitle: nil)
+                    appRow(app)
                     SettingsDivider()
                 }
                 SettingsRow("Add an app") {
-                    Button("Add App…") { addApp() }.buttonStyle(.ds(.secondary, small: true))
+                    Button("Add app…") { addApp() }.buttonStyle(.ds(.secondary, small: true))
                 }
             }
 
@@ -72,7 +72,7 @@ struct AppsPane: View {
                 SettingsGroup {
                     ForEach(Array(skippedList.enumerated()), id: \.element.id) { i, app in
                         if i > 0 { SettingsDivider() }
-                        appRow(app, subtitle: settings.skipReason(app.id))
+                        appRow(app, kind: settings.skipReason(app.id))
                     }
                 }
             }
@@ -80,27 +80,20 @@ struct AppsPane: View {
         .task { installedSkipped = await Self.findInstalledSkippedApps() }
     }
 
-    private func appRow(_ app: App, subtitle: String?) -> some View {
-        let mode = settings.appMode(app.id)
+    /// `kind`: why the app is skipped by default ("Password manager"), for the tooltip and VoiceOver.
+    private func appRow(_ app: App, kind: String? = nil) -> some View {
         let defaultMode = settings.defaultMode(app.id)
         // The user's own choice, kept for good; Reset removes it (even when it equals the default now).
         let chosen = settings.appModes[app.id] != nil
         return SettingsRow(leading: {
             HStack(spacing: 10) {
                 AppIcon(bundleID: app.id, name: app.name)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(app.name).font(DS.Font.bodyMedium).foregroundStyle(DS.text).lineLimit(1)
-                    if let subtitle {
-                        HStack(spacing: 2) {
-                            Text(mode == defaultMode ? subtitle : String(localized: "\(subtitle) · default \(defaultMode.title)"))
-                                .font(DS.Font.caption).foregroundStyle(DS.textSecondary).lineLimit(1)
-                            if chosen {
-                                Button("Reset") { settings.resetAppMode(app.id) }
-                                    .buttonStyle(.dsLink)
-                                    .accessibilityLabel("Reset \(app.name) to \(defaultMode.title)")
-                            }
-                        }
-                    }
+                Text(app.name).font(DS.Font.bodyMedium).foregroundStyle(DS.text).lineLimit(1).help(kind ?? "")
+                if kind != nil, chosen {
+                    Button("Reset") { settings.resetAppMode(app.id) }
+                        .buttonStyle(.dsLink)
+                        .help(String(localized: "Default: \(defaultMode.title)"))
+                        .accessibilityLabel("Reset \(app.name) to \(defaultMode.title)")
                 }
             }
         }, control: {
@@ -110,13 +103,13 @@ struct AppsPane: View {
                                                settings.setAppMode($0, bundleID: app.id) } }),
                         options: AppMode.allCases.map { ($0, $0.title) })
         })
-        .accessibilityLabel(subtitle.map { "\(app.name), \($0)" } ?? app.name)
+        .accessibilityLabel(kind.map { "\(app.name), \($0)" } ?? app.name)
     }
 
     /// Add App…: pick an app in Applications; it's listed with its default mode, ready to change.
     private func addApp() {
         let panel = NSOpenPanel()
-        panel.title = String(localized: "Add an App")
+        panel.title = String(localized: "Add an app")
         panel.prompt = String(localized: "Add")
         panel.allowedContentTypes = [.application]
         panel.allowsMultipleSelection = false

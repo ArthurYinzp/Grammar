@@ -59,12 +59,12 @@ enum AppleIntelligence {
         }
     }
 
-    /// The short status of the built-in row (design_code.md §8.3).
-    static func statusText(_ a: AppleModelAvailability, inUse: Bool) -> String {
+    /// Why the built-in model can't check, for its row in Settings; nil when it can.
+    static func problem(_ a: AppleModelAvailability) -> String? {
         switch a {
-        case .available: inUse ? String(localized: "In use") : String(localized: "Built in · no download")
-        case .notEnabled: String(localized: "Turn on Apple Intelligence in System Settings")
-        case .modelNotReady: String(localized: "macOS is still preparing the model")
+        case .available: nil
+        case .notEnabled: String(localized: "Turned off in System Settings")
+        case .modelNotReady: String(localized: "Getting ready")
         case .deviceNotEligible: String(localized: "Not supported on this Mac")
         case .osTooOld: String(localized: "Needs macOS 26")
         }
@@ -73,10 +73,10 @@ enum AppleIntelligence {
     /// A toast or status line for a check that can't run on Apple's model.
     static func notReadyTitle(_ a: AppleModelAvailability) -> String {
         switch a {
-        case .available, .osTooOld: String(localized: "Apple Intelligence needs macOS 26.")
-        case .notEnabled: String(localized: "Apple Intelligence is off.")
-        case .modelNotReady: String(localized: "Apple Intelligence is still getting ready.")
-        case .deviceNotEligible: String(localized: "Apple Intelligence isn't supported on this Mac.")
+        case .available, .osTooOld: String(localized: "Apple Intelligence needs macOS 26")
+        case .notEnabled: String(localized: "Apple Intelligence is off")
+        case .modelNotReady: String(localized: "Apple Intelligence is getting ready")
+        case .deviceNotEligible: String(localized: "Apple Intelligence isn't supported on this Mac")
         }
     }
 

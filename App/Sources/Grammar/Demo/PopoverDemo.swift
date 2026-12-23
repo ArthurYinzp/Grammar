@@ -2,7 +2,7 @@
 import AppKit
 import GrammarCore
 
-/// DEBUG `--popover-demo [--dark] [--use-apple [--apple-model <state>]]`: the menu-bar popover under a fake status item.
+/// DEBUG `--popover-demo [--dark] [--no-access] [--use-apple [--apple-model <state>]]`: the menu-bar popover under a fake status item.
 @MainActor
 enum PopoverDemo {
     private static var panel: PopoverPanel?
@@ -21,6 +21,12 @@ enum PopoverDemo {
         p.model.status = a.isAvailable ? PopoverStatus(kind: .ready, text: "Ready · \(AppleModel.displayName)")
             : PopoverStatus(kind: .error, text: AppleIntelligence.shortStatus(a))
         p.model.balance = "¥110.00"
+        p.model.modelID = AppleIntelligence.id
+        p.model.modelName = "\(AppleModel.displayName) + DeepSeek"
+        if CommandLine.arguments.contains("--no-access") {
+            p.model.needsAccess = true
+            p.model.status = PopoverStatus(kind: .error, text: "Not ready")
+        }
         p.model.appName = "Notes"
         p.model.appBundleID = "com.apple.Notes"
         panel = p

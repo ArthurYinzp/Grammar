@@ -23,28 +23,22 @@ struct WritingPane: View {
                                 options: CheckLevel.allCases.map { ($0, $0.title) })
                 }
                 SettingsDivider()
-                SettingsRow("Improve") {
-                    SettingsSwitch(isOn: $settings.improve, label: "Improve")
+                SettingsRow("Wording suggestions") {
+                    SettingsSwitch(isOn: $settings.improve, label: "Wording suggestions")
                 }
             }
 
-            SettingsGroupHeader("Rewrites and suggestions")
+            SettingsGroupHeader("Rewrites")
             SettingsGroup {
-                SettingsRow(leading: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        SettingsLabel(title: "My English level")
-                        Text(settings.englishLevel?.detail
-                            ?? String(localized: "Rewrites and wording suggestions can stay within your own vocabulary and grammar."))
-                            .font(DS.Font.caption).foregroundStyle(DS.textTertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }, control: {
+                SettingsRow("My English level") {
                     Picker("My English level", selection: $settings.englishLevel) {
                         Text("Not set").tag(EnglishLevel?.none)
                         ForEach(EnglishLevel.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag(EnglishLevel?.some($0)) }
                     }
                     .labelsHidden().frame(width: 110)
-                })
+                    .explained(settings.englishLevel?.detail
+                        ?? String(localized: "Rewrites and wording suggestions stay within this level"))
+                }
             }
 
             SettingsGroupHeader("Style")
@@ -97,10 +91,10 @@ private struct SuppressionsGroup: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SettingsGroupHeader("Muted & ignored")
+            SettingsGroupHeader("Muted and ignored")
             SettingsGroup {
                 if settings.suppressions.isEmpty {
-                    SettingsRow("No muted rules or ignored items") { EmptyView() }
+                    SettingsEmptyRow("Nothing muted")
                 } else {
                     if settings.suppressions.ignoredCount > 0 {
                         SettingsRow("Ignored suggestions (\(settings.suppressions.ignoredCount))") {
@@ -114,38 +108,28 @@ private struct SuppressionsGroup: View {
                     }
                     ForEach(Array(sortedRules.enumerated()), id: \.element) { idx, ruleID in
                         if idx > 0 || settings.suppressions.ignoredCount > 0 { SettingsDivider() }
-                        SettingsRow(leading: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(ruleID).font(DS.Font.body).foregroundStyle(DS.text)
-                                Text("Muted rule").font(DS.Font.caption).foregroundStyle(DS.textTertiary)
-                            }
-                        }, control: {
+                        SettingsRow(ruleID) {
                             Button("Restore") {
                                 var store = settings.suppressions
                                 store.unmuteRule(ruleID)
                                 settings.suppressions = store
                             }
                             .buttonStyle(.ds(.secondary, small: true))
-                        })
+                        }
                     }
                     ForEach(Array(sortedAppCategories.enumerated()), id: \.offset) { idx, item in
                         if idx > 0 || !sortedRules.isEmpty || settings.suppressions.ignoredCount > 0 {
                             SettingsDivider()
                         }
                         let appName = settings.checkedApps[item.bundleID] ?? item.bundleID
-                        SettingsRow(leading: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(item.category.title) in \(appName)").font(DS.Font.body).foregroundStyle(DS.text)
-                                Text("Muted category").font(DS.Font.caption).foregroundStyle(DS.textTertiary)
-                            }
-                        }, control: {
+                        SettingsRow(String(localized: "\(item.category.title) in \(appName)")) {
                             Button("Restore") {
                                 var store = settings.suppressions
                                 store.unmuteCategory(item.category, in: item.bundleID)
                                 settings.suppressions = store
                             }
                             .buttonStyle(.ds(.secondary, small: true))
-                        })
+                        }
                     }
                 }
             }

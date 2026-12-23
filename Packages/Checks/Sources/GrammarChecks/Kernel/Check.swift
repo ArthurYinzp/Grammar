@@ -211,12 +211,6 @@ public struct Finding: Equatable, Sendable {
     public var reviewFix: ReviewFix { ReviewFix(edit: edit, meta: meta) }
 }
 
-extension PersonalDictionary {
-    public func filter(_ findings: [Finding]) -> [Finding] {
-        words.isEmpty ? findings : findings.filter { !protects($0.edit.original) }
-    }
-}
-
 /// What a check says about the text as a whole: the document panel shows it.
 public struct Insight: Equatable, Sendable {
     public struct Score: Equatable, Sendable {
@@ -224,14 +218,19 @@ public struct Insight: Equatable, Sendable {
         public var name: String
         /// 0…100, higher is better unless `lowerIsBetter`.
         public var value: Double
+        /// What was found, next to the score.
         public var detail: String
+        /// What the score means: a tooltip, never on screen.
+        public var about: String
         public var lowerIsBetter: Bool
 
-        public init(id: String, name: String, value: Double, detail: String = "", lowerIsBetter: Bool = false) {
+        public init(id: String, name: String, value: Double, detail: String = "", about: String = "",
+                    lowerIsBetter: Bool = false) {
             self.id = id
             self.name = name
             self.value = value
             self.detail = detail
+            self.about = about
             self.lowerIsBetter = lowerIsBetter
         }
     }

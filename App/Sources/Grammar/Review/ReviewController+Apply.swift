@@ -34,7 +34,7 @@ extension ReviewController {
         // No underlines while the fix goes in: the text moves under them.
         if s.mode == .underlines { hideUnderlinesNow(suspend: true) }
         // A paste fallback hides the island; it takes the keys back when it had them.
-        let islandHadKeys = s.island && island.isKey
+        let islandHadKeys = s.island && island.isKey, cardHadKeys = popup.isKey
         let ok = KeyGuard.shared.holding { Clipboard.shared.holding { write(i, in: &s) } }
         guard ok else {
             continuation.stopMovingOn()
@@ -54,7 +54,7 @@ extension ReviewController {
         guard session?.id == s.id else { return }
         session = s
         guard s.mode == .underlines else {
-            if s.island, !s.list.isDone { showIsland(makeKey: islandHadKeys) } else { showCard() }
+            if s.island, !s.list.isDone { showIsland(makeKey: islandHadKeys) } else { showCard(takesKeys: s.isQuietCard ? cardHadKeys : nil) }
             return
         }
         if s.list.isDone {
@@ -108,13 +108,16 @@ extension ReviewController {
         if s.island { showIsland(makeKey: islandHadKeys) }
     }
 
-    /// ⏎ / Apply all: write every pending fix from the last to the first, so earlier ranges stay valid.
+    /// ⏎ / Apply all: write every pending fix that may go in unseen (`Fix.canAutoApply`) from the last to the first, so
+    /// earlier ranges stay valid. The others stay, and the popup moves on to them. With fewer than two such fixes
+    /// (`FixList.applyAllCount`) it applies the current one.
     /// Neighbouring fixes in one paragraph and one run of formatting go in as one write (`applyAllGroups`,
     /// Optimization A): each write is verified like a single fix, and a long field needs far fewer select +
     /// paste rounds. The review keys are held while it runs (`KeyGuard`); Esc stops it after the current write.
     /// Does not self-trigger a live re-check; only subsequent user typing triggers live recheck.
     func applyAll() {
         guard !applying else { Log.write("apply all: ignored, another apply is still running"); return }
+        guard session?.list.applyAllCount != nil else { applyCurrent(); return }
         applying = true
         defer { applying = false }
         // Carried by paragraph: the fixes that are still pending go in (never a silent no-op).
@@ -131,6 +134,7 @@ extension ReviewController {
         // The user's clipboard goes back once, after the last write, however this function leaves.
         Clipboard.shared.begin()
         defer { Clipboard.shared.end() }
+        let cardUp = popup.isVisible, hadKeys = popup.isKey || island.isKey
         hideUnderlinesNow(suspend: false)
         let surface = s.snapshot.surface, offset = s.scopeLocation
         func grouped(_ s: ReviewSession) -> [FixList.ApplyGroup] {
@@ -233,10 +237,28 @@ extension ReviewController {
             + (left > 0 ? "; \(left) fix(es) in paragraphs that never came back on screen" : ""))
         if stopped, !s.list.isDone {
             // The rest come back once the field has settled.
-            if s.auto { scheduleRelayout(after: 0.3) } else { finish(placeCaret: false) }
+            if s.isQuietCard { showCard(takesKeys: hadKeys) } else if s.auto { scheduleRelayout(after: 0.3) } else { finish(placeCaret: false) }
             return
         }
-        reviewDone()
+        if s.list.isDone { reviewDone() } else { moveOnToTheRest(cardUp: cardUp, hadKeys: hadKeys) }
+    }
+
+    /// After Apply all: the fixes that need the user's own yes. The popup goes to the first of them.
+    private func moveOnToTheRest(cardUp: Bool, hadKeys: Bool) {
+        guard var s = session, let first = s.list.pendingIndices.first else { return }
+        s.list.select(first)
+        session = s
+        if s.mode == .underlines {
+            popup.hide()
+            overlay.current = nil
+            if cardUp, !s.island { continuation.waitToReturn(in: s.snapshot.appLabel) { [weak self] in self?.session != nil } }
+            scheduleRelayout(after: 0.05, suspend: false)
+            if s.island { showIsland(makeKey: hadKeys) }
+        } else if s.island {
+            showIsland(makeKey: hadKeys)
+        } else {
+            showCard(takesKeys: hadKeys)
+        }
     }
 
     /// Takes the underlines off the screen before a write blocks the main thread: `suspend` keeps them for the
@@ -253,6 +275,7 @@ extension ReviewController {
     func write(_ index: Int, in s: inout ReviewSession) -> Bool {
         let e = s.list.fixes[index].edit
         guard writeEdit(e, in: &s) == .written else { return false }
+        s.aiRate?.textEdited(TextChange(range: e.range, replacement: e.replacement))
         s.list.applyOne(at: index)
         writer.record(e, in: &s)
         return true
@@ -265,6 +288,7 @@ extension ReviewController {
         let e = Edit(range: g.range, original: g.original, replacement: g.replacement)
         switch writeEdit(e, in: &s, mayLeaveUntouched: true) {
         case .written:
+            s.aiRate?.textEdited(TextChange(range: e.range, replacement: e.replacement))
             s.list.applyGroup(g)
             writer.record(e, in: &s)
             return .written
@@ -294,16 +318,18 @@ extension ReviewController {
         }
         let a = s.list.appliedCount
         let title = a == 0
-            ? String(localized: "This app didn't accept the change, so nothing was replaced.")
-            : String(localized: "Applied \(a) of \(a + s.list.pendingCount) fixes, then this app didn't accept the next one.")
+            ? String(localized: "This app didn't accept the change")
+            : String(localized: "Applied \(a) of \(a + s.list.pendingCount) fixes. This app didn't accept the next one")
         let frame = s.snapshot.frame
         session = s
-        popup.hide()
+        // The next check finds the same fixes: they don't bring the card back to an app that refuses them.
+        if s.isQuietCard { closeQuietCard() } else { popup.hide() }
+        if s.island { island.hide(animated: false) }
         endSession(placeCaret: false)
         // Neither ⌘V nor the app's Paste menu item reached the field: name the likely cause.
         let detail = outcome == .pasteBlocked
             ? String(localized: "Another app may be catching ⌘V, such as a clipboard manager")
-            : String(localized: "Details: menu › Show Grammar Log")
+            : nil
         messages.toast(.error, title, detail: detail, near: frame)
         return .failed
     }

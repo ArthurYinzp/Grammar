@@ -119,9 +119,11 @@ public enum SuggestionValidator {
 
         let spanStartsSentence = isSentenceStart(at: clean.range.location, in: ns)
         let factIssue = preservesFacts(original: clean.original, replacement: clean.replacement,
-                                       category: category, protectedWords: protectedWords,
-                                       firstTokenIsSentenceStart: spanStartsSentence)
+                                       category: category, firstTokenIsSentenceStart: spanStartsSentence)
         if let factIssue { return .rejected(factIssue) }
+        if !protectedWords.isEmpty, PersonalPhrases(protectedWords).changed(by: clean, in: text) {
+            return .rejected(.personalWordChanged)
+        }
 
         // Returning the original string rather than trusting a stale copy also keeps ranges and text in sync.
         clean.original = ns.substring(with: clean.range)
@@ -154,14 +156,7 @@ public enum SuggestionValidator {
                 return nil
             }
         }
-        if !protectedWords.isEmpty {
-            let origLower = working.original.lowercased()
-            let replLower = working.replacement.lowercased()
-            for word in protectedWords.map({ $0.lowercased() }).filter({ !$0.isEmpty })
-            where containsWord(word, in: origLower) && !containsWord(word, in: replLower) {
-                return nil
-            }
-        }
+        if !protectedWords.isEmpty, PersonalPhrases(protectedWords).changed(by: working, in: text) { return nil }
         working.original = ns.substring(with: working.range)
         return working
     }
@@ -225,12 +220,13 @@ public enum SuggestionValidator {
     /// user's personal vocabulary. Used by paraphrase and paragraph rewrite, where there is no small edit span.
     public static func preservesFacts(original: String, replacement: String,
                                       protectedWords: [String] = []) -> Bool {
-        preservesFacts(original: original, replacement: replacement, category: .rewrite,
-                       protectedWords: protectedWords, firstTokenIsSentenceStart: true) == nil
+        guard preservesFacts(original: original, replacement: replacement, category: .rewrite,
+                             firstTokenIsSentenceStart: true) == nil else { return false }
+        let whole = Edit(range: NSRange(location: 0, length: original.utf16.count), original: original, replacement: replacement)
+        return protectedWords.isEmpty || !PersonalPhrases(protectedWords).changed(by: whole, in: original)
     }
 
     private static func preservesFacts(original: String, replacement: String, category: FixCategory,
-                                       protectedWords: [String],
                                        firstTokenIsSentenceStart: Bool) -> SuggestionIssue? {
         if category == .translation {
             if !preservesTranslationNumbers(original: original, replacement: replacement) {
@@ -271,13 +267,6 @@ public enum SuggestionValidator {
         } else {
             let replacementSet = Set(replacementNames)
             if !originalNames.allSatisfy(replacementSet.contains) { return .properNameChanged }
-        }
-        if !protectedWords.isEmpty {
-            let lower = replacement.lowercased()
-            for word in protectedWords.map({ $0.lowercased() }).filter({ !$0.isEmpty })
-            where containsWord(word, in: original.lowercased()) && !containsWord(word, in: lower) {
-                return .personalWordChanged
-            }
         }
         return nil
     }

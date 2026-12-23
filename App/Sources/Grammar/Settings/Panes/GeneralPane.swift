@@ -16,19 +16,14 @@ struct GeneralPane: View {
                 PopupPreview(style: settings.popupStyle, reasons: settings.explainFixes)
                     .padding(EdgeInsets(top: 0, leading: 14, bottom: 14, trailing: 14))
                 SettingsDivider()
-                SettingsRow(leading: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Apply keys").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
-                        Text("Apply all / Apply one").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
-                    }
-                }, control: {
+                SettingsRow("Apply keys") {
                     HStack(spacing: 8) {
-                        KeyField(glyphs: settings.popupKeys[.applyAll].glyphs)
-                        KeyField(glyphs: settings.popupKeys[.applyOne].glyphs)
+                        KeyField(glyphs: settings.popupKeys[.applyAll].glyphs).explained(PopupAction.applyAll.title)
+                        KeyField(glyphs: settings.popupKeys[.applyOne].glyphs).explained(PopupAction.applyOne.title)
                         Button("Customize…") { model.pane = .shortcuts }
                             .buttonStyle(.ds(.secondary, small: true))
                     }
-                })
+                }
             }
 
             SettingsGroupHeader("App")
@@ -51,8 +46,8 @@ struct GeneralPane: View {
                     SettingsSwitch(isOn: $settings.underlineAsYouType, label: String(localized: "Underline mistakes as I type"))
                 }
                 SettingsDivider()
-                SettingsRow("Show a bar beside the paragraph") {
-                    SettingsSwitch(isOn: $settings.paragraphBar, label: String(localized: "Show a bar beside the paragraph"))
+                SettingsRow("Bar beside the paragraph") {
+                    SettingsSwitch(isOn: $settings.paragraphBar, label: String(localized: "Bar beside the paragraph"))
                 }
             }
 
@@ -71,7 +66,7 @@ struct GeneralPane: View {
                     }
                     SettingsDivider()
                     SettingsRow(updates.available.map(UpdateText.available) ?? String(localized: "Version \(UpdateController.currentVersion)")) {
-                        Button(updates.available == nil ? "Check Now" : "Install…") { model.actions.showUpdate() }
+                        Button(updates.available == nil ? "Check now" : "Install…") { model.actions.showUpdate() }
                             .buttonStyle(.ds(updates.available == nil ? .secondary : .primary, small: true))
                             .disabled(!updates.canCheck)
                     }

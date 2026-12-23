@@ -29,11 +29,15 @@ struct PrivacyPane: View {
                     SettingsRow(leading: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("DeepSeek data retention").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
-                            Text("DeepSeek has no zero-data-retention option and may retain requests you send.")
+                            Text("No zero-retention option: DeepSeek may keep the text you send")
                                 .font(DS.Font.caption).foregroundStyle(DS.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }, control: { EmptyView() })
+                    SettingsDivider()
+                    SettingsRow("Citation and word searches") {
+                        Pill(verbatim: "Crossref, OpenAlex", kind: .brand)
+                    }
                 }
                 SettingsDivider()
                 if updates.isEnabled {
@@ -83,7 +87,7 @@ struct PrivacyPane: View {
 
     private var heroSubtitle: String? {
         if hasOnDemandDeepSeek {
-            return String(localized: "Document panel and paragraph action buttons still send to DeepSeek when you click them.")
+            return String(localized: "The document panel and paragraph actions still use DeepSeek")
         }
         return nil
     }

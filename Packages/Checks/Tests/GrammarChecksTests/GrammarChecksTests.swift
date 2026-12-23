@@ -277,11 +277,23 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
 
     @Test func dictionary() {
         let d = PersonalDictionary.parse("Grammar, Zhongpeng\nCardiff")
-        let edits = [Edit(range: NSRange(location: 0, length: 6), original: "Grammar", replacement: "Mebook"),
-                     Edit(range: NSRange(location: 7, length: 3), original: "teh", replacement: "the")]
-        #expect(d.filter(edits).map(\.original) == ["teh"])
+        let edits = [Edit(range: NSRange(location: 0, length: 7), original: "Grammar", replacement: "Mebook"),
+                     Edit(range: NSRange(location: 8, length: 3), original: "teh", replacement: "the")]
+        #expect(d.filter(edits, in: "Grammar teh").map(\.original) == ["teh"])
         #expect(d.protects("zhongpeng's"))
         #expect(!d.protects("Cardiffian"))
+    }
+
+    @Test func aDictionaryPhraseIsProtectedAsAWhole() {
+        let d = PersonalDictionary.parse("Zhong Peng, open day\nCardiff")
+        #expect(d.words == ["zhong peng", "open day", "cardiff"])
+        let text = "I met Zhong  Peng and Peng at teh open day."
+        let ns = text as NSString
+        func edit(_ s: String, _ r: String, last: Bool = false) -> Edit {
+            Edit(range: ns.range(of: s, options: last ? .backwards : []), original: s, replacement: r)
+        }
+        let kept = d.filter([edit("Peng", "Penguin"), edit("Peng", "Penguin", last: true), edit("teh", "the"), edit("day", "days")], in: text)
+        #expect(kept.map(\.range.location) == [ns.range(of: "Peng", options: .backwards).location, ns.range(of: "teh").location])
     }
 
     @Test func snippets() {
@@ -593,6 +605,29 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         #expect(ai.features.count == AIStyleFeatures.names.count)
         #expect(!ai.reasons.isEmpty)
         #expect(AIStyleSignals.analyse(Self.nonNative).reasons.isEmpty)
+    }
+
+    @Test func aReasonIsNamedOnceAndLeavesRoomForTheNext() throws {
+        let feature = AIStyleModel.Feature(weight: 1, mean: 0, sd: 1, cap: 100)
+        let model = AIStyleModel(features: Dictionary(uniqueKeysWithValues: AIStyleFeatures.names.map { ($0, feature) }),
+                                 bias: 0, some: 2, strong: 5)
+        // Stock words and common AI words share one wording; commas and pairs come after them.
+        let measured: [String: Double] = ["stockWords": 9, "commonAIWords": 8, "commas": 7, "pairs": 6]
+        let values = AIStyleFeatures.names.map { measured[$0] ?? 0 }
+        #expect(model.reasons(values) == ["many words that chat models favor", "many commas", "many paired words (“X and Y”)"])
+    }
+
+    @Test func theJudgeIsNotAskedAboutTextTooShortForARate() async throws {
+        let client = FakeClient { _, _ in #"{"score": 90, "sentences": []}"# }
+        let short = String(repeating: "We met Sam at the station. ", count: 6)
+        // The code counts as no words of prose, so the answer would be thrown away.
+        let mostlyCode = short + "\n`" + String(repeating: "alpha beta gamma ", count: 20) + "`"
+        for text in [short, mostlyCode] {
+            #expect(!AIRateScale.isLongEnough(text))
+            let out = try await AIJudgeCheck(client: client).run(CheckInput(text: text))
+            #expect(out.insights.isEmpty && out.sent == 0)
+        }
+        #expect(client.calls.isEmpty)
     }
 
     @Test(arguments: [

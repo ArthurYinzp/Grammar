@@ -15,6 +15,8 @@ struct ParagraphResultCard: View {
 
     let title: String
     let symbol: String
+    /// While it runs: "Checking…", "Rewriting…".
+    var working = String(localized: "Checking…")
     let original: String
     let face: ParagraphPopupFace
     var note: String?
@@ -34,13 +36,13 @@ struct ParagraphResultCard: View {
             switch face {
             case .menu: EmptyView()
             case .running:
-                HStack(spacing: 8) {
-                    DSSpinner()
-                    Text(String(localized: "Asking \(provider)…")).font(DS.Font.body).foregroundStyle(DS.textSecondary)
+                StatusLine(kind: .working, text: working)
+            case .failed(let why, let retry):
+                if retry {
+                    StatusLine(kind: .error, text: why, actionTitle: String(localized: "Try again"), action: actions.retry)
+                } else {
+                    StatusLine(kind: .empty, text: why)
                 }
-            case .failed(let why):
-                text(why)
-                Button { actions.retry() } label: { DSLabel("Try again") }.buttonStyle(.dsSecondary)
             case .result(let r, let i):
                 if length(r, i) > Self.maxPlain {
                     ScrollView { details(r, i).frame(maxWidth: .infinity, alignment: .leading) }.frame(height: 340)
@@ -49,11 +51,11 @@ struct ParagraphResultCard: View {
                 }
                 if r.versions.indices.contains(i), let level = r.level { text(Self.levelLine(level, above: r.aboveLevel.indices.contains(i) ? r.aboveLevel[i] : [])) }
                 if r.newTerms.indices.contains(i), !r.newTerms[i].isEmpty { newTerms(r.newTerms[i]) }
-                if let note { text(note, symbol: "exclamationmark.triangle") }
+                if let note { StatusLine(kind: .warning, text: note) }
                 if r.versions.indices.contains(i) { buttons }
             }
             DSSeparator()
-            PrivacyLine(text: "\(provider) · \(model)", symbol: "cloud")
+            DestinationLine(destination: .sends("\(provider) · \(model)"))
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16))
         .frame(width: 440, alignment: .leading)
@@ -89,7 +91,7 @@ struct ParagraphResultCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if let s = r.insight { insight(s, quotes: r.versions.isEmpty) }
             if r.versions.indices.contains(i) {
-                if r.insight != nil { heading(String(localized: "In plainer words")) }
+                if r.insight != nil { heading(String(localized: "Rewrite")) }
                 Self.diff(from: original, to: r.versions[i])
                     .font(DS.Font.body)
                     .lineSpacing(DS.bodyLineSpacing)
@@ -104,7 +106,7 @@ struct ParagraphResultCard: View {
                 Text("\(Int(score.value.rounded()))%").font(.system(size: 24, weight: .semibold)).foregroundStyle(DS.text)
                 Text(score.detail).font(DS.Font.small).foregroundStyle(DS.textSecondary)
             }
-            DSMeter(value: score.value / 100)
+            DSMeter(value: score.value / 100).explained(score.about)
         }
         ForEach(s.labels.indices, id: \.self) { i in
             HStack(spacing: 10) {
@@ -140,7 +142,8 @@ struct ParagraphResultCard: View {
     /// The words an academic rewrite added. Pressing one asks a literature index how often it is used.
     private func newTerms(_ words: [String]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            heading(String(localized: "New words: press one to see how often papers use it"))
+            heading(String(localized: "New words · look up in papers online"))
+                .explained(String(localized: "Sends the word to OpenAlex or Crossref to count the papers that use it"))
             Text(words.reduce(AttributedString()) { out, w in
                 var word = AttributedString(w)
                 word.link = URL(string: "grammar-word:" + (w.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
@@ -152,27 +155,21 @@ struct ParagraphResultCard: View {
                 return .handled
             })
             ForEach(words.filter { usage[$0] != nil }, id: \.self) { text("\($0): \(usage[$0] ?? "")") }
-            if !usage.isEmpty {
-                Text("Usage evidence, not proof that a word fits here.").font(DS.Font.small).foregroundStyle(DS.textTertiary)
-            }
         }
     }
 
     static func levelLine(_ level: EnglishLevel, above: [String]) -> String {
-        above.isEmpty ? String(localized: "Written for your level: \(level.rawValue).")
-            : String(localized: "Written for your level: \(level.rawValue). Harder words: \(above.prefix(6).joined(separator: ", ")).")
+        above.isEmpty ? String(localized: "Level \(level.rawValue)")
+            : String(localized: "Level \(level.rawValue) · harder words: \(above.prefix(6).joined(separator: ", "))")
     }
 
     private func heading(_ s: String) -> some View {
         Text(s).font(DS.Font.pill).foregroundStyle(DS.textSecondary)
     }
 
-    private func text(_ s: String, symbol: String? = nil) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if let symbol { Image(systemName: symbol).font(DS.Font.small).accessibilityHidden(true) }
-            Text(s).font(DS.Font.body).lineSpacing(DS.bodyLineSpacing).fixedSize(horizontal: false, vertical: true)
-        }
-        .foregroundStyle(DS.textSecondary)
+    private func text(_ s: String) -> some View {
+        Text(s).font(DS.Font.body).lineSpacing(DS.bodyLineSpacing).foregroundStyle(DS.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The new text with what it adds in color and what it drops struck through.

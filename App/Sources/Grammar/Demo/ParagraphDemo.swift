@@ -2,7 +2,7 @@
 import AppKit
 import GrammarChecks
 
-/// DEBUG `--paragraph-demo [menu|nokey|rewrite|academic|ai] [--dark]`: the paragraph popup with sample content, without the
+/// DEBUG `--paragraph-demo [menu|nokey|rewrite|academic|ai|running|failed] [--dark]`: the paragraph popup with sample content, without the
 /// keyboard.
 @MainActor
 enum ParagraphDemo {
@@ -20,16 +20,20 @@ enum ParagraphDemo {
         switch what {
         case "rewrite":
             content = card("Improve", "sparkles", .init(versions: [new, old + " ", new + " "]),
-                           note: "Replacing may remove bold, italics or links inside this paragraph.")
+                           note: "Replacing may remove bold, italics or links")
         case "academic":
             content = .result(ParagraphResultCard(
                 title: "Academic", symbol: "graduationcap", original: old,
                 face: .result(.init(versions: [new], level: .b2, aboveLevel: [["facilitate"]], newTerms: [["discussed", "facilitate"]]), version: 0),
                 usage: ["facilitate": "26,424 works in Crossref (titles)"], model: "DeepSeek Flash"))
+        case "running", "failed":
+            content = .result(ParagraphResultCard(title: "Improve", symbol: "sparkles", working: "Rewriting…", original: old,
+                                                  face: what == "running" ? .running : .failed("The answer couldn't be read"),
+                                                  model: "DeepSeek Flash"))
         case "ai":
-            let i = Insight(check: .aiRate, scores: [.init(id: "ai-rate", name: "AI rate", value: 64, detail: AIRateScale.band(64) + ". " + AIRateScale.caveat)],
+            let i = Insight(check: .aiRate, scores: [.init(id: "ai-rate", name: "AI rate", value: 64, detail: AIRateScale.detail(64, words: 200), about: AIRateScale.about)],
                             items: ["Stock words such as “crucial” and “delves”."])
-            content = card("AI rate and humanize", "waveform.badge.magnifyingglass", .init(insight: i, versions: [new]))
+            content = card("AI rate", "waveform.badge.magnifyingglass", .init(insight: i, versions: [new]))
         default:
             content = .menu(ParagraphActionMenu(registry: .standard, selected: 0, enabled: what != "nokey"))
         }

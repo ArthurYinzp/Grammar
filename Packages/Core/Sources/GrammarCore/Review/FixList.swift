@@ -9,7 +9,7 @@ import Foundation
 ///
 /// See companion files:
 /// - `FixMeta.swift` (`FixMeta`, `Fix`, `ReviewFix`, `FixStatus`, `FixSource`)
-/// - `FixList+Consolidate.swift` (`consolidateBySentence`, `applyAllGroups`, `applyGroup`)
+/// - `FixList+Consolidate.swift` (`consolidateDependent`, `applyAllGroups`, `applyGroup`)
 /// - `FixList+Live.swift` (`textEdited`, `reconcile`, `mergeAdvanced`, `mergeReview`)
 /// - `FixList+Paragraphs.swift` (`relocate`, `followParagraphs`, parked paragraphs)
 /// - `FixDisplay.swift` (`FixSwap`, `FixDisplay`)
@@ -27,6 +27,8 @@ public struct FixList: Equatable, Sendable {
     /// paragraph returns with identical unique text (see `FixList+Paragraphs.swift`).
     public var parksDeparted = false
     var parked: [ParkedParagraph] = []
+    /// While true (the current fix is on screen), a late review neither replaces nor drops the current fix.
+    public var holdsCurrent = false
 
     /// Builds the list from diff edits against `text`. Edits are sorted; an edit that overlaps the
     /// one before it, lies outside the text, or whose `original` doesn't match the text at its range
@@ -59,6 +61,11 @@ public struct FixList: Equatable, Sendable {
     /// Pending fixes safe for a bulk "apply all". Subjective/high-risk rewrites stay individually confirmable.
     public var autoApplicableIndices: [Int] {
         fixes.indices.filter { fixes[$0].status == .pending && fixes[$0].canAutoApply }
+    }
+    /// How many fixes the popup's main button and key apply at once ("Apply all N"); nil when it applies the current one.
+    public var applyAllCount: Int? {
+        let n = autoApplicableIndices.count
+        return n > 1 ? n : nil
     }
     /// Applied in this session, including fixes that later left the list (`textEdited`, `update`).
     public var appliedCount: Int { retiredApplied + fixes.lazy.filter { $0.status == .applied }.count }
@@ -115,12 +122,11 @@ public struct FixList: Equatable, Sendable {
         return true
     }
 
-    /// Pending fixes in the order Apply all writes them: last to first, so writing one never moves
-    /// the range of a fix still to be written.
+    /// Every pending fix, last to first, so writing one never moves the range of a fix still to be written.
     public func applyAllOrder() -> [Int] { pendingIndices.reversed() }
 
-    /// Applies every pending fix in `applyAllOrder()` and returns the new text. For tests and
-    /// previews; the app writes them one by one so it can stop when the field rejects a write.
+    /// Applies every pending fix in `applyAllOrder()`, also those Apply all leaves for the user, and returns the new
+    /// text. For tests and previews; the app writes `applyAllGroups`.
     @discardableResult
     public mutating func applyAll() -> String {
         for i in applyAllOrder() { applyOne(at: i) }

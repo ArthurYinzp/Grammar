@@ -56,5 +56,6 @@ final class CardContinuation {
         deadline?.cancel()
         deadline = nil
         returning = nil
+        movingOn = nil
     }
 }

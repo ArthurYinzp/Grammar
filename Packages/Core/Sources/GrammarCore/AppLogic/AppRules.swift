@@ -40,14 +40,6 @@ public enum AppCategory: String, CaseIterable, Sendable {
         }
     }
 
-    public var pluralTitle: String {
-        switch self {
-        case .code: String(localized: "Terminals and code editors")
-        case .passwords: String(localized: "Password managers")
-        case .remote: String(localized: "Remote desktops and virtual machines")
-        }
-    }
-
     public var defaultMode: AppMode {
         switch self {
         case .code: .manual

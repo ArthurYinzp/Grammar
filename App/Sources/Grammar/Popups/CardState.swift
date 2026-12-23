@@ -11,6 +11,8 @@ struct CardState: Equatable {
     /// "n of N": the current fix's position among the pending fixes, and the pending count.
     var position: Int
     var pending: Int
+    /// How many fixes "Apply all" writes; nil when the main button applies the current one (`FixList.applyAllCount`).
+    var applyAll: Int?
     /// "On this Mac · Apple Intelligence · 0.8 s", or "DeepSeek · DeepSeek Flash · 0.8 s" in cloud mode.
     var footer: String
     /// A cloud model checked the text: the footer shows a cloud instead of the lock.

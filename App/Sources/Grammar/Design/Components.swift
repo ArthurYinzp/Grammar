@@ -460,7 +460,7 @@ struct StatusCircle: View {
 }
 
 /// Toast: glass capsule, padding 8 × 10, gap 10, 13.5 pt medium, max width 560, wraps to 2 lines.
-/// Optional " · detail" in regular `textSecondary`, optional small primary button.
+/// Titles have no full stop. Optional " · detail" in regular `textSecondary`, optional small primary button.
 struct ToastView: View {
     let kind: MessageKind
     let title: String
@@ -511,7 +511,7 @@ struct PrivacyLine: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: symbol).font(.system(size: 10.5, weight: .medium))
-            Text(text).lineLimit(1)
+            Text(text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
         }
         .font(DS.Font.caption)
         .foregroundStyle(DS.textSecondary)

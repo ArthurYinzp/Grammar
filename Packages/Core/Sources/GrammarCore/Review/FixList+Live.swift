@@ -128,8 +128,10 @@ extension FixList {
             covered.contains { r.location >= $0.location && NSMaxRange(r) <= NSMaxRange($0) }
         }
         let old = current.map { fixes[$0] }
+        let held = holdsCurrent ? old?.edit : nil
+        func isHeld(_ f: Fix) -> Bool { f.status == .pending && f.edit == held }
         var kept = fixes.filter { f in
-            guard f.status == .pending, f.source == source else { return true }
+            guard f.status == .pending, f.source == source, !isHeld(f) else { return true }
             return !(same && inCovered(f.edit.range))
         }
         var added: [Fix] = []
@@ -148,7 +150,7 @@ extension FixList {
                 added.append(f)
                 continue
             }
-            let beatsAll = overlapping.allSatisfy { ConflictArbiter.shouldReplace(candidate: f, existing: kept[$0]) }
+            let beatsAll = overlapping.allSatisfy { !isHeld(kept[$0]) && ConflictArbiter.shouldReplace(candidate: f, existing: kept[$0]) }
             if beatsAll {
                 kept.removeAll { Self.overlaps($0.currentRange, f.edit.range) && $0.status == .pending }
                 added.append(f)

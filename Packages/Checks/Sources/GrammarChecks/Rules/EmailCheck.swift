@@ -35,15 +35,15 @@ public struct EmailCheck: Check {
                 check: .email,
                 scores: [
                     .init(id: "email", name: String(localized: "Email"), value: Double(overall),
-                          detail: String(localized: "A local structure and clarity estimate.")),
+                          about: String(localized: "A local structure and clarity estimate.")),
                     .init(id: "email-structure", name: String(localized: "Structure"), value: Double(structure),
-                          detail: String(localized: "Greeting, subject and sign-off")),
+                          about: String(localized: "Greeting, subject and sign-off")),
                     .init(id: "email-clarity", name: String(localized: "Clarity"), value: Double(clarity),
-                          detail: String(localized: "Sentence length and readability")),
+                          about: String(localized: "Sentence length and readability")),
                     .init(id: "email-action", name: String(localized: "Action"), value: Double(action),
-                          detail: String(localized: "Whether the next step is clear")),
+                          about: String(localized: "Whether the next step is clear")),
                     .init(id: "email-tone", name: String(localized: "Tone"), value: Double(tone),
-                          detail: String(localized: "Urgency and potential friction")),
+                          about: String(localized: "Urgency and potential friction")),
                 ],
                 labels: [.init(name: String(localized: "Email"), weight: 1)],
                 highlights: highlights,
@@ -122,7 +122,7 @@ public struct EmailCheck: Check {
         let bodyText = ns.substring(with: body)
         let bodyReadable = ReadabilityCheck.analyse(bodyText)
         if !bodyReadable.longSentences.isEmpty {
-            r.items.append(String(localized: "\(bodyReadable.longSentences.count) long sentence(s) found; consider splitting the hardest ones."))
+            r.items.append(String(localized: "Long sentences to split: \(bodyReadable.longSentences.count)"))
         }
         r.highlights += bodyReadable.longSentences.prefix(8).map {
             .init(range: NSRange(location: body.location + $0.location, length: $0.length),

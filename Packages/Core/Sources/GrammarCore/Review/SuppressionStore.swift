@@ -2,15 +2,16 @@ import CryptoKit
 import Foundation
 
 /// Privacy-preserving, persistent 4-level suppression store (modeled on Grammarly's feedback model):
-/// 1. **Ignore once** — SHA-256 fingerprint of a narrow local context window (±32 UTF-16 units), original,
-///    and replacement. Editing elsewhere in a long sentence will not resurrect the ignored suggestion,
-///    and **no plaintext user prose is persisted**.
+/// 1. **Ignore once** — `IgnoredFixes`: the change and the words around it as salted hashes. Typing on in the sentence
+///    will not resurrect the ignored suggestion, and **no plaintext user prose is persisted**.
 /// 2. **Mute rule** — disables a specific `ruleID` globally ("Turn off suggestions like this").
 /// 3. **Mute category in app** — disables a `FixCategory` within a specific app bundle ID (e.g. Clarity in Slack).
 /// 4. **Add to dictionary** — handled by `PersonalDictionary` alongside this store.
 public struct SuppressionStore: Codable, Equatable, Sendable {
     public var instanceCapacity: Int
-    /// FIFO-ordered SHA-256 hashes of ignored instances.
+    private var ignored = IgnoredFixes()
+    /// Ignored instances stored before `IgnoredFixes` (SHA-256 of the change with 32 UTF-16 units on each side), oldest
+    /// first. Still honoured, never added to.
     public private(set) var ignoredOrder: [String] = []
     /// O(1) lookup index mirroring `ignoredOrder` (derived on decode, not serialized).
     private var ignoredSet: Set<String> = []
@@ -22,7 +23,7 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
     private static let windowRadius = 32
 
     private enum CodingKeys: String, CodingKey {
-        case instanceCapacity, ignoredOrder, mutedRules, mutedCategoriesByApp
+        case instanceCapacity, ignored, ignoredOrder, mutedRules, mutedCategoriesByApp
     }
 
     public init(instanceCapacity: Int = 1000) {
@@ -32,6 +33,7 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         instanceCapacity = max(50, try c.decodeIfPresent(Int.self, forKey: .instanceCapacity) ?? 1000)
+        ignored = try c.decodeIfPresent(IgnoredFixes.self, forKey: .ignored) ?? IgnoredFixes()
         ignoredOrder = try c.decodeIfPresent([String].self, forKey: .ignoredOrder) ?? []
         ignoredSet = Set(ignoredOrder)
         mutedRules = try c.decodeIfPresent(Set<String>.self, forKey: .mutedRules) ?? []
@@ -39,29 +41,32 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
     }
 
     public var isEmpty: Bool {
-        ignoredOrder.isEmpty && mutedRules.isEmpty && mutedCategoriesByApp.isEmpty
+        ignoredCount == 0 && mutedRules.isEmpty && mutedCategoriesByApp.isEmpty
     }
 
-    public var ignoredCount: Int { ignoredOrder.count }
+    public var ignoredCount: Int { ignoredOrder.count + ignored.count }
 
     // MARK: - Ignore once
 
     public mutating func ignoreInstance(_ edit: Edit, in text: String) {
-        guard let hash = Self.fingerprint(edit, in: text), ignoredSet.insert(hash).inserted else { return }
-        ignoredOrder.append(hash)
-        if ignoredOrder.count > instanceCapacity {
-            let drop = ignoredOrder.count - instanceCapacity
-            for old in ignoredOrder.prefix(drop) { ignoredSet.remove(old) }
+        ignored.insert(edit, in: text)
+        let extra = ignoredCount - instanceCapacity
+        if extra > 0 {
+            let drop = min(extra, ignoredOrder.count)
+            ignoredSet.subtract(ignoredOrder.prefix(drop))
             ignoredOrder.removeFirst(drop)
+            ignored.keepLast(instanceCapacity)
         }
     }
 
     public func isInstanceIgnored(_ edit: Edit, in text: String) -> Bool {
+        if ignored.contains(edit, in: text) { return true }
         guard !ignoredSet.isEmpty, let hash = Self.fingerprint(edit, in: text) else { return false }
         return ignoredSet.contains(hash)
     }
 
     public mutating func clearIgnoredInstances() {
+        ignored.removeAll()
         ignoredOrder.removeAll()
         ignoredSet.removeAll()
     }
@@ -108,6 +113,7 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
     }
 
     public mutating func resetAll() {
+        ignored.removeAll()
         ignoredOrder.removeAll()
         ignoredSet.removeAll()
         mutedRules.removeAll()
@@ -129,7 +135,7 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
         return false
     }
 
-    // MARK: - Fingerprinting (no plaintext stored)
+    // MARK: - Fingerprint of the older entries (no plaintext stored)
 
     static func fingerprint(_ edit: Edit, in text: String) -> String? {
         let ns = text as NSString

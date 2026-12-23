@@ -289,7 +289,17 @@ final class ParagraphGutterController {
     private func open(at snap: FieldSnapshot) {
         let surfaceSnapshot = surfaceHub.capture(element: snap.element, surface: snap.surface,
                                                  pid: snap.pid, text: snap.text)
-        guard let t = locate(surfaceSnapshot) else { return }
+        guard let t = locate(surfaceSnapshot) else {
+            let miss = surfaceSnapshot.selection.map {
+                ParagraphLocator.find(at: $0.location, in: snap.text, code: code.text == snap.text ? code.blocks : [])
+            }
+            guard case .failure(let why)? = miss else {
+                messages.showSnapshotError(AXError2.noText, appName: nil)
+                return
+            }
+            messages.toast(.info, why.title, near: snap.frame)
+            return
+        }
         menu.open(ParagraphTarget(surface: t.surface, pid: t.pid, text: t.text, range: t.range, rect: t.rect ?? snap.frame))
     }
 }
@@ -350,10 +360,10 @@ final class ParagraphBarPanel {
 
         override init(frame: NSRect) {
             super.init(frame: frame)
-            toolTip = String(localized: "Paragraph actions (⌃⌥P)")
+            toolTip = Feature.rewrite.title + " ⌃⌥P"
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
-            setAccessibilityLabel(String(localized: "Paragraph actions"))
+            setAccessibilityLabel(Feature.rewrite.title)
         }
 
         required init?(coder: NSCoder) { nil }

@@ -39,6 +39,8 @@ final class ParagraphActionsController {
     private(set) var note: String?
     /// Academic words of the shown result the user looked up: word → what the literature index answered.
     private(set) var usage: [String: String] = [:]
+    /// Lookups that run or were answered. A failed one leaves, so pressing the word again asks again.
+    private var lookups: [String: Task<Void, Never>] = [:]
     private let wordUsage: @Sendable (String) async throws -> WordUsage.Count
     private(set) var task: Task<Void, Never>?
     private var runID: UInt64 = 0
@@ -70,7 +72,7 @@ final class ParagraphActionsController {
         activeProvider = nil
         activeModel = nil
         note = nil
-        face = .menu(selected: 0)
+        face = .menu(selected: registry.actions.firstIndex { $0.unavailable(for: t.paragraph) == nil } ?? 0)
         draw()
     }
 
@@ -91,12 +93,15 @@ final class ParagraphActionsController {
         runID &+= 1
         task?.cancel()
         task = nil
+        lookups.values.forEach { $0.cancel() }
+        lookups = [:]
+        usage = [:]
     }
 
     // MARK: Actions
 
     func run(_ a: any ParagraphAction) {
-        guard let t = target, let client = client() else { return }
+        guard let t = target, let client = client(), a.unavailable(for: t.paragraph) == nil else { return }
         stop()
         let currentRunID = runID
         action = a
@@ -104,7 +109,6 @@ final class ParagraphActionsController {
         let resolvedModel = modelName()
         activeModel = resolvedModel.isEmpty ? settings.dualModel.name : resolvedModel
         note = nil
-        usage = [:]
         face = .running
         draw()
         let context = settings.checkContext, paragraph = t.paragraph
@@ -114,7 +118,7 @@ final class ParagraphActionsController {
             do {
                 face = .result(try await a.run(paragraph, context: context, client: client), version: 0)
             } catch {
-                face = .failed(error.localizedDescription)
+                face = .failed(error.localizedDescription, retry: error as? ParagraphActionError != .tooShort)
             }
             guard let self, !Task.isCancelled, self.runID == currentRunID, self.target != nil else { return }
             if case .result(let r, _) = face, !r.versions.isEmpty { self.note = self.warning(t) }
@@ -125,28 +129,31 @@ final class ParagraphActionsController {
 
     /// How often a word the rewrite added is used in scholarly works. Sends that one word, only when it is pressed.
     func lookUp(_ word: String) {
-        guard usage[word] == nil else { return }
+        guard lookups[word] == nil else { return }
         usage[word] = String(localized: "Looking up…")
         draw()
         let id = runID, wordUsage = wordUsage
-        Task { @MainActor [weak self] in
+        lookups[word] = Task { @MainActor [weak self] in
             let answer: String
+            var failed = false
             do {
                 let c = try await wordUsage(word)
                 answer = String(localized: "\(c.works.formatted()) works in \(c.source) (\(c.scope))")
             } catch {
                 answer = error.localizedDescription
+                failed = true
             }
-            guard let self, self.runID == id, self.target != nil else { return }
+            guard let self, !Task.isCancelled, self.runID == id, self.target != nil else { return }
+            if failed { self.lookups[word] = nil }
             self.usage[word] = answer
             self.draw()
         }
     }
 
     private func warning(_ t: ParagraphTarget) -> String? {
-        if t.holdsObject { return String(localized: "This paragraph holds a mention or an attachment. Copy the text instead of replacing it.") }
+        if t.holdsObject { return String(localized: "Copy only: the paragraph holds a mention or an attachment") }
         if !t.surface.isOneTextRun(t.range, text: t.text) {
-            return String(localized: "Replacing may remove bold, italics or links inside this paragraph.")
+            return String(localized: "Replacing may remove bold, italics or links")
         }
         return nil
     }
@@ -169,7 +176,7 @@ final class ParagraphActionsController {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(v, forType: .string)
         close()
-        messages.toast(.success, String(localized: "Copied."), near: nil)
+        messages.toast(.success, String(localized: "Copied"), near: nil)
     }
 
     private var version: String? {
@@ -181,7 +188,7 @@ final class ParagraphActionsController {
     func replace() {
         guard let t = target, let new = version, !t.holdsObject else { return }
         guard mayWrite(t.pid), t.surface.text() == t.text else {
-            note = String(localized: "The text changed since the list was opened, so nothing was replaced. Copy this version, or open the list again.")
+            note = String(localized: "Not replaced: the text has changed")
             return draw()
         }
         let edit = Edit(range: t.range, original: t.paragraph, replacement: new).anchored(in: t.text)
@@ -198,9 +205,9 @@ final class ParagraphActionsController {
             let expectedAfterWrite = (t.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
             onReplaced?(t.pid, t.surface.anchor, t.surface, expectedAfterWrite)
             close()
-            messages.toast(.success, String(localized: "Paragraph replaced."), detail: String(localized: "⌘Z undoes in the app"), near: t.surface.frame())
+            messages.toast(.success, String(localized: "Replaced"), near: t.surface.frame())
         } else {
-            note = String(localized: "This app didn't accept the change. Copy this version instead.")
+            note = String(localized: "This app didn't accept the change")
             draw()
         }
     }
@@ -216,9 +223,15 @@ final class ParagraphActionsController {
             let n = registry.actions.count
             guard n > 0 else { return false }
             let safe = registry.actions.indices.contains(i) ? i : 0
+            /// The next action that can do something with this paragraph.
+            func step(_ by: Int) -> Int {
+                (1...n).lazy.map { (safe + $0 * by) % n }.first {
+                    registry.actions[$0].unavailable(for: target?.paragraph ?? "") == nil
+                } ?? safe
+            }
             switch code {
-            case kVK_DownArrow: face = .menu(selected: (safe + 1) % n); draw()
-            case kVK_UpArrow: face = .menu(selected: (safe + n - 1) % n); draw()
+            case kVK_DownArrow: face = .menu(selected: step(1)); draw()
+            case kVK_UpArrow: face = .menu(selected: step(n - 1)); draw()
             case kVK_Return, kVK_ANSI_KeypadEnter: run(registry.actions[safe])
             default: return false
             }
@@ -253,7 +266,7 @@ final class ParagraphActionsController {
     private func content(_ t: ParagraphTarget) -> ParagraphPopupContent {
         switch face {
         case .menu(let selected):
-            return .menu(ParagraphActionMenu(registry: registry, selected: selected, enabled: client() != nil,
+            return .menu(ParagraphActionMenu(registry: registry, selected: selected, enabled: client() != nil, paragraph: t.paragraph,
                                              provider: providerName(),
                                              run: { [weak self] in self?.run($0) },
                                              configureModel: { [weak self] in self?.close(); self?.onOpenModels?() }))
@@ -262,6 +275,7 @@ final class ParagraphActionsController {
             let fallbackModel = modelName()
             let model = activeModel ?? (fallbackModel.isEmpty ? settings.dualModel.name : fallbackModel)
             return .result(ParagraphResultCard(title: action?.title ?? "", symbol: action?.symbol ?? "sparkles",
+                                               working: action?.group == .rewrite ? String(localized: "Rewriting…") : String(localized: "Checking…"),
                                                original: t.paragraph, face: face, note: note, usage: usage, canReplace: !t.holdsObject,
                                                provider: provider,
                                                model: model,

@@ -1,4 +1,5 @@
 import AppKit
+@testable import GrammarChecks
 import GrammarCore
 import Testing
 @testable import Grammar
@@ -98,7 +99,7 @@ struct ReviewControllerTests {
         let snap = FieldSnapshot(surface: surface, pid: getpid(), text: text, selection: nil, frame: surface.frame())
         return review.open(ReviewSession(snapshot: snap, scopeLocation: 0, island: island, fieldText: text, basis: text,
                                          list: FixList(text: text, edits: edits), modelName: "Test", cloudProvider: nil,
-                                         checkDuration: 0, liveEligible: live,
+                                         liveEligible: live,
                                          pipeline: CheckPipeline(client: UnusedCorrector()), auto: auto), live: live)
     }
 
@@ -301,13 +302,173 @@ struct ReviewControllerTests {
         #expect(!review.popup.isVisible)
     }
 
-    @Test func autoFallbackReviewEndsWhenLastFixIsApplied() {
+    // MARK: The automatic card (no text positions)
+
+    private func openQuietCard() throws -> Int {
         surface.noBounds = true
-        open(live: false, auto: true)
-        #expect(review.session?.mode == .fallback)
+        return try #require(open(live: true, auto: true))
+    }
+
+    @Test func theAutomaticCardLeavesTheKeyboardAlone() throws {
+        _ = try openQuietCard()
+        #expect(review.session?.isQuietCard == true && review.session?.live == true)
+        #expect(review.popup.isVisible && !review.popup.isKey)
+        review.moveCurrent(forward: true)
+        #expect(!review.popup.isKey)
         review.applyAll()
-        #expect(review.session == nil)
+        #expect(surface.value == "😀 I have an apple and he goes home.")
+        #expect(!review.popup.isVisible && review.session != nil, "it waits for the next check")
+        review.cancel()
+    }
+
+    @Test func theAutomaticCardStaysPutWhileTyping() throws {
+        surface.value += "\nMore text"
+        _ = try openQuietCard()
+        for c in " here" {
+            surface.value.append(c)
+            #expect(review.syncLive())
+            #expect(review.popup.isVisible)
+        }
+        #expect(review.session?.list.pendingCount == 3)
+        review.cancel()
+    }
+
+    @Test func aClosedAutomaticCardComesBackOnlyForANewFix() throws {
+        let id = try openQuietCard()
+        review.closeCard()
+        #expect(!review.popup.isVisible && review.session?.id == id)
+        surface.value += " More"
+        #expect(review.syncLive())
         #expect(!review.popup.isVisible)
+        // Also not when the review is opened again on the same fixes.
+        review.cancel()
+        let next = try #require(open(live: true, auto: true))
+        #expect(!review.popup.isVisible)
+        let text = surface.value, r = (text as NSString).range(of: "home")
+        review.merge(into: next, why: "test") {
+            $0.list.mergeReview([ReviewFix(edit: Edit(range: r, original: "home", replacement: "back home"), category: .clarity, reason: "")],
+                                source: .checks, checked: text, covered: [])
+        }
+        #expect(review.popup.isVisible && !review.popup.isKey)
+        #expect(review.session?.list.currentFix?.edit.original == "home")
+        review.cancel()
+    }
+
+    @Test func escOnTheAutomaticCardMutesTheField() throws {
+        var muted: TextSurface?
+        review.onDismissed = { muted = $0 }
+        _ = try openQuietCard()
+        review.handleKey(53)
+        #expect(muted === surface && review.session == nil)
+    }
+
+    // MARK: Apply all and what it leaves
+
+    @Test func applyAllLeavesTheFixesThatNeedAYes() throws {
+        settings.popupStyle = .card
+        let id = try #require(open())
+        let text = surface.value, r = (text as NSString).range(of: "home")
+        review.merge(into: id, why: "test") {
+            $0.list.mergeReview([ReviewFix(edit: Edit(range: r, original: "home", replacement: "back"), category: .rewrite, reason: "", canAutoApply: false)],
+                                source: .checks, checked: text, covered: [])
+        }
+        #expect(review.session?.list.pendingCount == 4 && review.session?.list.applyAllCount == 3)
+        review.applyAll()
+        #expect(surface.value == "😀 I have an apple and he goes home.")
+        #expect(review.session?.list.currentFix?.edit.replacement == "back")
+        review.applyAll()
+        #expect(surface.value == "😀 I have an apple and he goes back.", "⏎ applies the one shown")
+        #expect(review.session == nil)
+    }
+
+    @Test func aiMarksMoveWithEveryAppliedFix() throws {
+        surface.value = "I has a apple. This sentence reads robotic. Then he go home."
+        let id = try #require(open(live: true))
+        let ns = surface.value as NSString
+        let marked = "This sentence reads robotic.", last = "Then he go home."
+        review.merge(into: id, why: "test") {
+            $0.aiRate = AIRateNote(score: 70, sentences: [marked, last], highlights: [marked, last].map {
+                .init(range: ns.range(of: $0), sentence: $0, level: .high, score: 70)
+            })
+        }
+        review.applyCurrent()
+        func shown() -> [String] {
+            review.session?.aiRate?.highlights.map { (surface.value as NSString).substring(with: $0.range) } ?? []
+        }
+        #expect(surface.value.hasPrefix("I have a apple.") && shown() == [marked, last])
+        review.applyAll()
+        #expect(surface.value == "I have an apple. This sentence reads robotic. Then he goes home.")
+        #expect(review.session == nil || shown() == [marked], "a sentence that changed loses its mark")
+        review.cancel()
+    }
+
+    // MARK: Late findings
+
+    /// A review that is still to be joined by `cloud`.
+    private func follow(_ id: Int, asked: Bool = true, unfinished: (() -> Void)? = nil) -> AsyncStream<ChecksController.Found?>.Continuation {
+        let (stream, late) = AsyncStream<ChecksController.Found?>.makeStream()
+        checks.follow(.init(text: surface.value, within: nil, field: surface.value, scopeLocation: 0, surface: surface),
+                      target: .forReview(review, session: id),
+                      found: Task { for await f in stream { return f }; return nil }, localShown: true, asked: asked,
+                      onUnfinished: unfinished)
+        return late
+    }
+
+    private func found(_ fixes: [ReviewFix], failed: Int = 0) -> ChecksController.Found {
+        (fixes, CheckRunner.Result(findings: [], insights: [], covered: [], errors: [:], sent: 1, failed: failed))
+    }
+
+    private func settle(_ done: () -> Bool) async {
+        for _ in 0..<200 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+    }
+
+    @Test func lateFindingsJoinWithoutMovingTheUser() async throws {
+        settings.popupStyle = .card
+        let id = try #require(open())
+        review.openCard(on: 1, word: surface.bounds(edits[1].range, text: surface.value)!)
+        var told = 0
+        let late = follow(id) { told += 1 }
+        #expect(checks.isFollowing)
+        let r = (surface.value as NSString).range(of: "I")
+        var fix = ReviewFix(edit: Edit(range: r, original: "I", replacement: "We"), category: .clarity, reason: "")
+        fix.isRemote = true
+        late.yield(found([fix], failed: 1))
+        await settle { !checks.isFollowing }
+        #expect(review.session?.list.pendingCount == 4)
+        #expect(review.session?.list.currentFix?.edit == edits[1] && review.popup.isVisible)
+        #expect(told == 1, "part of the answer is missing")
+        review.cancel()
+    }
+
+    @Test func aReviewWaitsForFindingsStillToCome() async throws {
+        let id = try #require(open())
+        let late = follow(id)
+        review.applyAll()
+        #expect(review.session?.id == id && !review.popup.isVisible, "nothing left to do, but DeepSeek is still at it")
+        late.yield(found([]))
+        await settle { review.session == nil }
+        #expect(review.session == nil)
+    }
+
+    @Test func anAnswerHasADeadline() async {
+        let slow = Task<Int, Error> { try await Task.sleep(for: .seconds(30)); return 1 }
+        guard case .late = await ChecksController.answer(of: slow, by: .now + .milliseconds(20)) else { Issue.record("not late"); return }
+        guard case .answered(2) = await ChecksController.answer(of: Task { 2 }, by: .now + .seconds(5)) else { Issue.record("no answer"); return }
+        let broken = Task<Int, Error> { throw URLError(.notConnectedToInternet) }
+        guard case .failed = await ChecksController.answer(of: broken, by: .now + .seconds(5)) else { Issue.record("not failed"); return }
+    }
+
+    @Test func theSameDeepSeekFailureIsToldOnce() {
+        var n = CloudFailureNotice()
+        func auto(_ id: String = "key") -> Bool { n.shouldShow(identity: id, balance: nil, asked: false) }
+        #expect(auto())
+        #expect(!auto())
+        let asked = n.shouldShow(identity: "key", balance: nil, asked: true)
+        #expect(asked, "⌃⌥G always says it")
+        #expect(!auto())
+        #expect(auto("another key"))
+        n.requestSucceeded()
+        #expect(auto("another key"))
     }
 
     @Test func mergeInFallbackModeKeepsSessionAliveWhenCurrentFixChanges() throws {
@@ -342,7 +503,7 @@ struct ReviewControllerTests {
         list.mergeReview([f1, f2], source: .checks, checked: text, covered: [NSRange(location: 0, length: ns.length)])
         let snap = FieldSnapshot(surface: surface, pid: getpid(), text: text, selection: nil, frame: surface.frame())
         let s = ReviewSession(snapshot: snap, scopeLocation: 0, island: false, fieldText: text, basis: text,
-                              list: list, modelName: "Test", cloudProvider: nil, checkDuration: 0.1,
+                              list: list, modelName: "Test", cloudProvider: nil,
                               liveEligible: false, pipeline: CheckPipeline(client: UnusedCorrector()), auto: false)
         _ = review.open(s, live: false)
         review.muteCurrentRule()
@@ -381,9 +542,9 @@ struct AppSettingsTests {
         defer { defaults.removePersistentDomain(forName: "GrammarSettingsTests") }
         let s = AppSettings(defaults: defaults)
         #expect(!s.improve)
-        #expect(s.checkOptions(for: nil).level == .grammar)
+        #expect(s.checkOptions(for: nil).level == .full && !s.checkOptions(for: nil).wording)
         s.improve = true
-        #expect(s.checkOptions(for: nil).level == .full)
+        #expect(s.checkOptions(for: nil).level == .full && s.checkOptions(for: nil).wording)
         s.popupStyle = .bubble
         s.checkLevel = .grammar
         s.englishVariant = .uk
@@ -473,6 +634,14 @@ struct AppSettingsTests {
         #expect(second.enabledChecks.contains(.writingReports))
     }
 
+    @Test func theEndOfAReviewClearsTheWholeCardContinuation() {
+        let c = CardContinuation()
+        c.moveOn(in: "Notes")
+        c.waitToReturn(in: "Notes") { false }
+        c.reset()
+        #expect(!c.isMovingOn && !c.isWaitingToReturn)
+    }
+
     @Test func aiRateNoteUsesDirectLLMScoreAndTracksLiveEdits() {
         let machine = " Moreover, it serves as a testament to human ingenuity, highlighting our ability to adapt. It is not just a tool, "
             + "but a catalyst for change. Furthermore, it fosters a vibrant landscape of innovation, underscoring its pivotal role in "
@@ -493,6 +662,15 @@ struct AppSettingsTests {
         let alone = ChecksController.aiRateNote(AIRate(score: 95, sentences: [s2], weight: 200), in: plain)
         #expect(alone?.score == 64 && alone?.highlights.first?.level == .medium)
         #expect(ChecksController.aiRateNote(AIRate(score: 95, sentences: [s2], weight: 50), in: "First sentence is fine. Second sentence reads robotic.") == nil)
+
+        // Without a sentence that is in the text, the model's score can't raise the rate above the local one.
+        let local = AIStyleSignals.analyse(plain).score
+        #expect(local < 50)
+        for sentences in [[], [NSRange(location: 9_000, length: 5)]] {
+            let unquoted = ChecksController.aiRateNote(AIRate(score: 95, sentences: sentences, weight: 200), in: plain)
+            #expect(unquoted?.score == local && unquoted?.hasHighlights == false)
+        }
+        #expect(ChecksController.aiRateNote(AIRate(score: 0, sentences: [], weight: 200), in: text)?.score == 0, "it may still lower it")
 
         // Direct LLM score 50...64 -> medium-risk highlights.
         let med = ChecksController.aiRateNote(AIRate(score: 58, sentences: [s2], weight: ns.length), in: text)

@@ -20,6 +20,8 @@ struct IslandReview: Equatable {
     /// "n/N": the current fix's position among the pending fixes, and the pending count.
     var position: Int
     var pending: Int
+    /// How many fixes "Apply all" writes; nil when the main button applies the current one.
+    var applyAll: Int?
     /// A newer Grammar waits (§8.10 "Popup badge"): the pill in the main row, and from day 7 the banner in
     /// the expanded part.
     var update: UpdateNudge.Badge?
@@ -189,14 +191,14 @@ struct IslandView: View {
             .accessibilityLabel("\(r.fix.category.title): \(Self.spoken(r.fix.swap))")
         Spacer(minLength: 10)
         if let update = r.update { UpdatePill(badge: update, hud: true, action: actions.update) }
-        Button(action: r.pending > 1 ? actions.applyAll : actions.applyOne) {
+        Button(action: r.applyAll != nil ? actions.applyAll : actions.applyOne) {
             HStack(spacing: 6) {
-                Text(r.pending > 1 ? String(localized: "Apply all \(r.pending)") : String(localized: "Apply"))
+                Text(r.applyAll.map { String(localized: "Apply all \($0)") } ?? String(localized: "Apply"))
                 Kbd(PopupKeyMap.current.glyph(.applyAll)).environment(\.dsOnAccent, true)
             }
         }
         .buttonStyle(IslandPillStyle())
-        .dsKeyLabel(r.pending > 1 ? String(localized: "Apply all \(r.pending) fixes") : String(localized: "Apply"), kbd: PopupKeyMap.current.glyph(.applyAll))
+        .dsKeyLabel(r.applyAll.map { String(localized: "Apply all \($0) fixes") } ?? String(localized: "Apply"), kbd: PopupKeyMap.current.glyph(.applyAll))
         Text("\(r.position)/\(r.pending)")
             .font(.system(size: 12))
             .monospacedDigit()
@@ -296,13 +298,13 @@ private struct IslandMore: View {
                 Button(action: actions.skip) { label("Skip", PopupKeyMap.current.glyph(.ignore)) }
                     .buttonStyle(IslandButtonStyle())
                     .dsKeyLabel("Skip", kbd: PopupKeyMap.current.glyph(.ignore))
-                if review.pending > 1 {
+                if let all = review.applyAll {
                     Button(action: actions.applyOne) { label("Apply this", PopupKeyMap.current.glyph(.applyOne)) }
                         .buttonStyle(IslandButtonStyle())
                         .dsKeyLabel("Apply this fix", kbd: PopupKeyMap.current.glyph(.applyOne))
-                    Button(action: actions.applyAll) { label("Apply all \(review.pending)", PopupKeyMap.current.glyph(.applyAll)) }
+                    Button(action: actions.applyAll) { label("Apply all \(all)", PopupKeyMap.current.glyph(.applyAll)) }
                         .buttonStyle(IslandButtonStyle(primary: true))
-                        .dsKeyLabel("Apply all \(review.pending) fixes", kbd: PopupKeyMap.current.glyph(.applyAll))
+                        .dsKeyLabel("Apply all \(all) fixes", kbd: PopupKeyMap.current.glyph(.applyAll))
                 } else {
                     Button(action: actions.applyOne) { label("Apply", PopupKeyMap.current.glyph(.applyAll)) }
                         .buttonStyle(IslandButtonStyle(primary: true))
@@ -473,6 +475,8 @@ final class IslandPanel {
 
     var isVisible: Bool { panel.isVisible }
     var isKey: Bool { panel.isKeyWindow }
+    /// A review's fix is on the island (not while it fades out).
+    var isShowingReview: Bool { panel.isVisible && !fading && content?.isReview == true }
     var windowNumber: Int { panel.windowNumber }
     var frame: CGRect { panel.frame }
 

@@ -24,8 +24,7 @@ extension ReviewController {
             s.list.skip(at: j)
         }
         session = s
-        messages.toast(.info, String(localized: "Turned off this rule."),
-                       detail: String(localized: "Restore it anytime in Settings › Writing"), near: s.snapshot.frame)
+        messages.toast(.info, String(localized: "Rule muted"), opens: .writing, near: s.snapshot.frame)
         finishAfterSuppress(s)
     }
 
@@ -41,8 +40,7 @@ extension ReviewController {
             s.list.skip(at: j)
         }
         session = s
-        messages.toast(.info, String(localized: "Muted \(category.title) in \(app.localizedName ?? bundleID)."),
-                       detail: String(localized: "Restore it anytime in Settings › Writing"), near: s.snapshot.frame)
+        messages.toast(.info, String(localized: "Muted \(category.title) in \(app.localizedName ?? bundleID)"), opens: .writing, near: s.snapshot.frame)
         finishAfterSuppress(s)
     }
 
@@ -66,7 +64,7 @@ extension ReviewController {
             }
         }
         session = s
-        messages.toast(.success, String(localized: "Added “\(word)” to dictionary."), near: s.snapshot.frame)
+        messages.toast(.success, String(localized: "Added “\(word)” to the dictionary"), near: s.snapshot.frame)
         finishAfterSuppress(s)
     }
 

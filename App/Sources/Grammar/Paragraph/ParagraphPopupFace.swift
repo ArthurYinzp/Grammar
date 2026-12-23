@@ -4,6 +4,7 @@ import GrammarChecks
 enum ParagraphPopupFace: Equatable {
     case menu(selected: Int)
     case running
-    case failed(String)
+    /// `retry`: asking again may help.
+    case failed(String, retry: Bool = true)
     case result(ParagraphActionResult, version: Int)
 }

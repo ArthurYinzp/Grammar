@@ -53,8 +53,7 @@ final class WhatsNewController {
     }
 
     private func sayNothingToShow() {
-        messages.toast(.info, String(localized: "Nothing to show"), detail: String(localized: "This build has no release notes"),
-                       symbol: "info", near: nil, duration: 4)
+        messages.toast(.info, String(localized: "No release notes in this build"), near: nil, duration: 4)
     }
 
     private func show(from: String?, releases: [WhatsNewRelease], activate: Bool, changelog: Bool = false) {

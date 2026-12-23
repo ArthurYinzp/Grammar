@@ -15,24 +15,31 @@ final class SnippetExpander {
     }
 
     func expand() {
+        let gate = FieldGate(settings: settings, messages: messages)
+        guard let front = gate.frontApp(whenOff: .short) else { return }
         let snippets = Snippets.parse(settings.snippetsText)
-        guard !snippets.items.isEmpty,
-              let front = FieldGate(settings: settings, messages: messages).frontApp(whenOff: .none) else { return }
+        guard !snippets.items.isEmpty else {
+            messages.toast(.info, String(localized: "No snippets yet"), opens: .writing)
+            return
+        }
         task?.cancel()
         task = Task {
-            guard let snap = try? await FieldReader.snapshot(pid: front.processIdentifier), !Task.isCancelled else { return }
+            guard let snap = await gate.read(front), !Task.isCancelled else { return }
             expand(snippets, in: snap)
         }
     }
 
-    private func expand(_ snippets: Snippets, in snap: FieldSnapshot) {
+    func expand(_ snippets: Snippets, in snap: FieldSnapshot) {
         guard let sel = snap.selection, sel.length == 0,
-              let edit = snippets.expansion(in: snap.text, caret: sel.location) else { return }
+              let edit = snippets.expansion(in: snap.text, caret: sel.location) else {
+            messages.toast(.info, String(localized: "No snippet before the caret"), near: snap.frame)
+            return
+        }
         let outcome = SurfaceWriteCoordinator.replace(
             in: snap.surface, pid: snap.pid, range: edit.range,
             original: edit.original, replacement: edit.replacement, expected: snap.text
         )
         Log.write("snippet: \(outcome.isWritten ? "expanded" : "not written (\(outcome))")")
-        if !outcome.isWritten { messages.toast(.error, String(localized: "The snippet couldn't be written into this field."), near: snap.frame) }
+        if !outcome.isWritten { messages.toast(.error, String(localized: "This app didn't accept the change"), near: snap.frame) }
     }
 }

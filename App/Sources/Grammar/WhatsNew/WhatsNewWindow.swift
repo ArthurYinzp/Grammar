@@ -140,12 +140,6 @@ struct WhatsNewView: View {
 
     private var footer: some View {
         HStack(spacing: 12) {
-            Text(changelog ? "Every release, newest first."
-                           : "Right-click the Grammar icon › What’s New… shows this again.")
-                .font(DS.Font.caption)
-                .foregroundStyle(DS.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
             Spacer(minLength: 0)
             Button { onContinue() } label: { DSLabel(changelog ? "Done" : "Continue", kbd: "⏎") }
                 .buttonStyle(.dsPrimary)
@@ -295,7 +289,7 @@ final class WhatsNewWindowController: NSObject, NSWindowDelegate {
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                          styleMask: [.titled, .closable, .fullSizeContentView],
                          backing: .buffered, defer: false)
-        w.title = changelog ? String(localized: "Grammar Changelog") : String(localized: "What's New in Grammar")
+        w.title = changelog ? String(localized: "Grammar changelog") : String(localized: "What's new in Grammar")
         w.titleVisibility = .hidden
         w.titlebarAppearsTransparent = true
         w.isReleasedWhenClosed = false

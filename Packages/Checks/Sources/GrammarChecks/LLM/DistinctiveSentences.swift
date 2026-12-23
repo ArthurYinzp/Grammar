@@ -19,10 +19,11 @@ public struct DistinctiveSentences: Sendable {
         public var query: String
     }
 
-    public func picks(_ text: String) async throws -> [Pick] {
+    /// Nil when the answer can't be read.
+    public func picks(_ text: String) async throws -> [Pick]? {
         guard let raw = try await client.completeJSON(user: Prompt.user(text), system: Self.system, maxTokens: 1200,
                                                       outputLimit: 12000),
-              let json = LLMJSON.object(raw) else { return [] }
+              let json = LLMJSON.object(raw) else { return nil }
         return Self.parse(json, text: text)
     }
 

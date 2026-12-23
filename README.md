@@ -29,6 +29,8 @@
 - **Email coaching:** a local Email tab checks subject length, greeting and sign-off, clarity, requests, deadlines, length and confrontational wording when the text looks like an email.
 - **Writing reports:** sentence variety, sticky sentences, overused words, repeated phrases, clichés, long paragraphs and local AI-style signals, all computed on this Mac.
 - **Editable Skills:** more than 500 bundled English rules live as JSON in `~/Library/Application Support/Grammar/Skills`; edit or add `phrase`, `term` and `regex` rules, context guards and alternatives, and the running app reloads them without rebuilding.
+- **My English level:** choose A2 to C2 in Settings › Writing, and rewrites and wording suggestions stay within words and grammar you would use yourself. Corrections are never limited.
+- **Academic word lookup:** an academic rewrite lists the words it added. Press one to see how many research papers use it (OpenAlex, or Crossref); only that word is sent.
 - **US and UK English,** casual mode for chat apps, per-app On / Casual / Off.
 - **Your text stays local until you add a DeepSeek key.** DeepSeek keys are stored in your login Keychain.
 - **No account, no telemetry.**
@@ -69,17 +71,19 @@ Click the menu-bar icon, then the gear (or press ⌘,).
 |---|---|
 | General | Popup style, apply keys, launch at login, menu-bar icon, check as you type, paragraph bar, updates |
 | Appearance | Popup opacity, underline wave, color tone of underlines and popups |
-| Writing | US or UK English, what to check (Spelling, Grammar, Full), Improve, Email report, Writing reports, readability, citations, style guide, deep checks, casual mode, protection, explanations, personal dictionary, snippets, muted rules |
+| Writing | US or UK English, My English level, what to check (Spelling, Grammar, Full), Wording suggestions, Email report, Writing reports, readability, citations, style guide, deep checks, casual mode, protection, explanations, personal dictionary, snippets, muted rules |
 | Skills | Enable, edit, add and restore JSON detection rules; bundled README and template live beside the files |
 | Models | Apple Intelligence status; DeepSeek API key, model, connection test, balance and top-up link |
 | Apps | On / Casual / Manual / Off per app |
 | Shortcuts | Global check shortcut, reference list of panel/paragraph/snippet shortcuts, and every popup key |
-| Privacy | What leaves this Mac, DeepSeek retention notice, logs on/off (default off), short text snippets in logs (default off) |
-| About | App version, changelog, welcome guide, issue tracker, and GPL-3.0 licence notice |
+| Privacy | What leaves this Mac and where it goes (DeepSeek; Crossref and OpenAlex for citation, similarity and word searches), DeepSeek retention notice, the daily update check in builds that have an updater, logs on/off (default off), short text snippets in logs (default off) |
+| About | App version, changelog, welcome guide, issue tracker, GPL-3.0 licence notice, and the licence texts of everything in the app |
 
 ### DeepSeek with your own key
 
 Settings › **Models**: save a DeepSeek API key (stored in your login Keychain), pick a DeepSeek model and press **Test**. When Apple Intelligence is available, it checks spelling, punctuation and basic local grammar on your Mac while DeepSeek reviews complex grammar, long sentences and higher-level writing in parallel. Where Apple Intelligence is unavailable, DeepSeek also handles the base pass. DeepSeek may retain what you send, so only save a key if you are comfortable with that.
+
+The document panel (⌃⌥D) and the paragraph actions (⌃⌥P) send text only when you press a button. **Find a source** and **Check similarity** also send search words to Crossref and OpenAlex, the free indexes of scholarly works.
 
 ## Known limits
 
@@ -114,7 +118,7 @@ swift test                                        # core unit tests (prompt, pos
 |---|---|
 | `Packages/Core` | `GrammarCore`: prompt, Apple Intelligence and DeepSeek clients, post-filters, conflict arbiter, edit guard, word diff. No AppKit. |
 | `Packages/Checks` | `GrammarChecks`: unified check kernel, offline rules, bundled/user JSON Skills, paragraph actions, and LLM span/document checks. No AppKit. |
-| `Packages/Services` | `GrammarServices`: on-demand scholarly citation search and literature similarity (Crossref, OpenAlex). No AppKit. |
+| `Packages/Services` | `GrammarServices`: on-demand scholarly citation search, literature similarity and word lookup (Crossref, OpenAlex). No AppKit. |
 | `App/Sources/Grammar` | The menu-bar app: Accessibility read and write, hotkey, underlines, popups, document panel, paragraph bar and settings. |
 | `App/Sources/Grammar/Design` | Design tokens, Liquid Glass / blur surfaces, and shared UI components. |
 | `eval/` | Model and prompt benchmark. See [eval/README.md](eval/README.md). |
@@ -132,6 +136,11 @@ Issues and pull requests are welcome.
 ## Licence
 
 [GPL-3.0](LICENSE). Contributions are accepted under the same licence.
+
+The word lists behind My English level and the academic word lookup keep their own licences: the CEFR-J Wordlist 1.5 (Yukio Tono,
+Tokyo University of Foreign Studies), the Octanove Vocabulary Profile C1/C2 (CC BY-SA 4.0) and the New Academic Word List 1.2
+(CC BY-SA 4.0). See [their sources and changes](Packages/Checks/Sources/GrammarChecks/Resources/WordLists/README.md). In the app,
+Settings › About › **Licence texts…** opens the full texts, with the one of the Sparkle update framework.
 
 Grammar is a rebranded and modified version of [Meboki](https://github.com/mebokihq/meboki). The original
 project's copyright and GPL-3.0 notices remain in effect.

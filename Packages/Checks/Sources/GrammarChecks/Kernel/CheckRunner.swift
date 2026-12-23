@@ -210,9 +210,7 @@ public actor CheckRunner {
             } else {
                 continue
             }
-            if !dict.words.isEmpty && !local.findings.isEmpty {
-                local.findings = local.findings.filter { !dict.filter([$0.edit]).isEmpty }
-            }
+            local.findings = dict.filter(local.findings, in: s, edit: \.edit)
             out.append(local, at: p, protected: protected, in: ns)
         }
         return out

@@ -55,11 +55,6 @@ import Testing
     }
 
     @Test func writingPolicyRespectsSpellingAndCloudGate() {
-        #expect(WritingPolicy.effectiveCheckLevel(stored: .spelling, improve: true) == .spelling)
-        #expect(WritingPolicy.effectiveCheckLevel(stored: .spelling, improve: false) == .spelling)
-        #expect(WritingPolicy.effectiveCheckLevel(stored: .full, improve: false) == .grammar)
-        #expect(WritingPolicy.effectiveCheckLevel(stored: .full, improve: true) == .full)
-
         #expect(WritingPolicy.resolveRemoteMode(onlineChecksEnabled: false, hasDeepSeek: true) == .off)
         #expect(WritingPolicy.resolveRemoteMode(onlineChecksEnabled: true, hasDeepSeek: false) == .off)
         #expect(WritingPolicy.resolveRemoteMode(onlineChecksEnabled: true, hasDeepSeek: true) == .cloud)
@@ -70,6 +65,75 @@ import Testing
         let lowPower = PowerPolicy.resolve(lowPowerMode: true)
         #expect(lowPower.debounceMilliseconds > PowerPolicy.resolve(lowPowerMode: false).debounceMilliseconds)
         #expect(lowPower.remoteLanes == 1)
+    }
+
+    @Test func fullKeepsPunctuationWithoutWordingSuggestions() {
+        let text = "However we left"
+        let comma = Edit(range: NSRange(location: 0, length: 7), original: "However", replacement: "However,")
+        let stop = Edit(range: NSRange(location: 15, length: 0), original: "", replacement: ".")
+        let word = "We utilise the garden when the big sun is up and go to the house at night."
+        let wording = Edit(range: NSRange(location: 0, length: (word as NSString).length), original: word,
+                           replacement: "They utilise the yard when the bright sun is up and return to the house at dusk.")
+        #expect(FixClassifier.classify(wording, in: word) == .rewrite)
+        func run(_ edits: [Edit], _ level: CheckLevel, _ wording: Bool, _ text: String) -> [Edit] {
+            edits.flatMap { EditFilter.filter($0, level: level, wording: wording, in: text) }
+        }
+        for wants in [true, false] {
+            #expect(run([comma, stop], .full, wants, text) == [comma, stop])
+            #expect(EditFilter.allows(wording, level: .full, wording: wants, in: word) == wants)
+        }
+        #expect(!run([comma, stop], .grammar, false, text).contains(comma))
+        #expect(run([comma, stop], .spelling, true, text).isEmpty)
+    }
+
+    @Test func ignoredFixesSurviveEditsNextToThem() throws {
+        func edit(_ old: String, _ new: String, in text: String) -> Edit {
+            Edit(range: (text as NSString).range(of: old), original: old, replacement: new)
+        }
+        let text = "The committee discuss about the budget on Monday morning."
+        var store = SuppressionStore()
+        store.ignoreInstance(edit("discuss about", "discusses", in: text), in: text)
+
+        let typed = "The committee discuss about the annual budget on Monday morning in Cardiff."
+        #expect(store.shouldSuppress(edit: edit("discuss about", "discusses", in: typed), in: typed))
+        let other = "My friends discuss about football every single evening."
+        #expect(!store.shouldSuppress(edit: edit("discuss about", "discusses", in: other), in: other), "another sentence")
+        #expect(!store.shouldSuppress(edit: edit("discuss about", "discussed", in: text), in: text), "another fix")
+
+        // Ignored one by one, offered as one edit, and the other way round.
+        let two = "Yesterday teh teacher recieve seven letters from parents."
+        let apart = [edit("teh", "the", in: two), edit("recieve", "received", in: two)]
+        let merged = edit("teh teacher recieve", "the teacher received", in: two)
+        var a = SuppressionStore(), b = SuppressionStore()
+        a.ignoreInstance(apart[0], in: two)
+        #expect(!a.shouldSuppress(edit: merged, in: two), "half of it wasn't ignored")
+        a.ignoreInstance(apart[1], in: two)
+        #expect(a.shouldSuppress(edit: merged, in: two))
+        b.ignoreInstance(merged, in: two)
+        #expect(apart.allSatisfy { b.shouldSuppress(edit: $0, in: two) })
+
+        let json = String(decoding: try JSONEncoder().encode(b), as: UTF8.self).lowercased()
+        for word in ["teh", "teacher", "parents", "received"] { #expect(!json.contains(word)) }
+    }
+
+    @Test func ignoresStoredByTheOldVersionStillCount() throws {
+        let text = "We sent teh letter."
+        let edit = Edit(range: (text as NSString).range(of: "teh"), original: "teh", replacement: "the")
+        let hash = try #require(SuppressionStore.fingerprint(edit, in: text))
+        let old = #"{"instanceCapacity":1000,"ignoredOrder":["\#(hash)"],"mutedRules":["a/b"],"mutedCategoriesByApp":{}}"#
+        let store = try JSONDecoder().decode(SuppressionStore.self, from: Data(old.utf8))
+        #expect(store.ignoredCount == 1 && store.isRuleMuted("a/b"))
+        #expect(store.shouldSuppress(edit: edit, in: text))
+    }
+
+    @Test func personalPhrasesProtectEveryWordOfThem() {
+        let text = "We met Zhong  Peng\nYin at the open day, and Peng left."
+        let ns = text as NSString
+        let mine = PersonalPhrases(["zhong peng yin", "Open Day"])
+        #expect(mine.ranges(in: text).map(ns.substring(with:)) == ["Zhong  Peng\nYin", "open day"])
+        let inside = ns.range(of: "Peng"), outside = ns.range(of: "Peng", options: .backwards)
+        #expect(mine.changed(by: Edit(range: inside, original: "Peng", replacement: "Penguin"), in: text))
+        #expect(!mine.changed(by: Edit(range: outside, original: "Peng", replacement: "Penguin"), in: text))
     }
 
     @Test func editGuardEnforcesOxfordCasualAndUKCollectiveRulesOnLLMSuggestions() {

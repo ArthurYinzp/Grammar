@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release of Grammar gets security fixes. Official builds check for updates daily (Sparkle) unless you turn that off, so please update before reporting.
+Only the latest release of Grammar gets security fixes. Official builds check for updates daily (Sparkle) unless you turn that off. A build you make yourself has no updater: pull and rebuild it. Please update before reporting.
 
 | Version | Supported |
 | --- | --- |
@@ -25,6 +25,7 @@ Grammar reads text from other apps through the macOS Accessibility API, so these
 
 - text leaving the Mac when only on-device checking (Apple Intelligence / offline rules) is active
 - reading secure (password) fields, Secure Input sessions, or apps configured as Off
+- text sent anywhere but DeepSeek (only with your own key), or search words anywhere but Crossref and OpenAlex (only when you press Find a source, Check similarity or a new word of an academic rewrite)
 - API key handling (DeepSeek keys are stored in the login Keychain only, never in UserDefaults or logs)
 - diagnostic logs recording user text while logging or snippet logging is off
 - the Sparkle update feed accepting unsigned data

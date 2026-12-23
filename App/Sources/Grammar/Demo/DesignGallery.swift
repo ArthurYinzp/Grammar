@@ -186,7 +186,7 @@ private struct GalleryColumn: View {
                 section("Island HUD") { islandShell }.id("island")
                 section("Menu-bar popover") { popoverShell }.id("popover")
                 section("Toasts") {
-                    ToastView(kind: .success, title: "5 fixes applied · 1 kept", detail: "⌘Z undoes in the app")
+                    ToastView(kind: .success, title: "5 fixes applied · 1 kept")
                     ToastView(kind: .info, title: "Add a DeepSeek key in Settings › Models", detail: "Apple Intelligence still checks grammar on this Mac")
                     ToastView(kind: .error, title: "Check failed: server returned 500", detail: "Details: menu › Show Grammar Log")
                     ToastView(kind: .warning, title: "Grammar needs Accessibility access to read this field.",
@@ -242,11 +242,11 @@ private struct GalleryColumn: View {
             GlassCard(state: CardState(category: .spelling, swap: FixSwap(old: "tomorow", new: "tomorrow"),
                                        reason: "“Tomorrow” is spelled with two r’s.",
                                        dots: [.pending, .pending, .current, .pending, .pending, .pending],
-                                       position: 3, pending: 6, footer: "On this Mac · Apple Intelligence · 1.4 s"))
+                                       position: 3, pending: 6, applyAll: 6, footer: "On this Mac · Apple Intelligence · 1.4 s"))
             GlassCard(state: CardState(category: .grammar, swap: FixSwap(old: "we was", new: "we were"),
                                        reason: "Use “were” with “we”.",
                                        dots: [.applied, .skipped, .pending, .current, .pending, .pending],
-                                       position: 2, pending: 4, footer: "On this Mac · Apple Intelligence · 1.4 s"))
+                                       position: 2, pending: 4, applyAll: 4, footer: "On this Mac · Apple Intelligence · 1.4 s"))
             GlassCard(state: CardState(category: .grammar, swap: FixSwap(old: "joins", new: "join"),
                                        reason: "After “could”, use the base verb.",
                                        dots: [.applied, .applied, .applied, .applied, .current, .applied],
@@ -255,7 +255,7 @@ private struct GalleryColumn: View {
                                        swap: FixSwap(old: "Could you please explain me the problem",
                                                      new: "Could you please explain the problem to me"),
                                        reason: "Grammar: “explain me the problem” → “explain the problem to me”.",
-                                       dots: [.current, .pending], position: 1, pending: 2,
+                                       dots: [.current, .pending], position: 1, pending: 2, applyAll: 2,
                                        footer: "On this Mac · Apple Intelligence · 0.8 s"))
         }
     }
@@ -266,14 +266,14 @@ private struct GalleryColumn: View {
         VStack(alignment: .leading, spacing: 28) {
             AnchoredBubble(state: CardState(category: .grammar, swap: FixSwap(old: "Their", new: "They're"),
                                             reason: "“Their” shows possession. Here you mean “they are”.",
-                                            dots: [], position: 1, pending: 6, footer: ""),
+                                            dots: [], position: 1, pending: 6, applyAll: 6, footer: ""),
                            tip: BubbleTip(x: 28))
             AnchoredBubble(state: CardState(category: .grammar, swap: FixSwap(old: "we was", new: "we were"),
                                             reason: "Use “were” with “we”.", dots: [], position: 1, pending: 1,
                                             footer: ""),
                            tip: BubbleTip(x: 49))
             AnchoredBubble(state: CardState(category: .clarity, swap: FixSwap(old: "the", new: ""),
-                                            reason: "The word “the” is repeated.", dots: [], position: 2, pending: 3,
+                                            reason: "The word “the” is repeated.", dots: [], position: 2, pending: 3, applyAll: 3,
                                             footer: ""),
                            tip: BubbleTip(x: 120, above: true))
         }
@@ -297,7 +297,7 @@ private struct GalleryColumn: View {
                     IslandFix(category: .spelling, swap: FixSwap(old: "tomorow", new: "tomorrow")),
                     IslandFix(category: .grammar, swap: FixSwap(old: "we was", new: "we were"))]
         let review = IslandReview(fix: their, reason: "Grammar · “Their” shows possession. Here you mean “they are”.",
-                                  upcoming: next, position: 1, pending: 6)
+                                  upcoming: next, position: 1, pending: 6, applyAll: 6)
         let last = IslandReview(fix: IslandFix(category: .punctuation, swap: FixSwap(old: "Lets", new: "Let's")),
                                 reason: "Punctuation · “Let's” is short for “let us” and needs an apostrophe.",
                                 upcoming: [], position: 1, pending: 1)
@@ -306,7 +306,7 @@ private struct GalleryColumn: View {
             IslandView(content: .review(review)).fixedSize()
             IslandView(content: .review(review), expanded: true).fixedSize()
             IslandView(content: .review(last), expanded: true).fixedSize()
-            IslandView(content: .done(title: "5 fixes applied · 1 kept", detail: "⌘Z undoes")).fixedSize()
+            IslandView(content: .done(title: "5 fixes applied · 1 kept", detail: nil)).fixedSize()
             IslandView(content: .message(kind: .success, title: "No mistakes found.", detail: nil, symbol: nil,
                                          actionTitle: nil)).fixedSize()
             IslandView(content: .message(kind: .warning, title: "Grammar needs Accessibility access to read this field.",

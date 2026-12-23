@@ -7,6 +7,7 @@ struct ParagraphActionMenu: View {
     let registry: ParagraphActionRegistry
     let selected: Int
     let enabled: Bool
+    var paragraph = ""
     var provider: String = "DeepSeek"
     var run: (any ParagraphAction) -> Void = { _ in }
     var configureModel: () -> Void = {}
@@ -25,19 +26,16 @@ struct ParagraphActionMenu: View {
                         .foregroundStyle(DS.textSecondary)
                         .padding(EdgeInsets(top: group == .check ? 2 : 8, leading: 10, bottom: 2, trailing: 10))
                     ForEach(items, id: \.id) { a in
+                        let why = paragraph.isEmpty ? nil : a.unavailable(for: paragraph)
                         Row(action: a, selected: enabled && selectedID == a.id) { run(a) }
-                            .disabled(!enabled)
+                            .disabled(!enabled || why != nil)
+                            .explained(why)
                     }
                 }
             }
             DSSeparator().padding(.vertical, 6)
-            if enabled {
-                PrivacyLine(text: String(localized: "Sent to \(provider) when you choose"), symbol: "cloud")
-                    .padding(.horizontal, 10)
-            } else {
-                Button("Add a DeepSeek key…", action: configureModel).buttonStyle(.dsLinkStrong)
-                    .padding(.horizontal, 4)
-            }
+            DestinationLine(destination: enabled ? .sends(DestinationLine.whenRun(provider)) : .needsKey, openModels: configureModel)
+                .padding(.horizontal, 10)
         }
         .padding(EdgeInsets(top: 10, leading: 8, bottom: 10, trailing: 8))
         .frame(width: 280, alignment: .leading)

@@ -60,6 +60,7 @@ final class FieldWriteTests {
     /// Another app holds ⌘V: the key never arrives.
     var keysArrive = true
 
+    private static let mine = NSUserInterfaceItemIdentifier("FieldWriteTests")
     /// Without this the test process has no windows for Accessibility.
     private static let launched: Void = {
         NSApplication.shared.setActivationPolicy(.accessory)
@@ -68,11 +69,13 @@ final class FieldWriteTests {
 
     init() {
         Self.launched
-        NSApp.windows.forEach { $0.orderOut(nil) }  // the test before this one's
+        // The test before this one's; other suites have windows of their own.
+        NSApp.windows.filter { $0.identifier == Self.mine }.forEach { $0.orderOut(nil) }
         view.isRichText = false
         view.allowsUndo = true
         view.string = start
         view.clipboard = clipboard
+        window.identifier = Self.mine
         window.isReleasedWhenClosed = false
         window.contentView = view
         window.orderBack(nil)
@@ -124,7 +127,7 @@ final class FieldWriteTests {
         let snap = FieldSnapshot(surface: surface, pid: getpid(), text: text, selection: nil, frame: surface.frame())
         review.open(ReviewSession(snapshot: snap, scopeLocation: 0, island: false, fieldText: text, basis: text,
                                   list: FixList(text: text, edits: edits), modelName: "Test", cloudProvider: nil,
-                                  checkDuration: 0, liveEligible: false,
+                                  liveEligible: false,
                                   pipeline: CheckPipeline(client: UnusedCorrector()), auto: false), live: false)
         return review
     }

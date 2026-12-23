@@ -81,6 +81,6 @@ public enum DocumentScores {
         let words = max(1, Shingles.words(text).count)
         let value = max(0, 100 - Double(findings.count) / Double(words) * 1000).rounded()
         return .init(id: "correctness", name: String(localized: "Correctness"), value: value,
-                     detail: String(localized: "\(findings.count) suggestion(s) in \(words) words"))
+                     detail: String(localized: "Suggestions: \(findings.count) · \(words) words"))
     }
 }

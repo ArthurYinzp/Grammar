@@ -85,9 +85,27 @@ extension SettingsRow where Leading == SettingsLabel {
     }
 }
 
-/// The compact row label: 13 pt medium.
+/// The one row of a group with nothing in it.
+struct SettingsEmptyRow: View {
+    let title: String
+    init(_ title: String.LocalizationValue) { self.title = String(localized: title) }
+
+    var body: some View {
+        SettingsRow(leading: {
+            Text(title).font(DS.Font.body).foregroundStyle(DS.textSecondary)
+        }, control: { EmptyView() })
+    }
+}
+
+/// The compact row label: 13 pt medium, with an optional symbol for one of the app's functions.
 struct SettingsLabel: View {
     let title: String
+    var symbol: String?
+
+    init(_ feature: Feature) {
+        title = feature.title
+        symbol = feature.symbol
+    }
 
     /// Literals are localized; pass a `String` for text that is already localized or not UI text.
     init(title: String.LocalizationValue) {
@@ -100,7 +118,13 @@ struct SettingsLabel: View {
     }
 
     var body: some View {
-        Text(title).font(DS.Font.bodyMedium).foregroundStyle(DS.text)
+        HStack(spacing: 10) {
+            if let symbol {
+                Image(systemName: symbol).font(DS.Font.bodyMedium).foregroundStyle(DS.brand).frame(width: 18)
+                    .accessibilityHidden(true)
+            }
+            Text(title).font(DS.Font.bodyMedium).foregroundStyle(DS.text)
+        }
     }
 }
 

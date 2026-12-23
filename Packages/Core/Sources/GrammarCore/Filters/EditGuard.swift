@@ -52,13 +52,11 @@ public enum EditGuard {
             clean = casual
         }
         if !EditFilter.allowsSerialComma(clean, in: text, oxford: options.oxfordComma) { return nil }
-        if !EditFilter.allows(clean, level: options.level, in: text) {
+        if !EditFilter.allows(clean, level: options.level, wording: options.wording, in: text) {
             // Respect explicit category when the LLM classified a mechanical error (e.g. complex grammar)
             // whose diff span alone looks like a rewrite under `FixClassifier`.
             switch options.level {
-            case .full:
-                break
-            case .grammar:
+            case .full, .grammar:
                 if category != .grammar && category != .spelling && category != .punctuation {
                     return nil
                 }

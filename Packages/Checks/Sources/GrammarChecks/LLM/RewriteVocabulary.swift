@@ -140,7 +140,7 @@ public enum RewriteVocabulary {
     public static func problems(in version: String, original: String, context: CheckContext, levels: WordLevels?,
                                 isWord: (@Sendable (String) async -> Bool)?) async -> Problems {
         var out = Problems()
-        let own = Set(context.personalDictionary.words.map { $0.lowercased() })
+        let own = Set(context.personalDictionary.words.flatMap { $0.split(separator: " ").map(String.init) })
         for w in introduced(in: version, comparedWith: original) where !own.contains(w) {
             if let found = levels?.level(of: w) {
                 if let level = context.level, found > level { out.aboveLevel.append(w) }
@@ -149,5 +149,39 @@ public enum RewriteVocabulary {
             }
         }
         return out
+    }
+
+    typealias Rated = (text: String, problems: Problems)
+
+    /// The versions that `ask` returns for `original`, with what is left of their problems. When a version has too many
+    /// new words that are too hard or no words at all, `ask` runs once more with a line that names them, and per version
+    /// the better answer stays. A version with a word nobody knows is left out, so the list may be empty.
+    static func versions(of original: String, context: CheckContext, levels: WordLevels?, isWord: (@Sendable (String) async -> Bool)?,
+                         ask: (_ extra: String) async throws -> [String]) async throws -> [Rated] {
+        func rated(_ extra: String) async throws -> [Rated] {
+            var out: [Rated] = []
+            for v in try await ask(extra) {
+                out.append((v, await problems(in: v, original: original, context: context, levels: levels, isWord: isWord)))
+            }
+            return out
+        }
+        let count = words(in: original).count
+        var best = try await rated("")
+        let bad = best.map(\.problems).filter { $0.isTooMany(for: count) }.reduce(Problems(), +)
+        if !bad.isEmpty {
+            do {
+                let again = try await rated(bad.retryLine)
+                best = best.enumerated().map { i, old in
+                    guard again.indices.contains(i), again[i].problems.weight < old.problems.weight else { return old }
+                    return again[i]
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // The first answer stands.
+            }
+        }
+        var seen = Set<String>()
+        return best.filter { $0.problems.notWords.isEmpty && seen.insert($0.text).inserted }
     }
 }
