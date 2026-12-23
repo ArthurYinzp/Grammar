@@ -9,15 +9,66 @@ import Testing
         #expect(catalog.problems.isEmpty)
         let expected: Set<String> = [
             "academic-style", "business-clarity", "common-spelling", "conciseness-plus", "email-clarity", "email-tone",
-            "grammar-essentials", "inclusive-language", "plain-language", "punctuation-spacing",
+            "grammar-essentials", "inclusive-language", "learner-english", "plain-language", "punctuation-spacing",
             "repetition-redundancy",
         ]
         #expect(Set(catalog.skills.map(\.document.id)) == expected)
-        #expect(catalog.skills.reduce(0) { $0 + $1.document.rules.count } >= 350)
-        #expect(catalog.skills.first { $0.document.id == "inclusive-language" }?.document.rules.count == 44)
-        #expect(catalog.skills.first { $0.document.id == "plain-language" }?.document.rules.count == 17)
-        #expect(catalog.skills.first { $0.document.id == "grammar-essentials" }?.document.rules.count == 72)
-        #expect(catalog.skills.first { $0.document.id == "email-clarity" }?.document.rules.count == 31)
+        #expect(catalog.skills.reduce(0) { $0 + $1.document.rules.count } >= 500)
+    }
+
+    private struct RuleCases: Decodable {
+        var rule: String
+        var yes: [[String]]
+        var no: [String]
+    }
+
+    /// `eval/checks/skills/cases.jsonl`: every bundled rule fixes its own mistakes and leaves correct sentences alone.
+    @Test func everyBundledRuleHasCasesAndPassesThem() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("eval/checks/skills/cases.jsonl")
+        let cases = try String(contentsOf: url, encoding: .utf8).split(separator: "\n")
+            .map { try JSONDecoder().decode(RuleCases.self, from: Data($0.utf8)) }
+        let skills = BundledSkills.load().skills
+        let byRule = Dictionary(grouping: cases, by: \.rule)
+        for skill in skills {
+            for rule in skill.document.rules {
+                let id = skill.document.id + "/" + rule.id
+                let own = byRule[id] ?? []
+                #expect(own.contains { !$0.yes.isEmpty } && own.contains { !$0.no.isEmpty }, "\(id) needs cases")
+                func fixed(_ s: String) -> String {
+                    Diff.apply(skill.check.ruleFindings(in: s).filter { $0.ruleID == id }.map(\.edit), to: s)
+                }
+                for c in own {
+                    for pair in c.yes { #expect(fixed(pair[0]) == pair[1], "\(id)") }
+                    for s in c.no { #expect(fixed(s) == s, "\(id)") }
+                }
+            }
+        }
+    }
+
+    /// Only clear errors are errors, and only they may be applied without a look.
+    @Test func stylePreferencesAreNeverErrorsOrAutoApplied() {
+        for skill in BundledSkills.load().skills {
+            let isStyle = !["spelling", "grammar", "punctuation"].contains(skill.document.category)
+            for rule in skill.document.rules where isStyle {
+                let severity = rule.severity ?? skill.severity
+                #expect(severity == .error || !rule.canAutoApply, "\(skill.document.id)/\(rule.id)")
+                if skill.document.id != "repetition-redundancy" { #expect(severity != .error, "\(skill.document.id)/\(rule.id)") }
+            }
+        }
+    }
+
+    @Test func aNewWordingBringsItsArticleAndTheTextsApostrophe() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "fit-test", name: "Fit test", category: "style",
+            rules: [SkillRule(id: "r", type: .phrase, find: "end result", replace: "result", reason: "Shorter."),
+                    SkillRule(id: "w", type: .phrase, find: "whitelist", replace: "allowlist", reason: "Plainer."),
+                    SkillRule(id: "d", type: .phrase, find: "don't knows", replace: "don't know", reason: "Base verb.")]))
+        func fixed(_ s: String) -> String { Diff.apply(definition.check.ruleFindings(in: s).map(\.edit), to: s) }
+        #expect(fixed("An end result and a whitelist.") == "A result and an allowlist.")
+        #expect(fixed("They don’t knows.") == "They don’t know.")
+        #expect(fixed("Never write “end result” here.") == "Never write “end result” here.")
     }
 
     @Test func templateIsValidAndShowsAllThreeRuleClasses() throws {
@@ -48,9 +99,9 @@ import Testing
         let grammar = try check("grammar-essentials").ruleFindings(in: "A apple is a orange. We was late.")
         #expect(grammar.map(\.edit.replacement) == ["An apple", "an orange", "We were"])
         #expect(try check("email-clarity").ruleFindings(in: "Please kindly revert back at your earliest convenience.")
-            .map(\.edit.replacement) == ["Please", "reply", "when you can"])
+            .map(\.edit.replacement) == ["Please", "revert", "when you can"])
         #expect(try check("email-tone").ruleFindings(in: "I just wanted to clarify ASAP.")
-            .map(\.edit.replacement) == ["To clarify", "as soon as possible"])
+            .map(\.edit.replacement) == ["I want to clarify", "as soon as possible"])
         #expect(try check("conciseness-plus").ruleFindings(in: "We are able to make a decision on a daily basis.")
             .map(\.edit.replacement) == ["can", "decide", "daily"])
         #expect(try check("repetition-redundancy").ruleFindings(in: "the the end result")

@@ -57,26 +57,6 @@ import Testing
         #expect(found == ["Je pense que nous devrions en parler demain matin avec toute l'équipe."])
     }
 
-    @Test func manyShortSentencesJudgedAsParagraph() {
-        let text = "Danke! Bis morgen. Ich komme um acht Uhr. Alles gut bei dir?"
-        let ns = text as NSString
-        let p = NSRange(location: 0, length: ns.length)
-        let s = CheckPipeline.sentences(in: ns, range: p)
-        // Each sentence alone is too short to judge; together they're German.
-        #expect(s.allSatisfy { foreign(ns.substring(with: $0)) == nil })
-        let found = LanguageGate.foreignSentences(paragraph: p, sentences: s, blanked: LanguageGate.blanked(text),
-                                                  isForeign: { LanguageGate.foreignLanguage($0) != nil })
-        #expect(found.count == s.count)
-    }
-
-    @Test func englishRunsSkipForeignSentences() {
-        let s = [NSRange(location: 0, length: 5), NSRange(location: 6, length: 5),
-                 NSRange(location: 12, length: 5), NSRange(location: 18, length: 5)]
-        #expect(LanguageGate.englishRuns(s, foreign: [1]) == [NSRange(location: 0, length: 5), NSRange(location: 12, length: 11)])
-        #expect(LanguageGate.englishRuns(s, foreign: []) == [NSRange(location: 0, length: 23)])
-        #expect(LanguageGate.englishRuns(s, foreign: [0, 1, 2, 3]).isEmpty)
-    }
-
     // MARK: Engine and pipeline
 
     /// English only: other languages are always skipped.
@@ -99,13 +79,18 @@ import Testing
         #expect(Diff.apply(r.edits, to: text).hasSuffix("I don't know."))
     }
 
-    @Test func engineSendsWhatPipelineSends() async throws {
+    /// Requests started ahead change neither what is sent nor what comes back.
+    @Test func lookaheadSendsTheSame() async throws {
         let a = FakeCorrector(fixes), b = FakeCorrector(fixes)
-        let p = try await CheckPipeline(client: a, options: on).check(text)
-        let e = try await ProofreadEngine(client: b, options: on).check(text)
-        #expect(a.calls == b.calls)
-        #expect(p.edits == e.edits)
-        #expect(e.foreignChunks == 1)
+        let one = try await CheckPipeline(client: a, options: on).check(text)
+        let ahead = CheckPipeline(client: b, options: on)
+        await ahead.setMaxConcurrentRequests(4)
+        let several = try await ahead.check(text)
+        #expect(a.calls.sorted() == b.calls.sorted())
+        #expect(one.edits == several.edits)
+        #expect(several.foreignChunks == 1)
+        #expect(one.edits.map(\.original) == ["was", "tomorow", "dont"])
+        #expect(one.edits.map(\.replacement) == ["were", "tomorrow", "don't"])
     }
 
     @Test func foreignSentencesAreCheckedOncePerText() async throws {

@@ -135,6 +135,10 @@ public enum AIStyleSignals {
         /// Concrete human-authorship anchors (specific numbers/times/metrics, citations, contractions, direct quotes).
         public var humanGroundings = 0
         public var hits: [Hit] = []
+        /// The measurements of `AIStyleFeatures`, in the order of its `names`.
+        public var features: [Double] = []
+        /// What raised the fitted model's score, in words; empty below “some”.
+        public var reasons: [String] = []
         /// 0…100, the calibrated local estimate.
         public var score = 0
         /// Kinds of signal with at least one hit.
@@ -168,19 +172,8 @@ public enum AIStyleSignals {
                 .max { NSIntersectionRange($0.range, range).length < NSIntersectionRange($1.range, range).length }
         }
 
-        /// Sentences with enough signals to surface (Medium or High risk, or legacy weight ≥ 1.5 / chat residue).
-        public var flaggedSentences: [NSRange] {
-            if !sentenceAssessments.isEmpty {
-                return riskySentences.map(\.range)
-            }
-            return sentences.filter { s in
-                let inSentence = hits.filter { NSIntersectionRange($0.range, s).length > 0 }
-                if inSentence.contains(where: { AIStyleSignals.weight(of: $0.pattern).kind == .residue }) {
-                    return true
-                }
-                return inSentence.reduce(0.0) { $0 + AIStyleSignals.weight(of: $1.pattern).weight } >= 1.5
-            }
-        }
+        /// Ranges of the sentences to surface (Medium or High risk).
+        public var flaggedSentences: [NSRange] { riskySentences.map(\.range) }
 
         /// Matched pattern IDs inside a sentence range, in occurrence order (deduplicated).
         public func patternIDs(in range: NSRange) -> [String] {
@@ -315,7 +308,7 @@ public enum AIStyleSignals {
     private static let humanAnchorPatterns: [NSRegularExpression] = [
         #"\b(?:i'm|i've|i'd|i'll|don't|didn't|doesn't|can't|won't|wasn't|weren't|isn't|aren't|haven't|hasn't|couldn't|wouldn't|shouldn't|we're|we've|we'd|they're|they've)\b"#,
         #"\b\d{1,2}:\d{2}\b|[$£€¥]\d+(?:[.,]\d+)?|\b\d+(?:\.\d+)?%|\bp\s*[<≤=]\s*0?\.\d+\b"#,
-        #"\([A-Z][A-Za-z\-]+(?:\s+(?:and|&)\s+[A-Z][A-Za-z\-]+|\s+et\s+al\.?)?,?\s+(?:19|20)\d{2}[a-z]?(?:,\s*pp?\.\s*\d+(?:-\d+)?)?\)|\[\d+(?:\s*[-,;]\s*\d+)*\]"#,
+        CitationPattern.authorYear + "|" + CitationPattern.numeric,
         #"“[^”\n]{4,80}”|"[^"\n]{4,80}""#,
     ].map { try! NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
 
@@ -440,9 +433,15 @@ public enum AIStyleSignals {
             }
         }
         r.hits.sort { $0.range.location < $1.range.location }
+        r.features = AIStyleFeatures.values(of: prose, hits: r.hits) ?? []
         r.kinds = Set(r.hits.map { weight(of: $0.pattern).kind })
         let (scored, perKind) = score(r, in: ns, domain: domain)
+        // The patterns and the fitted model back each other up; the model needs enough text to measure.
         r.score = scored
+        if !r.features.isEmpty, let model = AIStyleModel.bundled {
+            r.score = max(scored, model.score(r.features))
+            if r.score >= AIRateScale.someFrom { r.reasons = model.reasons(r.features) }
+        }
         r.kindScores = perKind
         r.sentenceAssessments = assessSentences(r, prose: prose, in: ns, domain: domain)
         return r

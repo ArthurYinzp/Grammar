@@ -28,7 +28,7 @@ let package = Package(
             name: "GrammarChecks",
             dependencies: ["GrammarCore"],
             path: "Packages/Checks/Sources/GrammarChecks",
-            resources: [.copy("Resources/Skills")]
+            resources: [.copy("Resources/Skills"), .copy("Resources/WordLists"), .copy("Resources/AIStyle")]
         ),
         .testTarget(
             name: "GrammarChecksTests",

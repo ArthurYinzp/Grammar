@@ -94,29 +94,7 @@ public struct SkillCatalog: Equatable, Sendable {
 
 /// Built-in skill files shipped inside the app/package resources.
 public enum BundledSkills {
-    public static var directory: URL? {
-        let fm = FileManager.default
-        func firstDirectory(_ candidates: [URL?]) -> URL? {
-            candidates.compactMap { $0 }.first { url in
-                var dir: ObjCBool = false
-                return fm.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
-            }
-        }
-        var mainCandidates: [URL?] = []
-        if let resources = Bundle.main.resourceURL {
-            mainCandidates.append(resources.appendingPathComponent("Skills"))
-            mainCandidates.append(resources.appendingPathComponent("Grammar_GrammarChecks.bundle")
-                .appendingPathComponent("Skills"))
-            mainCandidates.append(resources.appendingPathComponent("Grammar_GrammarChecks.bundle")
-                .appendingPathComponent("Resources").appendingPathComponent("Skills"))
-            mainCandidates.append(resources.appendingPathComponent("Grammar_GrammarChecks.bundle")
-                .appendingPathComponent("Contents").appendingPathComponent("Resources")
-                .appendingPathComponent("Skills"))
-        }
-        if let found = firstDirectory(mainCandidates) { return found }
-        // In unit tests and a plain `swift build`, SwiftPM's resource bundle is the source.
-        return Bundle.module.resourceURL?.appendingPathComponent("Skills")
-    }
+    public static var directory: URL? { BundledResources.directory("Skills") }
 
     public static func files() -> [URL] {
         guard let directory else { return [] }

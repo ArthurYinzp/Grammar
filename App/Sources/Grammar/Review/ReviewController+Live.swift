@@ -13,7 +13,7 @@ extension ReviewController {
         s.scheduler = CheckScheduler(pipeline: s.pipeline, delay: .milliseconds(power.debounceMilliseconds),
                                      adaptiveDebounce: true,
                                      onPassStart: { [weak self] text in
-                                         Task { @MainActor in self?.startLiveEarlyTranslationIfNeeded(for: text, session: id) }
+                                         Task { @MainActor in self?.startLiveEarlyTranslation(for: text, session: id) }
                                      }) { [weak self] update in
             Task { @MainActor in self?.liveResult(update, session: id) }
         }
@@ -21,21 +21,16 @@ extension ReviewController {
         Log.write("review: live (typing re-checks after a pause)")
     }
 
-    private func startLiveEarlyTranslationIfNeeded(for text: String, session id: Int) {
-        guard let s = session, s.live, s.id == id, s.list.text == text, liveCheckAllowed(s) else { return }
-        let within = s.auto ? s.snapshot.surface.visibleCharacterRange() : nil
-        liveEarlyCloud.startIfNeeded(for: text, within: within, checks: checks)
-    }
-
-    private func takeLiveEarlyCloud(for text: String, within: NSRange?) -> Task<AdvancedChecker.Result, Error>? {
-        liveEarlyCloud.take(for: text, within: within)
+    private func startLiveEarlyTranslation(for text: String, session id: Int) {
+        guard let s = session, s.live, s.id == id, s.list.text == text, liveChecks.allowed(s) else { return }
+        liveChecks.startEarlyTranslation(of: s)
     }
 
     /// Writing, model, or privacy settings changed while a review may be open: stop stale early-cloud work,
     /// end the session if its underlying pipeline/backend is no longer active (e.g. online checks turned off or
     /// cloud model changed), or trigger a fresh live pass with updated options.
     func settingsChanged() {
-        liveEarlyCloud.cancel()
+        liveChecks.cancelEarlyTranslation()
         guard let s = session else { return }
         guard checks.canCheck, checks.isCurrent(s.pipeline) else {
             cancel()
@@ -51,7 +46,7 @@ extension ReviewController {
     /// caller holding a fix index must stop.
     @discardableResult
     func syncLive() -> Bool {
-        lastSyncCarried = false
+        runtime.lastSyncCarried = false
         if applying, KeyGuard.shared.isOn, writing { Log.write("review: live sync ran inside a write (nested run loop)") }
         guard var s = session, s.live else { return false }
         // Secure input came on (a password field): read nothing more.
@@ -61,7 +56,7 @@ extension ReviewController {
             return true
         }
         guard let now = s.snapshot.surface.text(), now != s.list.text else { return false }
-        liveEarlyCloud.invalidateIfMismatch(with: now)
+        liveChecks.textChanged(to: now)
         // Our own write may not have settled yet (Chromium reports the old value for a moment): look again then.
         if let t = s.lastWrite, Date().timeIntervalSince(t) < 0.5 {
             scheduleValueCheck(after: 0.52 - Date().timeIntervalSince(t))
@@ -75,13 +70,13 @@ extension ReviewController {
             session = s
             Log.write("review: document moved (\(oldLength) → \((now as NSString).length) UTF-16), "
                 + "\(remap.count) fix(es) kept, \(s.list.pendingCount) pending")
-            lastTextMove = Date()
-            restCheckDue = true
-            lastSyncCarried = true
+            runtime.lastTextMove = Date()
+            runtime.restCheckDue = true
+            runtime.lastSyncCarried = true
             // The card stays on its fix when the fix survived the move (the relayout puts it under the word, or
             // closes it); otherwise it would vanish under the user's click or ⏎.
             if !popup.isVisible || s.list.currentFix?.edit != openEdit {
-                cardGone("the document moved (" + (s.list.currentFix == nil ? "no fix is current any more"
+                continuation.cardGone("the document moved (" + (s.list.currentFix == nil ? "no fix is current any more"
                     : "the current fix changed") + ")")
                 popup.hide()
             }
@@ -97,7 +92,7 @@ extension ReviewController {
         // Changed right after a scroll with no key pressed: the field keeps only the lines near the screen (Obsidian).
         // The surface learns it (`textFollowsScroll`: follow the text before every redraw), and the review is checked
         // again at once: the lines that stayed come from the sentence cache with their fixes in the right place.
-        let byScroll = scrollChanges.isScrollChange(at: Date())
+        let byScroll = runtime.scrollChanges.isScrollChange(at: Date())
         if byScroll, !s.snapshot.surface.textFollowsScroll {
             s.snapshot.surface.learnTextFollowsScroll()
             Log.write("review: the field's text follows the scroll (it holds only the lines near the screen); "
@@ -110,9 +105,9 @@ extension ReviewController {
         Log.write("review: field \(byScroll ? "scrolled" : "edited") at \(change.range.location) "
             + "(\(change.delta >= 0 ? "+" : "")\(change.delta)), \(s.list.pendingCount) pending")
         if byScroll {
-            lastTextMove = Date()
-            restCheckDue = true
-            cardGone("the field's text changed right after a scroll")
+            runtime.lastTextMove = Date()
+            runtime.restCheckDue = true
+            continuation.cardGone("the field's text changed right after a scroll")
             popup.hide()
             overlay.current = nil
             scheduleRelayout(after: 0.05, confirm: true)
@@ -121,12 +116,12 @@ extension ReviewController {
             return true
         }
         // The indices moved: no card on a fix that moved, and no clicks on the old marks until the redraw.
-        cardGone("the field changed (\(removed.isEmpty ? "insertion" : "edit")), fixes moved")
+        continuation.cardGone("the field changed (\(removed.isEmpty ? "insertion" : "edit")), fixes moved")
         popup.hide()
         overlay.current = nil
         if s.mode == .underlines, overlay.alphaValueIsShown {
             // Typing: keep the underlines that can't have moved instead of blinking them all off and on per key.
-            keepUnderlines(after: change, removed: removed, before: before, remap: remap, in: s)
+            underlines.keep(after: change, removed: removed, before: before, remap: remap, in: s)
             scheduleRelayout(after: 0.05, suspend: false)
         } else {
             scheduleRelayout(after: 0.05)
@@ -134,48 +129,6 @@ extension ReviewController {
         showLiveIsland()
         requestLiveCheck(s, typing: true)
         return true
-    }
-
-    /// After an edit in a live review, until the relayout measures again: the marks of fixes before the edit
-    /// stay; a fix after it stays on lines other than the edited one when the edit is small and on one line
-    /// (a typed or deleted letter only moves the rest of its own line, unless a word wraps, which the
-    /// relayout 50 ms later corrects). A line break or a bigger edit (paste, autocorrect) moves everything
-    /// after it, so those marks go until the relayout.
-    func keepUnderlines(after change: TextChange, removed: String, before: FixList, remap: [Int: Int], in s: ReviewSession) {
-        let hasBreak = { (t: String) in t.unicodeScalars.contains { CharacterSet.newlines.contains($0) || $0 == "\u{FFFC}" } }
-        let small = !hasBreak(removed) && !hasBreak(change.replacement)
-            && (removed as NSString).length + (change.replacement as NSString).length <= 3
-        // The edited line on screen: the character before the caret, in the field's new text.
-        let end = s.scopeLocation + change.range.location + (change.replacement as NSString).length
-        let line: CGRect? = small && end > 0
-            ? s.snapshot.surface.bounds(NSRange(location: end - 1, length: 1), text: s.fieldText)
-            : nil
-        overlay.retarget(remap) { old, rect in
-            guard before.fixes.indices.contains(old) else { return false }
-            // Fixes before the edit don't move.
-            if NSMaxRange(before.fixes[old].currentRange) <= change.range.location { return true }
-            // After it: only lines other than the edited one, and only when that line is known.
-            guard let line, line.height > 0 else { return false }
-            return !(rect.minY < line.maxY && line.minY < rect.maxY)
-        }
-    }
-
-    /// Logs when underlines kept on screen while typing (`keepUnderlines`) turned out to sit somewhere else
-    /// once measured: a word wrapped, or the app laid out late. Silent when the guess was right.
-    func logTypingGuess(against measured: [UnderlineMark]) {
-        var kept = 0, sideways = 0, lines = 0
-        for mark in overlay.marks {
-            let now = measured.first { $0.fix == mark.fix }?.rects ?? []
-            for r in mark.rects {
-                kept += 1
-                if now.contains(where: { abs($0.minX - r.minX) < 1 && abs($0.minY - r.minY) < 1 }) { continue }
-                if now.contains(where: { abs($0.minY - r.minY) < 1 }) { sideways += 1 } else { lines += 1 }
-            }
-        }
-        if sideways + lines > 0 {
-            Log.write("review: \(sideways + lines) of \(kept) underline(s) kept while typing had moved "
-                + "(\(sideways) along the line, \(lines) to another line)")
-        }
     }
 
     /// Island style in a live review: the island follows the current fix, and hides while nothing is pending.
@@ -191,7 +144,7 @@ extension ReviewController {
     /// before the caret may be half typed and gets no fix yet (`CheckPipeline.Scope.typing`).
     /// `now`: check without waiting for a typing pause (after a scroll: the cache answers for the lines that stayed).
     func requestLiveCheck(_ s: ReviewSession, typing: Bool = false, now: Bool = false) {
-        guard let scheduler = s.scheduler, liveCheckAllowed(s) else { return }
+        guard s.scheduler != nil, liveChecks.allowed(s) else { return }
         let text = s.list.text
         // An automatic review whose field now holds nothing but code: no model call, but the fixes already
         // shown are cleared (every paragraph counts as checked, with no edits). A field with code and prose
@@ -204,38 +157,7 @@ extension ReviewController {
             showLiveIsland()
             return
         }
-        // The model went away or switched during the review: stop sending live checks on the stale pipeline.
-        guard checks.canCheck, checks.isCurrent(s.pipeline) else { return }
-        let surface = s.snapshot.surface
-        let caret = surface.selection()?.location
-        let bundle = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier
-        let options = settings.checkOptions(for: bundle)
-        let pipeline = s.pipeline
-        // A hotkey review covers the whole field; an automatic one, what's on screen around the caret.
-        let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
-        let scope: CheckPipeline.Scope = s.auto
-            ? .init(cursor: caret, visible: surface.visibleCharacterRange(), maxLength: power.autoMaxLength, typing: typing)
-            : .init(cursor: caret, maxLength: .max, typing: typing)
-        let previous = liveChain
-        liveChain = Task {
-            await previous?.value
-            guard !Task.isCancelled else { return }
-            await pipeline.setOptions(options)
-            guard !Task.isCancelled else { return }
-            if now {
-                await scheduler.checkNow(text, scope: scope)
-            } else {
-                await scheduler.textChanged(text, scope: scope)
-            }
-        }
-    }
-
-    /// The gates of ⌃⌥G, checked again before every live re-check: the text goes to the model again.
-    func liveCheckAllowed(_ s: ReviewSession) -> Bool {
-        guard settings.underlineAsYouType, !s.snapshot.surface.isSecure else { return false }
-        let bundle = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier
-        if s.auto { return settings.autoCheckAllowed(bundle) }
-        return settings.appMode(bundle) != .off
+        liveChecks.request(s, typing: typing, now: now)
     }
 
     /// A live re-check came back. Applied only when the field still holds the text it checked; the fixes
@@ -258,13 +180,13 @@ extension ReviewController {
         // Dual mode's review and the writing checks follow each finished pass; their caches send only the paragraphs
         // that changed.
         if update.done {
-            let within = s.auto ? s.snapshot.surface.visibleCharacterRange() : nil
+            let within = liveChecks.covered(s)
             checks.follow(ChecksController.Pass(text: update.text, within: within,
                                                 field: update.text, scopeLocation: 0, surface: s.snapshot.surface),
-                          target: .forReview(self, session: id), cloud: takeLiveEarlyCloud(for: update.text, within: within))
+                          target: .forReview(self, session: id), cloud: liveChecks.takeEarlyTranslation(for: update.text, within: within))
         }
         // Nothing changed and the underlines are up: no redraw (a hide-and-show here was the flicker after a scroll).
-        if s.list == unchanged, overlay.alphaValueIsShown, relayout == nil {
+        if s.list == unchanged, overlay.alphaValueIsShown, runtime.relayout == nil {
             if update.done {
                 Log.write("live check: \(s.list.pendingCount) pending, \(result.requests) request(s), unchanged")
             }
@@ -281,9 +203,9 @@ extension ReviewController {
         // positions: the check (often all from the cache, so instant) must not draw before they settle. The redraw
         // waits for two measurements that agree, like the one after the scroll itself.
         let surface = s.snapshot.surface
-        if scrollChanges.isScrollChange(at: Date()), surface.settlesLate || surface.textFollowsScroll {
-            if relayout == nil { scheduleRelayout(after: 0.05, confirm: true) }
-        } else if relayout == nil {
+        if runtime.scrollChanges.isScrollChange(at: Date()), surface.settlesLate || surface.textFollowsScroll {
+            if runtime.relayout == nil { scheduleRelayout(after: 0.05, confirm: true) }
+        } else if runtime.relayout == nil {
             // A pending redraw will draw the new list; refreshing now would cancel one that waits for positions to settle.
             refreshUnderlines()
         }

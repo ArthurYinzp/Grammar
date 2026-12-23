@@ -2,21 +2,6 @@ import AppKit
 import GrammarChecks
 import GrammarCore
 
-/// The paragraph an action works on, as it was when the list opened.
-struct ParagraphTarget {
-    let surface: TextSurface
-    let pid: pid_t
-    /// The whole text `range` refers to.
-    let text: String
-    let range: NSRange
-    /// Where the paragraph is on screen (Cocoa), or the field when the app gives no text positions.
-    let rect: CGRect?
-
-    var paragraph: String { (text as NSString).substring(with: range) }
-    /// The paragraph holds a mention or an attachment (an object replacement character), which a rewrite would delete.
-    var holdsObject: Bool { paragraph.contains("\u{FFFC}") }
-}
-
 /// The thin bar on the left of the paragraph with the caret. Subscribes to `ActiveSurfaceHub` snapshots (it works
 /// with "Underline mistakes as I type" off too) and opens the action list on a click. No text leaves the Mac here:
 /// the paragraph is only located and measured. Apps that give no text positions get no bar; ⌃⌥P opens the list there.
@@ -39,6 +24,8 @@ final class ParagraphGutterController {
     /// The latest shared snapshot of the text area the caret is in.
     private var snapshot: ActiveSurfaceHub.Snapshot?
     private var pending: DispatchWorkItem?
+    /// ⌃⌥P is reading the field.
+    private var opening: Task<Void, Never>?
     private var monitors: [Any] = []
     /// Notices window moves and layout changes the app doesn't announce, while the bar is up.
     private var timer: Timer?
@@ -79,9 +66,6 @@ final class ParagraphGutterController {
             hide()
         }
     }
-
-    /// The rules for which apps to follow changed, or Accessibility was just granted.
-    func retarget() { surfaceHub.retarget() }
 
     // MARK: Following the caret
 
@@ -293,16 +277,16 @@ final class ParagraphGutterController {
     /// ⌃⌥P: the list for the caret's paragraph, also where there is no bar. Says why when there is nothing to open.
     func openAtCaret() {
         if menu.isOpen() { return menu.close() }
-        guard AX.isTrusted(prompt: false) else { return messages.showAccessibilityMissing() }
-        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() else { return }
-        if settings.appMode(front.bundleIdentifier) == .off {
-            messages.toast(.info, String(localized: "Grammar is off in \(front.localizedName ?? "this app")."), near: nil)
-            return
+        let gate = FieldGate(settings: settings, messages: messages)
+        guard let front = gate.frontApp(whenOff: .short) else { return }
+        opening?.cancel()
+        opening = Task {
+            guard let snap = await gate.read(front), !Task.isCancelled, !menu.isOpen() else { return }
+            open(at: snap)
         }
-        let snap: FieldSnapshot
-        do { snap = try AX.snapshot(pid: front.processIdentifier) } catch {
-            return messages.showSnapshotError(error, appName: front.localizedName)
-        }
+    }
+
+    private func open(at snap: FieldSnapshot) {
         let surfaceSnapshot = surfaceHub.capture(element: snap.element, surface: snap.surface,
                                                  pid: snap.pid, text: snap.text)
         guard let t = locate(surfaceSnapshot) else { return }

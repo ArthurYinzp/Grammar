@@ -12,9 +12,9 @@ final class FakeClient: JSONCompleting, @unchecked Sendable {
 
     init(_ answer: @escaping @Sendable (String, String) -> String) { self.answer = answer }
 
-    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
+    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
         lock.withLock { _calls.append((user, system)) }
-        return LLMClient.Reply(text: answer(user, system), truncated: false)
+        return ModelReply(text: answer(user, system), truncated: false)
     }
 }
 
@@ -124,7 +124,7 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
     @Test func runnerReportsErrorsPerCheck() async throws {
         struct Failing: Check {
             var descriptor: CheckDescriptor { KernelTests.d("failing") }
-            func run(_ input: CheckInput) async throws -> CheckOutput { throw LLMClient.Failure(message: "bad key", fatal: true) }
+            func run(_ input: CheckInput) async throws -> CheckOutput { throw ModelFailure(message: "bad key", fatal: true) }
         }
         let ok = Fixed(descriptor: Self.d(.inclusive), findings: [])
         let r = try await CheckRunner().run([Failing(), ok], on: CheckInput(text: "Hello there."))
@@ -353,10 +353,10 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         let composer = ReviewComposer(checks: [ClaritySpan(), ToneSpan(target: .friendly)], client: FakeClient { _, _ in "" })
         let text = "You must reply now. Visit https://x.org today. The results was good."
         let items = [
-            SpanItem(original: "You must reply now.", replacement: "Could you reply soon?", type: "tone", reason: ""),
-            SpanItem(original: "https://x.org", replacement: "the site", type: "clarity", reason: "x"),
-            SpanItem(original: "results was", replacement: "results were", type: "grammar", reason: "x"),
-            SpanItem(original: "not in text", replacement: "y", type: "clarity", reason: "x"),
+            SuggestedFix(original: "You must reply now.", replacement: "Could you reply soon?", type: "tone", reason: ""),
+            SuggestedFix(original: "https://x.org", replacement: "the site", type: "clarity", reason: "x"),
+            SuggestedFix(original: "results was", replacement: "results were", type: "grammar", reason: "x"),
+            SuggestedFix(original: "not in text", replacement: "y", type: "clarity", reason: "x"),
         ]
         let f = composer.locate(items, in: text, protected: ProtectedTokens.ranges(in: text))
         #expect(f.count == 1)
@@ -367,8 +367,8 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
     @Test func translationNeedsChinese() {
         let composer = ReviewComposer(checks: [TranslateSpan()], client: FakeClient { _, _ in "" })
         let text = "The 实验 was a success."
-        let f = composer.locate([SpanItem(original: "实验", replacement: "experiment", type: "translation", reason: ""),
-                                 SpanItem(original: "success", replacement: "成功", type: "translation", reason: "")], in: text)
+        let f = composer.locate([SuggestedFix(original: "实验", replacement: "experiment", type: "translation", reason: ""),
+                                 SuggestedFix(original: "success", replacement: "成功", type: "translation", reason: "")], in: text)
         #expect(f.map(\.edit.replacement) == ["experiment"])
         #expect(f[0].category == .translation)
     }
@@ -543,6 +543,23 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         #expect(AIJudgeCheck.blend(local: 0, judge: 100, confidence: 1) == 80)
     }
 
+    @Test func aJudgeWithoutQuotesOrLocalSignsCannotSayStrong() throws {
+        let judge = AIJudgeCheck(client: FakeClient { _, _ in "" })
+        func score(_ text: String, _ json: [String: Any]) throws -> Double {
+            try #require(judge.parse(json, input: CheckInput(text: text)).insights.first?.scores.first?.value)
+        }
+        let quote: [String: Any] = ["quote": "They were messy but the bit about the NHS budget made sense: most of the extra money went to waiting lists, not to new staff.", "risk": 99]
+        #expect(try score(Self.human, ["score": 100, "confidence": 1, "sentences": [quote]]) < 65)
+        #expect(try score(Self.human, ["score": 100, "confidence": 1, "sentences": [["quote": "Never written.", "risk": 99]]]) < 15)
+        #expect(try score(Self.nonNative, ["score": 100, "confidence": 1, "sentences": []]) < 15)
+        #expect(try score(Self.machine, ["score": 100, "confidence": 1, "sentences": [["quote": "It is not just a tool, but a catalyst for change."]]]) >= 65)
+        // Under 50 words: no rate. Under 150: marked as uncertain.
+        #expect(judge.parse(["score": 90], input: CheckInput(text: "This short note is about the plan for Monday.")).insights.isEmpty)
+        let detail = judge.parse(["score": 10, "human": ["Sam lent me his notes.", "invented"]], input: CheckInput(text: Self.human)).insights[0]
+        #expect(detail.scores[0].detail.contains("Low confidence"))
+        #expect(detail.items.contains("Reads human: “Sam lent me his notes.”"))
+    }
+
     @Test func modernAIFingerprintsAndBoldLeadTemplates() {
         let modernAI = """
         The result? Teams streamline workflows and elevate collaboration across every department.
@@ -563,6 +580,40 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         #expect(r.count("ing-tail") >= 1)
         #expect((r.kindScores[.structural] ?? 0) > 0)
         #expect((r.kindScores[.lexical] ?? 0) > 0)
+    }
+
+    @Test func fittedModelIsBundledAndCoversEveryMeasurement() throws {
+        let model = try #require(AIStyleModel.bundled)
+        #expect(Set(model.features.keys) == Set(AIStyleFeatures.names))
+        #expect(model.some < model.strong)
+        // Evenness and dense wording may raise the score; varied sentences and simple wording only lower it.
+        #expect(try #require(model.features["sentenceVariation"]).weight <= 0)
+        #expect(try #require(model.features["functionWords"]).weight <= 0)
+        let ai = AIStyleSignals.analyse(Self.machine)
+        #expect(ai.features.count == AIStyleFeatures.names.count)
+        #expect(!ai.reasons.isEmpty)
+        #expect(AIStyleSignals.analyse(Self.nonNative).reasons.isEmpty)
+    }
+
+    @Test(arguments: [
+        """
+        Research assistant, Cardiff University, 2021–2023. Python, R, MATLAB, SQL, Git. Led survey design, data cleaning, \
+        regression analysis, report writing. Teaching assistant, statistics, calculus, linear algebra. Marked coursework, ran \
+        weekly tutorials, supported thirty students. Awards: departmental prize, travel grant, best poster. Languages: English, \
+        Mandarin, basic Welsh. Interests: climbing, photography, chess, baking bread, cycling, volunteering, gardening.
+        """,
+        """
+        Brown, A. and Lee, K. 2019. Urban flooding and household resilience in coastal cities. Journal of Hydrology 412(3), pp. 45–61.
+        Chen, L., Patel, R. and Owen, S. 2021. Rainfall intensity, drainage capacity and street design. Water Research 188, pp. 116–130.
+        Davies, M. 2018. Planning for floods: policy, practice and people. Cardiff: University of Wales Press.
+        Evans, T. and Morgan, J. 2020. Community responses to river flooding in south Wales. Environment and Planning 52(7), pp. 1301–1322.
+        """,
+    ])
+    func listsAndReferencesArentMeasured(text: String) {
+        let r = AIStyleSignals.analyse(text)
+        #expect(r.words >= AIRateScale.minWords)
+        #expect(r.features.isEmpty)
+        #expect(r.score < AIRateScale.someFrom)
     }
 
     @Test func masksCodeBlocksAndProtectsAcademicAndHumanWriting() {
@@ -663,7 +714,8 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         let text = """
         I left the office at 5:15 before the rain started. \
         It is not just a minor update, but a shift in how we schedule. \
-        Moreover, it serves as a testament to human ingenuity, highlighting our ability to adapt.
+        Moreover, it serves as a testament to human ingenuity, highlighting our ability to adapt. \
+        Sam and I will try the new plan for two weeks and then ask the team what they think of it.
         """
         let client = FakeClient { _, _ in
             #"""
@@ -701,7 +753,7 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         let composer = ReviewComposer(checks: [HumanizeSpan(), FluencySpan()], client: FakeClient { _, _ in "" })
         #expect(composer.system.contains("\"aistyle\""))
         let text = "We delve into the rich tapestry of data."
-        let f = composer.locate([SpanItem(original: "delve into the rich tapestry of", replacement: "look at the", type: "aistyle", reason: "")], in: text)
+        let f = composer.locate([SuggestedFix(original: "delve into the rich tapestry of", replacement: "look at the", type: "aistyle", reason: "")], in: text)
         #expect(f.first?.category == .aiStyle)
         #expect(f.first?.check == .aiStyle)
     }
@@ -764,11 +816,11 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
 
     @Test func aiJudgeClampsHugeScoresWithoutTrapping() {
         struct DummyJSON: JSONCompleting {
-            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
-                LLMClient.Reply(text: "{}", truncated: false)
+            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
+                ModelReply(text: "{}", truncated: false)
             }
         }
-        let text = String(repeating: "This sentence explains the methodology clearly and thoroughly. ", count: 6)
+        let text = String(repeating: "This sentence explains the methodology clearly and thoroughly. ", count: 8)
         let judge = AIJudgeCheck(client: DummyJSON())
         let huge: [String: Any] = [
             "score": 1e30,

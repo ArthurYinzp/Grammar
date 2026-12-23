@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Scores the writing checks (GrammarChecks) on eval/checks/<id>/cases.jsonl.
 
-Rules (inclusive, readability, citations, style-guide): exact suggestions, precision and recall. No model.
+Rules (inclusive, readability, citations, style-guide, skills): exact suggestions, precision and recall. No model.
+`skills` runs every bundled Skill rule on its own cases (`eval/checks/skills/cases.jsonl`: `yes` pairs, `no` sentences);
+`skills-held` is the held-out set of whole sentences, reported only: don't tune rules on it.
 LLM span checks (tone, fluency, clarity, academic, translate): detection on recorded replies
 (eval/checks/<id>/replies.jsonl), plus the harder `advanced` dataset for the full AdvancedChecker prompt.
 Reports precision/recall/F0.5. Record or refresh replies with a DeepSeek key:
@@ -62,6 +64,11 @@ def main():
         r = json.loads(line)
         if r["kind"] == "detector":
             ok &= detector(r)
+        elif r["kind"] == "heldout":
+            print(f"{r['check']:<12} rules  precision {r['precision']:.2f}  recall {r['recall']:.2f}  "
+                  f"F0.5 {r['f05']:.2f}  (tp {r['tp']}, fp {r['fp']}, fn {r['fn']}) reported only")
+            for m in r["misses"]:
+                print(f"{'':<20}{m}")
         elif r["kind"] == "rules":
             good = r["precision"] >= 1.0 and r["recall"] >= 0.9
             ok &= good

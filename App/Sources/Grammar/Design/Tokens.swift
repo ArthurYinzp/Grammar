@@ -48,9 +48,6 @@ extension DS {
 
     /// The Grammar mark's punctuation dot, fixed across color tones.
     static let iconAccent = Color(nsColor: .hex(0xB8F36B))
-    /// An ink button: charcoal in light mode, near-white in dark mode, with the opposite label.
-    static let ink = dynamic("ink", light: .hex(0x1E1D21), dark: .hex(0xF2F2F4))
-    static let onInk = dynamic("onInk", light: .hex(0xFFFFFF), dark: .hex(0x1E1D21))
 
     static var catSpelling: Color { palette.catSpelling }
     static var catGrammar: Color { palette.catGrammar }
@@ -353,7 +350,6 @@ extension DS {
     }
 
     enum Space {
-        static let xs: CGFloat = 4
         static let s: CGFloat = 8
         static let m: CGFloat = 12
         static let l: CGFloat = 16
@@ -420,7 +416,6 @@ extension DS {
         /// `islandIn`, or a plain fade with Reduce Motion.
         @MainActor static var islandIn: Animation { reduceMotion ? fade : islandInCurve }
         /// Applied-word flash, or none with Reduce Motion.
-        @MainActor static var appliedFlash: Animation? { reduceMotion ? nil : .easeOut(duration: appliedFlashDuration) }
     }
 }
 

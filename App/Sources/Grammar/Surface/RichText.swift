@@ -20,15 +20,6 @@ import GrammarCore
 extension AX {
     // MARK: Field text (any field)
 
-    /// An editable WebKit web area (Mail compose): an `AXWebArea` whose value is settable. A web page that
-    /// isn't editable reports a value that isn't.
-    static func isEditableWebArea(_ el: AXUIElement) -> Bool {
-        guard string(el, kAXRoleAttribute) == "AXWebArea" else { return false }
-        var settable = DarwinBoolean(false)
-        guard AXUIElementIsAttributeSettable(el, kAXValueAttribute as CFString, &settable) == .success else { return false }
-        return settable.boolValue
-    }
-
     /// The field's text: `AXValue`, or for an editable web area the text of its marker range. Indices into it
     /// are what `selection`, `select` and `bounds` use.
     static func text(_ el: AXUIElement) -> String? {
@@ -195,12 +186,6 @@ extension AX {
 
     // MARK: Text markers (WebKit)
 
-    static func param(_ el: AXUIElement, _ attr: String, _ p: CFTypeRef) -> CFTypeRef? {
-        var v: CFTypeRef?
-        guard AXUIElementCopyParameterizedAttributeValue(el, attr as CFString, p, &v) == .success else { return nil }
-        return v
-    }
-
     private static func marker(_ el: AXUIElement, at index: Int) -> AXTextMarker? {
         guard let m = param(el, "AXTextMarkerForIndex", index as CFNumber), CFGetTypeID(m) == AXTextMarkerGetTypeID()
         else { return nil }
@@ -276,27 +261,6 @@ extension AX {
     /// that counts one break per paragraph gets the range in its own count (`WebKitParagraphBreaks`).
     static func nativeBounds(_ el: AXUIElement, _ range: NSRange) -> CGRect? {
         rawBounds(el, WebKitParagraphBreaks.map(for: el)?.webKitRange(range) ?? range)
-    }
-
-    /// `AXBoundsForRange` on `el` with `range` as given (moved into the shared text for a field that counts there,
-    /// `SharedTextFields`).
-    static func rawBounds(_ el: AXUIElement, _ range: NSRange) -> CGRect? {
-        let range = SharedTextFields.offset(for: el)?.shared(range) ?? range
-        var cf = CFRange(location: range.location, length: range.length)
-        guard let p = AXValueCreate(.cfRange, &cf), let v = param(el, kAXBoundsForRangeParameterizedAttribute, p)
-        else { return nil }
-        return rect(v, shiftY: VCLGeometry.boundsShift(el) ?? 0)
-    }
-
-    /// An AX rect value converted to Cocoa coordinates (after moving it `shiftY` down in AX coordinates, for an
-    /// app quirk); nil when empty or not finite.
-    static func rect(_ v: CFTypeRef, shiftY: CGFloat = 0) -> CGRect? {
-        guard CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
-        var r = CGRect.zero
-        guard AXValueGetValue(v as! AXValue, .cgRect, &r), r.width > 0, r.height > 0,
-              r.width.isFinite, r.height.isFinite else { return nil }
-        r.origin.y += shiftY
-        return cocoa(r)
     }
 
     /// A marker range for `range` of a Chromium rich editor, anchored on its text leaves (markers walked from the

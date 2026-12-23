@@ -7,10 +7,52 @@ import GrammarCore
 //   GRAMMAR_DEEPSEEK_KEY=… grammar-eval-checks <dir> --live   also asks DeepSeek and records `replies.jsonl`
 // Prints one JSON line per check. Run through `eval/checks_report.py`.
 
+func emit(_ dict: [String: Any]) {
+    let data = try! JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys])
+    print(String(decoding: data, as: UTF8.self))
+}
+
 let args = CommandLine.arguments
 guard args.count >= 2 else {
     FileHandle.standardError.write(Data("usage: grammar-eval-checks <eval/checks dir> [--live]\n".utf8))
     exit(2)
+}
+// `--scan <file> …`: every bundled skill over texts taken as correct, one paragraph per line. Prints one JSON line per
+// finding (a false positive, or a wording suggestion) and the word count, for `eval/skills_report.py`.
+if args[1] == "--scan" {
+    let checks = BundledSkills.load().skills.map(\.check)
+    for file in args.dropFirst(2) {
+        let paragraphs = try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n").map(String.init)
+        for p in paragraphs {
+            let ns = p as NSString
+            let protected = ProtectedTokens.ranges(in: p)
+            for f in checks.flatMap({ $0.ruleFindings(in: p) }) where !ProtectedTokens.touches(f.edit.range, protected) {
+                let from = max(0, f.edit.range.location - 50), to = min(ns.length, NSMaxRange(f.edit.range) + 50)
+                emit(["file": file, "rule": f.ruleID ?? "", "severity": f.severity.rawValue, "auto": f.canAutoApply,
+                      "original": f.edit.original, "replacement": f.edit.replacement,
+                      "context": ns.substring(with: NSRange(location: from, length: to - from))])
+            }
+        }
+        emit(["file": file, "words": paragraphs.reduce(0) { $0 + TextUnits.words(in: $1).count }])
+    }
+    exit(0)
+}
+// `--ai-features <file.jsonl>`: the local AI-style measurements of each row's `text`, for `eval/ai_style_fit.py`.
+if args[1] == "--ai-features", args.count > 2 {
+    let rows = try String(contentsOfFile: args[2], encoding: .utf8).split(separator: "\n")
+        .compactMap { try JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+    var out = [[String: Any]?](repeating: nil, count: rows.count)
+    out.withUnsafeMutableBufferPointer { buffer in
+        nonisolated(unsafe) let slots = buffer
+        nonisolated(unsafe) let input = rows
+        DispatchQueue.concurrentPerform(iterations: input.count) { i in
+            let r = AIStyleSignals.analyse(input[i]["text"] as? String ?? "")
+            slots[i] = ["id": input[i]["id"] ?? "", "words": r.words, "local": r.score, "features": r.features]
+        }
+    }
+    emit(["names": AIStyleFeatures.names])
+    for case let row? in out { emit(row) }
+    exit(0)
 }
 let root = URL(fileURLWithPath: args[1])
 let live = args.contains("--live")
@@ -20,10 +62,6 @@ func lines(_ url: URL) -> [[String: Any]] {
     return s.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
 }
 
-func emit(_ dict: [String: Any]) {
-    let data = try! JSONSerialization.data(withJSONObject: dict, options: [.sortedKeys])
-    print(String(decoding: data, as: UTF8.self))
-}
 
 func fHalf(_ precision: Double, _ recall: Double) -> Double {
     guard precision + recall > 0 else { return 0 }
@@ -71,6 +109,61 @@ try await scoreRules("style-guide") { c in
     StyleGuideCheck.findings(in: c["text"] as! String, guide: StyleGuide.parse(c["guide"] as! String))
 }
 
+// MARK: Skills: every bundled rule on its own cases: `yes` sentences it must turn into the given text, `no` sentences
+// it must leave alone. `heldout.jsonl` holds whole-pack sentences written after the rules, never used to tune them.
+
+do {
+    let dir = root.appendingPathComponent("skills")
+    var tp = 0, fp = 0, fn = 0
+    var misses: [String] = [], covered = Set<String>()
+    for c in lines(dir.appendingPathComponent("cases.jsonl")) {
+        let id = c["rule"] as! String
+        covered.insert(id)
+        let skill = bundledSkill(String(id.prefix { $0 != "/" }))
+        func edits(_ s: String) -> [Edit] { skill.ruleFindings(in: s).filter { $0.ruleID == id }.map(\.edit) }
+        for pair in c["yes"] as? [[String]] ?? [] {
+            let got = edits(pair[0]), out = Diff.apply(got, to: pair[0])
+            if out == pair[1] { tp += 1 } else {
+                if got.isEmpty { fn += 1 } else { fp += 1; fn += 1 }
+                misses.append("\(id): “\(pair[0])” → “\(out)”")
+            }
+        }
+        for s in c["no"] as? [String] ?? [] where !edits(s).isEmpty {
+            fp += 1
+            misses.append("\(id): changed the correct “\(s)” → “\(Diff.apply(edits(s), to: s))”")
+        }
+    }
+    for skill in bundledSkills.skills {
+        for rule in skill.document.rules where !covered.contains(skill.document.id + "/" + rule.id) {
+            fn += 1
+            misses.append("\(skill.document.id)/\(rule.id): no cases")
+        }
+    }
+    let precision = tp + fp == 0 ? 1 : Double(tp) / Double(tp + fp), recall = tp + fn == 0 ? 1 : Double(tp) / Double(tp + fn)
+    emit(["check": "skills", "kind": "rules", "tp": tp, "fp": fp, "fn": fn,
+          "precision": precision, "recall": recall, "f05": fHalf(precision, recall), "misses": misses])
+
+    // Held out: `errors` pairs are fixed by the packs together; `clean` sentences must get no error-severity finding.
+    let all = bundledSkills.skills.map(\.check)
+    var h = (tp: 0, fp: 0, fn: 0), notes: [String] = []
+    for c in lines(dir.appendingPathComponent("heldout.jsonl")) {
+        let s = c["text"] as! String
+        let found = all.flatMap { $0.ruleFindings(in: s) }.filter { $0.severity == .error || c["any"] != nil }
+        if let want = c["want"] as? String {
+            let out = Diff.apply(CheckRunner.merge([(0, found)]).map(\.edit), to: s)
+            if out == want { h.tp += 1 } else { h.fn += 1; if !found.isEmpty { h.fp += 1 }; notes.append("“\(s)” → “\(out)”") }
+        } else if !found.isEmpty {
+            h.fp += 1
+            notes.append("changed the correct “\(s)”: \(found.map { $0.ruleID ?? "" }.joined(separator: ", "))")
+        }
+    }
+    if h.tp + h.fp + h.fn > 0 {
+        let p = h.tp + h.fp == 0 ? 1 : Double(h.tp) / Double(h.tp + h.fp), r = Double(h.tp) / Double(max(1, h.tp + h.fn))
+        emit(["check": "skills-held", "kind": "heldout", "tp": h.tp, "fp": h.fp, "fn": h.fn, "precision": p, "recall": r,
+              "f05": fHalf(p, r), "misses": notes])
+    }
+}
+
 // MARK: LLM span checks: detection on recorded replies
 
 /// Records each reply it passes on.
@@ -78,7 +171,7 @@ final class Recorder: JSONCompleting, @unchecked Sendable {
     let inner: any JSONCompleting
     var last = ""
     init(_ inner: any JSONCompleting) { self.inner = inner }
-    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
+    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
         let r = try await inner.complete(user: user, system: system, json: json, maxTokens: maxTokens, outputLimit: outputLimit)
         last = r.text
         return r
@@ -116,7 +209,7 @@ for id in ["tone", "fluency", "clarity", "academic", "translate"] {
         guard let reply = replies[cid] else { missing += 1; continue }
         let target = (c["target"] as? String).flatMap(Tone.init(rawValue:)) ?? .formal
         guard let span = SpanChecks.make(CheckID(rawValue: id), target: target) else { continue }
-        guard let items = SpanReply.parse(reply) else { unparsed += 1; continue }
+        guard let items = SuggestedFix.parse(reply) else { unparsed += 1; continue }
         let found = ReviewComposer(checks: [span], client: NoClient())
             .locate(items, in: text, protected: ProtectedTokens.ranges(in: text))
         let ns = text as NSString
@@ -242,7 +335,7 @@ do {
 }
 
 struct NoClient: JSONCompleting {
-    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
-        LLMClient.Reply(text: "{}", truncated: false)
+    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
+        ModelReply(text: "{}", truncated: false)
     }
 }

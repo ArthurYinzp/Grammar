@@ -196,9 +196,9 @@ import Testing
         final class CountingReviewer: JSONCompleting, @unchecked Sendable {
             let lock = NSLock()
             var calls: [String] = []
-            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
+            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
                 lock.withLock { calls.append(user) }
-                return LLMClient.Reply(
+                return ModelReply(
                     text: #"{"fixes":[{"original":"实验","replacement":"experiment","type":"translation","reason":"English."}]}"#,
                     truncated: false
                 )
@@ -291,7 +291,7 @@ import Testing
         // Freshly committed Chinese characters are NOT mid-word English and speed up trigger debounce.
         let zhText = "今天开会讨论项目进度"
         let zhNS = zhText as NSString
-        #expect(CheckPipeline.wordBeingTyped(in: zhNS, caret: zhNS.length) == nil)
+        #expect(SentenceSplitter.wordBeingTyped(in: zhNS, caret: zhNS.length) == nil)
         let zhDelay = CheckScheduler.adaptiveDelay(
             base: base, text: zhText, scope: .init(cursor: zhNS.length, typing: true))
         #expect(zhDelay == .milliseconds(270))

@@ -4,7 +4,7 @@ import SwiftUI
 
 extension DocumentPanelView {
     @ViewBuilder var originality: some View {
-        Text(String(localized: "AI rate is detected directly by \(model.llmProvider) (\(model.llmName)). Apple Intelligence is only used for basic spelling and grammar."))
+        Text(String(localized: "The AI rate combines \(model.llmProvider) (\(model.llmName)) with style signals found on this Mac. Apple Intelligence is only used for basic spelling and grammar."))
             .font(.system(size: 11)).foregroundStyle(DS.textSecondary).fixedSize(horizontal: false, vertical: true)
         HStack(spacing: 8) {
             Button(String(localized: "Check AI rate")) { model.actions.run(.aiRate) }
@@ -40,8 +40,8 @@ extension DocumentPanelView {
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 8).fill(DS.group))
-        } else if model.hasDeepSeek, model.text.utf16.count < AdvancedCheck.minRated {
-            Text("Write at least 120 characters for an AI-rate estimate.")
+        } else if model.hasDeepSeek, !AIRateScale.isLongEnough(model.text) {
+            Text(AIRateScale.tooShort)
                 .font(.system(size: 11)).foregroundStyle(DS.textSecondary)
         }
 
@@ -76,7 +76,7 @@ extension DocumentPanelView {
                 Text(s.items[i]).font(.system(size: 10)).foregroundStyle(DS.textTertiary)
             }
         }
-        Text("Estimates from writing style, not proof. Simple or non-native English is not treated as a sign of AI.")
+        Text("Estimates from writing style, not proof. Lightly AI-edited text usually can't be told apart from human writing. Simple or non-native English is not treated as a sign of AI.")
             .font(.system(size: 10)).foregroundStyle(DS.textTertiary)
     }
 

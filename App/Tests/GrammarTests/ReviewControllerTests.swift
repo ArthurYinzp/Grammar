@@ -8,6 +8,17 @@ final class FakeSurface: TextSurface {
     var value: String
     /// The app refuses every write.
     var readOnly = false
+    /// The app takes only pastes.
+    var takesOnlyPastes = false
+    /// The app refuses writes once this many went in.
+    var writesAccepted = Int.max
+    /// The text changes on scroll, as LibreOffice's does, and Apply all may follow it.
+    var followsScroll = false
+    var followsSmallChangesInApplyAll: Bool { followsScroll }
+    /// Runs after each write, as an app that scrolls or changes its text by itself.
+    var onWritten: ((FakeSurface) -> Void)?
+    /// `pasteOnly` of each accepted write.
+    private(set) var writes: [Bool] = []
     var caret = NSRange(location: 0, length: 0)
 
     init(_ value: String) { self.value = value }
@@ -34,11 +45,14 @@ final class FakeSurface: TextSurface {
     func replace(pid: pid_t, range: NSRange, original: String, replacement: String, expected: String,
                  pasteOnly: Bool, beforeKeystroke: () -> Void, heartbeat: () -> Void) -> WriteOutcome {
         let ns = value as NSString
-        guard !readOnly, NSMaxRange(range) <= ns.length, ns.substring(with: range) == original else { return .failed }
+        guard !readOnly, writes.count < writesAccepted, NSMaxRange(range) <= ns.length, ns.substring(with: range) == original else { return .failed }
+        if takesOnlyPastes { beforeKeystroke() }
         value = ns.replacingCharacters(in: range, with: replacement)
+        writes.append(pasteOnly)
+        onWritten?(self)
         return .written
     }
-    var textFollowsScroll: Bool { false }
+    var textFollowsScroll: Bool { followsScroll }
     func carry(_ list: inout FixList, to now: String) -> [Int: Int]? { nil }
     func learnTextFollowsScroll() {}
     func owns(_ el: AXUIElement) -> Bool { CFEqual(el, anchor) }
@@ -48,7 +62,7 @@ final class FakeSurface: TextSurface {
 }
 
 struct UnusedCorrector: Corrector {
-    func correct(_ text: String, system: String) async throws -> LLMClient.Reply { throw CancellationError() }
+    func correct(_ text: String, system: String) async throws -> ModelReply { throw CancellationError() }
 }
 
 @MainActor
@@ -160,6 +174,74 @@ struct ReviewControllerTests {
         #expect(surface.value == before)
         #expect(review.session == nil)
         #expect(!review.applying)
+    }
+
+    @Test func theCardMovesOnToTheNextFix() {
+        settings.popupStyle = .card
+        open()
+        review.openCard(on: 0, word: surface.bounds(edits[0].range, text: surface.value)!)
+        review.applyCurrent()
+        #expect(review.popup.isVisible)
+        #expect(review.session?.list.current == 1)
+        review.cancel()
+    }
+
+    @Test func afterOnePasteLaterWritesPasteStraightAway() {
+        surface.takesOnlyPastes = true
+        open()
+        review.openCard(on: 0, word: surface.bounds(edits[0].range, text: surface.value)!)
+        review.applyCurrent()
+        #expect(review.session?.usedPaste == true)
+        review.applyAll()
+        #expect(surface.value == "😀 I have an apple and he goes home.")
+        #expect(surface.writes.first == false)
+        #expect(surface.writes.count > 1 && surface.writes.dropFirst().allSatisfy { $0 })
+    }
+
+    @Test func applyAllStopsAtARefusedWriteAndSaysSo() {
+        // Two paragraphs, so the fixes can't go in as one write.
+        surface.value = "I has a apple.\nThen he go home."
+        surface.writesAccepted = 1
+        open()
+        review.applyAll()
+        #expect(surface.value == "I has a apple.\nThen he goes home.", "the last fix goes in first")
+        #expect(review.session == nil)
+        #expect(messages.isVisible)
+        messages.clear()
+    }
+
+    @Test func applyAllFollowsADocumentThatChangesUnderIt() {
+        surface.value = "I has a apple.\nThen he go home."
+        surface.followsScroll = true
+        surface.onWritten = { s in
+            s.value += "\nMore."
+            s.onWritten = nil
+        }
+        open(live: true)
+        review.applyAll()
+        #expect(surface.value == "I have an apple.\nThen he goes home.\nMore.")
+        review.cancel()
+    }
+
+    @Test func typingKeepsTheUnderlinesBeforeTheEdit() throws {
+        surface.value += "\nMore text here."
+        open(live: true)
+        let marks = review.overlay.marks
+        #expect(marks.count == 3)
+        surface.value += "s"
+        #expect(review.syncLive())
+        #expect(review.overlay.marks == marks)
+        review.cancel()
+    }
+
+    @Test func aLineBreakDropsTheUnderlinesAfterIt() {
+        surface.value = "I has a apple.\nMore text here.\nThen he go home."
+        open(live: true)
+        surface.value = surface.value.replacingOccurrences(of: "More text", with: "More\ntext")
+        #expect(review.syncLive())
+        #expect(review.overlay.marks.map(\.fix) == [0, 1])
+        #expect(review.session?.list.pendingCount == 3)
+        review.cancel()
     }
 
     @Test func escMutesTheField() {
@@ -306,6 +388,8 @@ struct AppSettingsTests {
         s.checkLevel = .grammar
         s.englishVariant = .uk
         s.snippetsText = "brb = be right back"
+        #expect(s.englishLevel == nil && s.checkContext.level == nil)
+        s.englishLevel = .b2
         s.underlineAsYouType = false
         s.onlineChecksEnabled = false
         s.setAppMode(.manual, bundleID: "com.example.editor")
@@ -317,6 +401,7 @@ struct AppSettingsTests {
         #expect(again.checkOptions(for: nil).level == .grammar)
         #expect(again.englishVariant == .uk)
         #expect(again.snippetsText == "brb = be right back")
+        #expect(again.englishLevel == .b2 && again.checkContext.advancedContext.level == .b2)
         #expect(!again.underlineAsYouType)
         #expect(!again.onlineChecksEnabled && !again.dualMode)
         #expect(again.appMode("com.example.editor") == .manual)
@@ -351,6 +436,21 @@ struct AppSettingsTests {
         #expect(!AppSettings(defaults: defaults).prefersCloudBase)
     }
 
+    @Test func appsPausedInAnOldVersionBecomeOffOnce() {
+        let suite = "GrammarPausedAppsMigrationTests"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["com.example.notes"], forKey: "pausedApps")
+        defaults.set(["com.example.editor": "manual"], forKey: "appModes")
+        let s = AppSettings(defaults: defaults)
+        #expect(s.appMode("com.example.notes") == .off)
+        #expect(s.appMode("com.example.editor") == .manual)
+        #expect(defaults.object(forKey: "pausedApps") == nil)
+        #expect(defaults.dictionary(forKey: "appModes") as? [String: String]
+            == ["com.example.notes": "off", "com.example.editor": "manual"])
+    }
+
     @Test func newReportChecksJoinExistingSettingsOnlyOnce() {
         let suite = "GrammarCheckDefaultsMigrationTests"
         let defaults = UserDefaults(suiteName: suite)!
@@ -374,7 +474,10 @@ struct AppSettingsTests {
     }
 
     @Test func aiRateNoteUsesDirectLLMScoreAndTracksLiveEdits() {
-        let text = "First sentence is fine. Second sentence reads robotic. Third sentence also reads robotic."
+        let machine = " Moreover, it serves as a testament to human ingenuity, highlighting our ability to adapt. It is not just a tool, "
+            + "but a catalyst for change. Furthermore, it fosters a vibrant landscape of innovation, underscoring its pivotal role in "
+            + "every field of work today and tomorrow."
+        let text = "First sentence is fine. Second sentence reads robotic. Third sentence also reads robotic." + machine
         let ns = text as NSString
         let s2 = ns.range(of: "Second sentence reads robotic.")
         let s3 = ns.range(of: "Third sentence also reads robotic.")
@@ -384,6 +487,12 @@ struct AppSettingsTests {
         #expect(high?.score == 82)
         #expect(high?.highlights.count == 2)
         #expect(high?.highlights.allSatisfy { $0.level == .high } == true)
+
+        // The model's word alone is never "strong", and short text gets no rate.
+        let plain = "First sentence is fine. Second sentence reads robotic. " + String(repeating: "We met Sam at the station and walked home. ", count: 6)
+        let alone = ChecksController.aiRateNote(AIRate(score: 95, sentences: [s2], weight: 200), in: plain)
+        #expect(alone?.score == 64 && alone?.highlights.first?.level == .medium)
+        #expect(ChecksController.aiRateNote(AIRate(score: 95, sentences: [s2], weight: 50), in: "First sentence is fine. Second sentence reads robotic.") == nil)
 
         // Direct LLM score 50...64 -> medium-risk highlights.
         let med = ChecksController.aiRateNote(AIRate(score: 58, sentences: [s2], weight: ns.length), in: text)

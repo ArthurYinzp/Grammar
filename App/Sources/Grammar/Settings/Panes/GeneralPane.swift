@@ -5,7 +5,7 @@ import SwiftUI
 struct GeneralPane: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var settings: AppSettings
-    @ObservedObject private var updates = UpdateController.shared
+    @ObservedObject var updates: UpdateController
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

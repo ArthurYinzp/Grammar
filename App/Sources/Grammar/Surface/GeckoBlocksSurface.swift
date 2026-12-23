@@ -113,7 +113,6 @@ final class GeckoBlocksSurface: TextSurface {
                              heartbeat: heartbeat)
     }
 
-    var capabilities: SurfaceCapabilities { inner.capabilities }
     var textFollowsScroll: Bool { inner.textFollowsScroll }
     func carry(_ list: inout FixList, to now: String) -> [Int: Int]? { nil }
     func learnTextFollowsScroll() { inner.learnTextFollowsScroll() }
@@ -197,8 +196,8 @@ struct GeckoBlocksStrategy: SurfaceStrategy {
 
     func surface(for focused: AXUIElement, pid: pid_t) -> TextSurface? {
         // Thunderbird is Gecko too, but tested and working as it is (its compose window ends lines in `\n`): left alone.
-        guard AX.isGecko(pid: pid),
-              NSRunningApplication(processIdentifier: pid)?.bundleIdentifier?.hasPrefix("org.mozilla.thunderbird") != true,
+        guard AppQuirks.isGecko(pid: pid),
+              !AppQuirks.isThunderbird(pid: pid),
               AX.string(focused, kAXRoleAttribute) == "AXTextArea",
               AX.string(focused, kAXSubroleAttribute) == "AXApplicationGroup" else { return nil }
         return GeckoBlocksSurface(focused)

@@ -17,13 +17,19 @@ public struct ReadabilityCheck: Check {
     /// A content word used this often in one paragraph is repetitive.
     public static let repeatedUses = 3
 
-    static let beForms: Set<String> = ["is", "are", "was", "were", "be", "been", "being", "am", "'s", "’s", "get", "got",
+    static let beForms: Set<String> = ["is", "are", "was", "were", "be", "been", "being", "am", "get", "got",
                                        "gets", "getting"]
     static let irregularParticiples: Set<String> = [
         "known", "given", "taken", "shown", "seen", "done", "made", "written", "found", "held", "built", "brought",
         "thought", "told", "sold", "paid", "sent", "spent", "left", "kept", "led", "met", "put", "set", "read", "run",
         "begun", "chosen", "driven", "eaten", "fallen", "forgotten", "frozen", "hidden", "spoken", "stolen", "torn",
         "worn", "drawn", "grown", "thrown", "understood", "taught", "caught", "bought", "won", "hit", "cut", "felt",
+    ]
+    /// Adjectives in the shape of a participle: “she is interested” is not passive.
+    static let adjectives: Set<String> = [
+        "interested", "excited", "tired", "worried", "pleased", "bored", "married", "scared", "confused", "surprised",
+        "disappointed", "concerned", "satisfied", "supposed", "experienced", "qualified", "talented", "gifted", "left",
+        "need", "indeed", "red", "limited", "complicated", "dedicated", "motivated", "determined", "used",
     ]
     static let stopwords: Set<String> = [
         "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "at", "for", "with", "by", "from", "as", "is",
@@ -122,7 +128,7 @@ public struct ReadabilityCheck: Check {
     }
 
     static func isParticiple(_ w: String) -> Bool {
-        (w.hasSuffix("ed") && w.count > 3) || irregularParticiples.contains(w)
+        !adjectives.contains(w) && ((w.hasSuffix("ed") && w.count > 3) || irregularParticiples.contains(w))
     }
 
     /// Later uses of a content word (4+ letters, not a stopword) used `repeatedUses` times or more.

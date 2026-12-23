@@ -249,7 +249,7 @@ final class WhatsNewWindowController: NSObject, NSWindowDelegate {
     private let folder: URL?
     private let changelog: Bool
     var onClose: (() -> Void)?
-    private lazy var mainMenu = AppMenus.windowMenu(appName: "Grammar")
+    private lazy var mainMenu = AppMenus.windowMenu()
 
     init(from: String?, releases: [WhatsNewRelease], folder: URL?, changelog: Bool = false) {
         self.from = from
@@ -290,7 +290,7 @@ final class WhatsNewWindowController: NSObject, NSWindowDelegate {
         let height = min(Self.maxHeight, max(Self.minHeight, ceil(measure.fittingSize.height)))
         let size = NSSize(width: Self.width, height: height)
         let view = WhatsNewView(from: from, releases: releases, folder: folder, changelog: changelog, height: height) { [weak self] in self?.close() }
-        let host = FirstClickHostingView(rootView: view)
+        let host = FirstMouseHostingView(rootView: view)
         host.sizingOptions = []
         let w = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                          styleMask: [.titled, .closable, .fullSizeContentView],
@@ -313,51 +313,12 @@ final class WhatsNewWindowController: NSObject, NSWindowDelegate {
     func windowDidBecomeKey(_ notification: Notification) { NSApp.mainMenu = mainMenu }
 
     func windowDidResignKey(_ notification: Notification) {
-        if NSApp.mainMenu === mainMenu { NSApp.mainMenu = nil }
+        AppMenus.remove(mainMenu)
     }
 
     func windowWillClose(_ notification: Notification) {
-        if NSApp.mainMenu === mainMenu { NSApp.mainMenu = nil }
+        AppMenus.remove(mainMenu)
         AppMenus.windowClosed(window)
         onClose?()
     }
-}
-
-#if DEBUG
-/// DEBUG `--whats-new-demo [--from <version>|--from-none] [--current <version>] [--changelog] [--dark]`: the window with the
-/// shipped content, as after an update from `--from` (default: the second entry) to `--current` (default: the
-/// newest entry). `GRAMMAR_DEMO_SNAPSHOT=<png>` draws it into a file.
-@MainActor
-enum WhatsNewDemo {
-    private static var controller: WhatsNewWindowController?
-
-    static func show(_ args: [String]) {
-        NSApp.appearance = NSAppearance(named: args.contains("--dark") ? .darkAqua : .aqua)
-        func value(_ flag: String) -> String? {
-            args.firstIndex(of: flag).flatMap { args.indices.contains($0 + 1) ? args[$0 + 1] : nil }
-        }
-        let all = WhatsNewContent.load()
-        let current = value("--current") ?? all.first?.version ?? "1.0.0"
-        let from = args.contains("--from-none") ? nil : (value("--from") ?? (all.count > 1 ? all[1].version : nil))
-        let changelog = args.contains("--changelog")
-        let releases = changelog ? WhatsNew.history(all, upTo: current) : WhatsNew.releases(all, from: from, to: current)
-        guard !releases.isEmpty else {
-            print("whats-new demo: no entries between \(from ?? "nil") and \(current)")
-            exit(1)
-        }
-        let c = WhatsNewWindowController(from: from, releases: releases, folder: WhatsNewContent.folder,
-                                         changelog: changelog)
-        controller = c
-        c.show()
-        DemoSnapshot.scheduleIfRequested(c.debugWindow)
-        print("whats-new window \(c.windowNumber)")
-        fflush(stdout)
-    }
-}
-#endif
-
-/// A hosting view that takes the first click even when Grammar isn't the active app: the window is shown
-/// without activating, so its buttons must work on the first click.
-final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

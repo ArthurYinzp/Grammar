@@ -1,0 +1,55 @@
+{
+  "features": {
+    "variety": {
+      "weight": 0.35,
+      "mean": 0.7982,
+      "sd": 0.0496,
+      "cap": 0.9131
+    },
+    "sentenceVariation": {
+      "weight": -1.2599,
+      "mean": 0.3669,
+      "sd": 0.1888,
+      "cap": 1.0004
+    },
+    "ingTails": {
+      "weight": 0.3682,
+      "mean": 0.4957,
+      "sd": 0.6059,
+      "cap": 2.6092
+    },
+    "pairs": {
+      "weight": 0.1323,
+      "mean": 1.7598,
+      "sd": 1.2512,
+      "cap": 5.5046
+    },
+    "stockWords": {
+      "weight": 0.4036,
+      "mean": 0.2229,
+      "sd": 0.4032,
+      "cap": 1.7857
+    },
+    "commonAIWords": {
+      "weight": 0.1366,
+      "mean": 0.4112,
+      "sd": 0.6705,
+      "cap": 3.1925
+    },
+    "commas": {
+      "weight": 0.4904,
+      "mean": 5.5468,
+      "sd": 2.5529,
+      "cap": 12.1834
+    },
+    "functionWords": {
+      "weight": -0.8602,
+      "mean": 41.5873,
+      "sd": 7.4693,
+      "cap": 57.3993
+    }
+  },
+  "bias": 0.5907,
+  "some": 2.5,
+  "strong": 5.0
+}

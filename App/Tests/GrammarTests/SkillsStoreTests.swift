@@ -18,7 +18,7 @@ struct SkillsStoreTests {
         let store = SkillsStore(directory: folder)
         #expect(store.skills.map(\.id) == [
             "academic-style", "business-clarity", "common-spelling", "conciseness-plus", "email-clarity", "email-tone",
-            "grammar-essentials", "inclusive-language", "plain-language", "punctuation-spacing",
+            "grammar-essentials", "inclusive-language", "learner-english", "plain-language", "punctuation-spacing",
             "repetition-redundancy",
         ])
         #expect(store.problems.isEmpty)
@@ -86,7 +86,7 @@ struct SkillsStoreTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data("{ not json".utf8).write(to: folder.appendingPathComponent("broken.json"))
         let store = SkillsStore(directory: folder)
-        #expect(store.skills.count == 11)
+        #expect(store.skills.count == 12)
         #expect(store.problems.count == 1)
         #expect(store.problems[0].file?.lastPathComponent == "broken.json")
     }

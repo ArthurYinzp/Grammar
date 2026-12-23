@@ -161,7 +161,7 @@ public actor CheckRunner {
                         do {
                             let local = try await check.runParagraph(paragraph, context: ctx)
                             return (paragraph, local, nil)
-                        } catch let e as LLMClient.Failure where !e.fatal {
+                        } catch let e as ModelFailure where !e.fatal {
                             return (paragraph, CheckOutput(failed: 1, sent: 1), nil)
                         } catch {
                             return (paragraph, nil, error)

@@ -60,6 +60,8 @@ import Testing
     }
 
     @Test func reportsAreInsightsOnlyAndNeedEnoughText() async throws {
+        #expect(WritingReportsCheck.significantWithoutStatistics("There was a significant change in policy.").count == 1)
+        #expect(WritingReportsCheck.significantWithoutStatistics("Scores rose significantly (p < 0.05). This is a significant gain.").isEmpty)
         let report = try await WritingReportsCheck().run(CheckInput(text: "Short text.", insights: true))
         #expect(report.findings.isEmpty)
         #expect(report.insights.isEmpty)

@@ -9,12 +9,12 @@
   "priority": 13,
   "enabled": true,
   "rules": [
-    {"id":"space-before-punctuation","type":"regex","find":"[ \\t]+([,.;:!?])(?=[ \\t]|$|[\\r\\n\\\"'”’)\\]])","replace":"$1","reason":"Do not put a space before punctuation.","caseSensitive":true},
-    {"id":"space-after-punctuation","type":"regex","find":"(?<=[A-Za-z])(?:([,;!?])(?=[A-Za-z]{2})|(:)(?=[A-Z][a-z]))","replace":"$1$2 ","reason":"Put one space after punctuation.","caseSensitive":true},
-    {"id":"space-before-apostrophe","type":"regex","find":"\\b([A-Za-z]+)[ \\t]+'(s|t|re|ve|ll|d|m)\\b(?!')","replace":"$1'$2","reason":"Do not put a space before a contraction ending.","caseSensitive":false},
-    {"id":"space-after-apostrophe","type":"regex","find":"\\b([A-Za-z]+)'[ \\t]+(s|t|re|ve|ll|d|m)\\b","replace":"$1'$2","reason":"Keep the contraction ending attached.","caseSensitive":false},
-    {"id":"duplicate-comma","type":"regex","find":",[ \\t]*,+","replace":",","reason":"Use one comma.","caseSensitive":true},
-    {"id":"comma-before-close","type":"regex","find":",[ \\t]*\\)","replace":")","reason":"Remove the unnecessary comma before the closing parenthesis.","caseSensitive":true},
-    {"id":"repeated-terminal-mark","type":"regex","find":"([!?])\\1{2,}","replace":"$1","reason":"One terminal punctuation mark is usually enough.","canAutoApply":false}
+    {"id":"space-before-punctuation","type":"regex","find":"(?<=[\\p{L}\\p{N})\\\"”’])[ \\t]+([,;:](?=[ \\t]|$|[\\r\\n\\\"”’])|[.!?](?=[ \\t]*(?:$|[\\r\\n\\\"”’])|[ \\t]+\\p{Lu}))","replace":"$1","reason":"Do not put a space before punctuation.","caseSensitive":true,"severity":"error","before":"^(?![\\s\\S]*(?:\\b(?:the|a|use|type|press|character|or|and|with|by)|\\d)$)"},
+    {"id":"space-after-punctuation","type":"regex","find":"(?<=\\p{L}{2})(?<!www\\.\\p{L}{1,40})(?:([,;!?])(?=\\p{L}{2})|(:)(?=\\p{Lu}\\p{Ll}))","replace":"$1$2 ","reason":"Put one space after punctuation.","caseSensitive":true,"before":"^(?![\\s\\S]*(?:[,;:]\\S*|[/\\\\._=<>#@]\\S*)$)","after":"^(?!\\p{L}+[=(_/;,]|important\\b|ps\\b)"},
+    {"id":"space-before-apostrophe","type":"regex","find":"\\b([A-Za-z]+)[ \\t]+(['’](?:s|re|ve|ll|d|m))\\b(?!['’])","replace":"$1$2","reason":"Do not put a space before a contraction ending.","caseSensitive":false,"before":"^[^'‘]*$","after":"^(?=\\s|[.,;!?]|$)"},
+    {"id":"space-after-apostrophe","type":"regex","find":"\\b((?:it|that|he|she|there|what|who|let|don|can|won|isn|didn|doesn|i|you|we|they|wasn|aren|couldn|wouldn|shouldn)['’])[ \\t]+(s|t|re|ve|ll|d|m)\\b","replace":"$1$2","reason":"Keep the contraction ending attached.","caseSensitive":false,"before":"^[^'‘]*$"},
+    {"id":"duplicate-comma","type":"regex","find":"(?<=\\p{L}),[ \\t]*,+(?=\\s|$)","replace":",","reason":"Use one comma.","caseSensitive":true},
+    {"id":"comma-before-close","type":"regex","find":"(?<=[\\p{L}\\p{N}]),[ \\t]*\\)","replace":")","reason":"Remove the unnecessary comma before the closing parenthesis.","caseSensitive":true,"before":"\\([^()\\\"'=]*\\p{L}{2,}\\s[^()\\\"'=]*$"},
+    {"id":"repeated-terminal-mark","type":"regex","find":"(?<=[\\p{L}\\p{N})])([!?])\\1{2,}","replace":"$1","reason":"One terminal punctuation mark is usually enough.","severity":"suggestion","canAutoApply":false}
   ]
 }

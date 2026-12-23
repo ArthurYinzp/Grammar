@@ -423,12 +423,12 @@ final class PopoverPanel {
     private var fading = false
     private var updateSub: AnyCancellable?
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, updates: UpdateController) {
         self.settings = settings
         hosted = HostedPanel(PopoverRoot(model: model, settings: settings, appear: appear), canBecomeKey: true)
         panel.level = .statusBar
         panel.setAccessibilityLabel("Grammar")
-        updateSub = UpdateController.shared.$available.receive(on: DispatchQueue.main)
+        updateSub = updates.$available.receive(on: DispatchQueue.main)
             .sink { [weak self] v in self?.model.updateVersion = v }
     }
 

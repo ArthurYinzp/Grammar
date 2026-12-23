@@ -29,10 +29,10 @@ final class SettingsController {
     }
 
     init(settings: AppSettings, models: ModelController, shortcuts: ShortcutController,
-         skills: SkillsStore, actions: Actions) {
+         skills: SkillsStore, updates: UpdateController, actions: Actions) {
         self.models = models
         self.actions = actions
-        model = SettingsModel(pane: SettingsPane(rawValue: settings.lastSettingsPane) ?? .general)
+        model = SettingsModel(pane: SettingsPane(rawValue: settings.lastSettingsPane) ?? .general, updates: updates)
         window = SettingsWindowController(model: model, settings: settings, skills: skills)
         window.onClose = actions.closed
         model.actions = SettingsActions(

@@ -33,12 +33,12 @@ public struct FallbackCorrector: Corrector {
         self.fallback = fallback
     }
 
-    public func correct(_ text: String, system: String) async throws -> LLMClient.Reply {
+    public func correct(_ text: String, system: String) async throws -> ModelReply {
         do {
             return try await primary.correct(text, system: system)
         } catch is CancellationError {
             throw CancellationError()
-        } catch let error as LLMClient.Failure {
+        } catch let error as ModelFailure {
             guard !Task.isCancelled, let fallback else { throw error }
             return try await fallback.correct(text, system: system)
         }

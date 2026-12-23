@@ -14,7 +14,8 @@ final class Clipboard: @unchecked Sendable {
     typealias Snapshot = [[NSPasteboard.PasteboardType: Data]]
     private let lock = NSLock()
     private var lease = ClipboardLease<Snapshot>()
-    private let pb = NSPasteboard.general
+    /// The user's clipboard (the tests use one of their own).
+    var pb = NSPasteboard.general
 
     /// Types clipboard managers skip (nspasteboard.org).
     private static let markers: [NSPasteboard.PasteboardType] = [

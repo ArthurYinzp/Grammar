@@ -28,6 +28,25 @@ struct WritingPane: View {
                 }
             }
 
+            SettingsGroupHeader("Rewrites and suggestions")
+            SettingsGroup {
+                SettingsRow(leading: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        SettingsLabel(title: "My English level")
+                        Text(settings.englishLevel?.detail
+                            ?? String(localized: "Rewrites and wording suggestions can stay within your own vocabulary and grammar."))
+                            .font(DS.Font.caption).foregroundStyle(DS.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }, control: {
+                    Picker("My English level", selection: $settings.englishLevel) {
+                        Text("Not set").tag(EnglishLevel?.none)
+                        ForEach(EnglishLevel.allCases, id: \.self) { Text(verbatim: $0.rawValue).tag(EnglishLevel?.some($0)) }
+                    }
+                    .labelsHidden().frame(width: 110)
+                })
+            }
+
             SettingsGroupHeader("Style")
             SettingsGroup {
                 SettingsRow("Casual mode in chat apps") {

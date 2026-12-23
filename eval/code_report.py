@@ -33,7 +33,7 @@ TOOL = os.path.join(ROOT, ".build", "debug", "grammar-eval-filter")
 # The repo's Markdown docs, plus every .md file under the folders in GRAMMAR_PROSE_DIRS (os.pathsep-separated),
 # for scoring against a bigger prose set kept outside the repo.
 DOCS = sorted({os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "**", "*.md"), recursive=True)
-               if os.sep + "." not in os.path.relpath(p, ROOT) and not os.path.relpath(p, ROOT).startswith(".")
+               if "/build/ai-eval/" not in p and os.sep + "." not in os.path.relpath(p, ROOT) and not os.path.relpath(p, ROOT).startswith(".")
                and "node_modules" not in p}
               | {os.path.abspath(p) for d in os.environ.get("GRAMMAR_PROSE_DIRS", "").split(os.pathsep) if d
                  for p in glob.glob(os.path.join(d, "**", "*.md"), recursive=True)

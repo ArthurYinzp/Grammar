@@ -3,8 +3,14 @@ import Foundation
 /// Local diagnostics log: ~/Library/Logs/Grammar/grammar.log (never leaves the Mac). Written only while
 /// Settings › Privacy › Logs is on (default off).
 enum Log {
-    static var enabled: Bool { UserDefaults.standard.bool(forKey: AppSettings.Key.logEnabled) }
-    static var snippetsEnabled: Bool { UserDefaults.standard.bool(forKey: AppSettings.Key.logSnippets) }
+    /// The switches in `UserDefaults` (written by `AppSettings`), read here straight from `.standard` on any thread.
+    enum Key {
+        static let enabled = "logEnabled"
+        static let snippets = "logSnippets"
+    }
+
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: Key.enabled) }
+    static var snippetsEnabled: Bool { UserDefaults.standard.bool(forKey: Key.snippets) }
 
     static let url: URL = {
         let dir = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask)[0]

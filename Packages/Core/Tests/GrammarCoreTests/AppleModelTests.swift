@@ -58,13 +58,13 @@ import Testing
 
     @Test func fallsBackToDeepSeekWhenAppleCannotAnswer() async throws {
         struct Broken: Corrector {
-            func correct(_ text: String, system: String) async throws -> LLMClient.Reply {
-                throw LLMClient.Failure(message: "ModelManager not ready")
+            func correct(_ text: String, system: String) async throws -> ModelReply {
+                throw ModelFailure(message: "ModelManager not ready")
             }
         }
         struct Good: Corrector {
-            func correct(_ text: String, system: String) async throws -> LLMClient.Reply {
-                LLMClient.Reply(text: "I will go home tomorrow.", truncated: false)
+            func correct(_ text: String, system: String) async throws -> ModelReply {
+                ModelReply(text: "I will go home tomorrow.", truncated: false)
             }
         }
         let c = FallbackCorrector(primary: Broken(), fallback: Good())
@@ -119,14 +119,14 @@ import Testing
     @Test func pipelineSkipsRefusalsAndStopsOnFatal() async throws {
         struct Throwing: Corrector {
             let error: AppleModelError
-            func correct(_ text: String, system: String) async throws -> LLMClient.Reply { throw error.failure }
+            func correct(_ text: String, system: String) async throws -> ModelReply { throw error.failure }
         }
-        let refused = ProofreadEngine(client: Throwing(error: .guardrail), options: CheckOptions())
+        let refused = CheckPipeline(client: Throwing(error: .guardrail), options: CheckOptions())
         let r = try await refused.check("She have two cat.")
         #expect(r.edits.isEmpty)
         #expect(r.rejectedChunks == 1)
 
-        let gone = ProofreadEngine(client: Throwing(error: .unavailable(.notEnabled)), options: CheckOptions())
-        await #expect(throws: LLMClient.Failure.self) { _ = try await gone.check("She have two cat.") }
+        let gone = CheckPipeline(client: Throwing(error: .unavailable(.notEnabled)), options: CheckOptions())
+        await #expect(throws: ModelFailure.self) { _ = try await gone.check("She have two cat.") }
     }
 }

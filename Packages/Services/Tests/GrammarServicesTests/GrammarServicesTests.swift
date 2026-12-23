@@ -32,6 +32,23 @@ struct FakeTransport: HTTPTransport {
         #expect(CitationFormatter.inText(records[0], style: .cardiffHarvard) == "(Smith 2020)")
     }
 
+    @Test func wordUsageAsksOpenAlexThenCrossref() async throws {
+        let open = FakeTransport(#"{"meta":{"count":1234},"results":[]}"#) { r in
+            #expect(r.url!.host == "api.openalex.org" && r.url!.query!.contains("mitigate"))
+        }
+        #expect(try await WordUsage(transport: open).count("mitigate").works == 1234)
+
+        struct Budget: HTTPTransport {
+            func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+                let spent = request.url!.host == "api.openalex.org"
+                let body = spent ? #"{"error":"daily_budget"}"# : #"{"message":{"total-results":77}}"#
+                return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: spent ? 429 : 200, httpVersion: nil, headerFields: nil)!)
+            }
+        }
+        #expect(try await WordUsage(transport: Budget()).count("mitigate") == .init(source: "Crossref", works: 77, scope: "titles"))
+        await #expect(throws: ServiceError.self) { try await WordUsage(transport: Budget()).count("risk ratio") }
+    }
+
     @Test func openAlex() {
         let oa = OpenAlexSource.parse(["results": [["display_name": "T", "publication_year": 2019, "doi": "https://doi.org/10.2/x",
                                                     "authorships": [["author": ["display_name": "Ann B. Lee"]]],
@@ -62,11 +79,11 @@ struct FakeTransport: HTTPTransport {
     @Test func deepSeekPlansCitationQueries() async {
         final class Client: JSONCompleting, @unchecked Sendable {
             private(set) var user = ""
-            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
+            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
                 self.user = user
                 #expect(json)
                 #expect(system.contains("Do not invent"))
-                return LLMClient.Reply(text: #"{"queries":["NHS waiting lists Wales","rural hospital waiting times","NHS waiting lists Wales"]}"#, truncated: false)
+                return ModelReply(text: #"{"queries":["NHS waiting lists Wales","rural hospital waiting times","NHS waiting lists Wales"]}"#, truncated: false)
             }
         }
         struct Echo: ScholarlySource {
@@ -90,8 +107,8 @@ struct FakeTransport: HTTPTransport {
 
     @Test func literatureSimilarity() async throws {
         final class Client: JSONCompleting, @unchecked Sendable {
-            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
-                LLMClient.Reply(text: #"{"picks":[{"quote":"Waiting lists grew fastest in rural Welsh hospitals after 2019.","query":"waiting lists rural Wales"},{"quote":"I liked it.","query":"liked"}]}"#, truncated: false)
+            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
+                ModelReply(text: #"{"picks":[{"quote":"Waiting lists grew fastest in rural Welsh hospitals after 2019.","query":"waiting lists rural Wales"},{"quote":"I liked it.","query":"liked"}]}"#, truncated: false)
             }
         }
         struct Source: ScholarlySource {

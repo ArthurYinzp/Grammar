@@ -9,14 +9,17 @@ struct ParagraphResultCard: View {
         var retry: () -> Void = {}
         var version: (Int) -> Void = { _ in }
         var copy: () -> Void = {}
+        var lookUp: (String) -> Void = { _ in }
         var replace: () -> Void = {}
     }
 
     let title: String
     let symbol: String
     let original: String
-    let face: ParagraphActionsController.Face
+    let face: ParagraphPopupFace
     var note: String?
+    /// Looked-up words → the answer.
+    var usage: [String: String] = [:]
     var canReplace = true
     var provider: String = "DeepSeek"
     let model: String
@@ -44,6 +47,8 @@ struct ParagraphResultCard: View {
                 } else {
                     details(r, i)
                 }
+                if r.versions.indices.contains(i), let level = r.level { text(Self.levelLine(level, above: r.aboveLevel.indices.contains(i) ? r.aboveLevel[i] : [])) }
+                if r.newTerms.indices.contains(i), !r.newTerms[i].isEmpty { newTerms(r.newTerms[i]) }
                 if let note { text(note, symbol: "exclamationmark.triangle") }
                 if r.versions.indices.contains(i) { buttons }
             }
@@ -130,6 +135,32 @@ struct ParagraphResultCard: View {
                 .dsKeyLabel("Replace", kbd: "⏎")
                 .disabled(!canReplace)
         }
+    }
+
+    /// The words an academic rewrite added. Pressing one asks a literature index how often it is used.
+    private func newTerms(_ words: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            heading(String(localized: "New words: press one to see how often papers use it"))
+            Text(words.reduce(AttributedString()) { out, w in
+                var word = AttributedString(w)
+                word.link = URL(string: "grammar-word:" + (w.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))
+                return out + (out.characters.isEmpty ? AttributedString() : AttributedString(" · ")) + word
+            })
+            .font(DS.Font.body)
+            .environment(\.openURL, OpenURLAction { url in
+                if let w = url.absoluteString.dropFirst("grammar-word:".count).removingPercentEncoding { actions.lookUp(w) }
+                return .handled
+            })
+            ForEach(words.filter { usage[$0] != nil }, id: \.self) { text("\($0): \(usage[$0] ?? "")") }
+            if !usage.isEmpty {
+                Text("Usage evidence, not proof that a word fits here.").font(DS.Font.small).foregroundStyle(DS.textTertiary)
+            }
+        }
+    }
+
+    static func levelLine(_ level: EnglishLevel, above: [String]) -> String {
+        above.isEmpty ? String(localized: "Written for your level: \(level.rawValue).")
+            : String(localized: "Written for your level: \(level.rawValue). Harder words: \(above.prefix(6).joined(separator: ", ")).")
     }
 
     private func heading(_ s: String) -> some View {

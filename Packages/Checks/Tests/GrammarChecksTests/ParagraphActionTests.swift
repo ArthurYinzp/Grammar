@@ -57,6 +57,90 @@ import Testing
         #expect(client.calls[0].user.contains("British"))
     }
 
+    private static let levels = WordLevels([("help", .a2), ("plan", .a2), ("big", .a2), ("strategy", .b2), ("mitigate", .c2),
+                                            ("ameliorate", .c2), ("exacerbate", .c2)])
+
+    @Test func levelsFollowInflectionsAndIgnoreUnknownWords() {
+        #expect(Self.levels.level(of: "Plans") == .a2)
+        #expect(Self.levels.level(of: "planned") == .a2)
+        #expect(Self.levels.level(of: "bigger") == .a2)
+        #expect(Self.levels.level(of: "strategies") == .b2)
+        #expect(Self.levels.level(of: "mitigating") == .c2)
+        #expect(Self.levels.level(of: "metformin") == nil)
+    }
+
+    @Test func bundledListsKnowCommonAdvancedAndAcademicWords() {
+        for (word, level) in [("help", EnglishLevel.a2), ("colour", .a2), ("color", .a2), ("facilitates", .b2), ("robust", .c1)] {
+            #expect(WordLevels.bundled.level(of: word) == level, "\(word)")
+        }
+        #expect(WordList.academic.count > 900 && WordList.isAcademic("absorbed") && !WordList.isAcademic("train"))
+    }
+
+    @Test func onlyWordsTheRewriteAddsCount() {
+        #expect(RewriteVocabulary.introduced(in: "Smith mitigates risks. Strategies help NHS staff.",
+                                             comparedWith: "Smith's strategy mitigated a risk.") == ["help", "staff"])
+    }
+
+    @Test func aRewriteAboveTheLevelIsAskedForOnceMoreWithTheWords() async throws {
+        let text = "This plan can make the problem small and help people."
+        let hard = #"{"versions": ["This strategy can mitigate and ameliorate the problem and help people."]}"#
+        let easy = #"{"versions": ["This plan can make the problem smaller and help people."]}"#
+        let client = FakeClient { user, _ in user.contains("mitigate") ? easy : hard }
+        let action = RewriteAction(.improve, levels: Self.levels)
+        let r = try await action.run(text, context: CheckContext(level: .b1), client: client)
+        #expect(r.versions == ["This plan can make the problem smaller and help people."])
+        #expect(r.level == .b1 && r.aboveLevel == [[]])
+        #expect(client.calls.count == 2)
+        #expect(client.calls[0].user.contains("CEFR B1"))
+        #expect(client.calls[1].user.contains("above the writer's level"))
+        #expect(client.calls[0].system == client.calls[1].system)
+
+        // Still hard: the first answer stays, with its words named, and there is no third request.
+        let stubborn = FakeClient { _, _ in hard }
+        let kept = try await action.run(text, context: CheckContext(level: .b1), client: stubborn)
+        #expect(kept.aboveLevel == [["strategy", "mitigate", "ameliorate"]])
+        #expect(stubborn.calls.count == 2)
+
+        // Within the level, or no level: one request.
+        for level in [EnglishLevel.c2, nil] {
+            let once = FakeClient { _, _ in hard }
+            _ = try await action.run(text, context: CheckContext(level: level), client: once)
+            #expect(once.calls.count == 1)
+        }
+    }
+
+    @Test func inventedWordsAreNeverOffered() async throws {
+        let action = RewriteAction(.academic, isWord: { $0 != "utilizement" })
+        let client = FakeClient { _, _ in #"{"versions": ["The utilizement of tests helps.", "Using tests helps."]}"# }
+        let r = try await action.run("The use of tests helps.", context: CheckContext(), client: client)
+        #expect(r.versions == ["Using tests helps."])
+        #expect(client.calls.count == 2 && client.calls[1].user.contains("utilizement"))
+        #expect(r.newTerms == [[]])
+        let longer = FakeClient { _, _ in #"{"versions": ["Diagnostic tests facilitate treatment."]}"# }
+        #expect(try await RewriteAction(.academic).run("Tests help treatment.", context: CheckContext(), client: longer).newTerms
+            == [["diagnostic", "facilitate"]])
+        let mine = CheckContext(personalDictionary: PersonalDictionary.parse("utilizement"))
+        #expect(try await action.run("The use of tests helps.", context: mine, client: client).versions.count == 2)
+    }
+
+    @Test func theLevelReachesEveryPromptAndNothingChangesWithoutIt() {
+        let text = "Thanks for the mail. I will answer you soon about the date."
+        let client = FakeClient { _, _ in "{}" }
+        for level in EnglishLevel.allCases {
+            let with = CheckInput(text: text, context: CheckContext(level: level))
+            let without = CheckInput(text: text)
+            let mark = "CEFR \(level.rawValue) "
+            for check in [EmailComposeCheck(client: client), ParaphraseCheck(client: client), AIJudgeCheck(client: client)] as [any DocumentLLMCheck] {
+                #expect(check.user(with).contains(mark))
+                #expect(!check.user(without).contains("CEFR"))
+            }
+            #expect(with.context.advancedContext.promptBlock.contains(mark))
+            #expect(with.context.advancedContext.promptBlock.contains("never limits the correction of mistakes"))
+        }
+        #expect(CheckContext().advancedContext.promptBlock
+            == "<writing_context>\nLanguage variant: American English\n</writing_context>\n")
+    }
+
     @Test func badRepliesAreErrors() async {
         let text = "We have had a meeting on the Monday."
         await #expect(throws: ParagraphActionError.unreadable) {
@@ -74,7 +158,8 @@ import Testing
 
     @Test func aiRateOffersThePlainerParagraph() async throws {
         let flagged = "This pivotal endeavour delves into a rich tapestry of ideas."
-        let text = flagged + " We measured forty samples in March and nine of them failed, mostly because the seals were old."
+        let text = flagged + " We measured forty samples in March and nine of them failed, mostly because the seals were old. Sam "
+            + "replaced the seals in April, and we ran the whole set again with the same water and the same pump at a lower speed."
         let client = FakeClient { _, _ in
             #"{"score": 70, "confidence": 0.8, "reason": "Stock words.", "sentences": [{"quote": "\#(flagged)", "patterns": [], "rewrite": "This project looks at several ideas."}]}"#
         }

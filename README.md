@@ -28,7 +28,7 @@
 - **Three popup styles:** glass card, anchored bubble, island under the menu bar.
 - **Email coaching:** a local Email tab checks subject length, greeting and sign-off, clarity, requests, deadlines, length and confrontational wording when the text looks like an email.
 - **Writing reports:** sentence variety, sticky sentences, overused words, repeated phrases, clichés, long paragraphs and local AI-style signals, all computed on this Mac.
-- **Editable Skills:** more than 350 bundled English rules live as JSON in `~/Library/Application Support/Grammar/Skills`; edit or add `phrase`, `term` and `regex` rules, context guards and alternatives, and the running app reloads them without rebuilding.
+- **Editable Skills:** more than 500 bundled English rules live as JSON in `~/Library/Application Support/Grammar/Skills`; edit or add `phrase`, `term` and `regex` rules, context guards and alternatives, and the running app reloads them without rebuilding.
 - **US and UK English,** casual mode for chat apps, per-app On / Casual / Off.
 - **Your text stays local until you add a DeepSeek key.** DeepSeek keys are stored in your login Keychain.
 - **No account, no telemetry.**

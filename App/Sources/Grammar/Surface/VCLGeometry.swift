@@ -12,8 +12,6 @@ import ApplicationServices
 /// is caught by `AX.visibleFrame`, which then clips to the window, so a wrong guess gives no underlines rather
 /// than misplaced ones.
 enum VCLGeometry {
-    static let bundleIDs: Set<String> = ["org.libreoffice.script"]
-
     /// How far to move an element's AX frame down, or nil when no correction applies.
     static func elementShift(_ el: AXUIElement) -> CGFloat? {
         guard let h = heights(el), h.desktop != h.screen else { return nil }
@@ -47,8 +45,7 @@ enum VCLGeometry {
         var pid: pid_t = 0
         guard AXUIElementGetPid(el, &pid) == .success else { return false }
         if let v = lock.withLock({ known[pid] }) { return v }
-        let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
-        let v = id.map(bundleIDs.contains) ?? false
+        let v = AppQuirks.isVCL(pid: pid)
         lock.withLock { known[pid] = v }
         SurfaceProcessCleanup.register("VCLGeometry") { terminated in
             lock.withLock { known[terminated] = nil }

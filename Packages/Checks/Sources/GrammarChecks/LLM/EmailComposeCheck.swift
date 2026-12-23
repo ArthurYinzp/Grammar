@@ -140,6 +140,7 @@ public struct EmailComposeCheck: DocumentLLMCheck {
         out += "Tone: \(targetTone.rawValue)\n"
         out += "Spelling: \(variant == .uk ? "British English" : "American English")\n"
         if !audience.isEmpty { out += "Audience: \(audience.prefix(200))\n" }
+        if let level = input.context.level { out += level.promptLines + "\n" }
         if !contextTrimmed.isEmpty {
             out += "<received_email>\n\(contextTrimmed.prefix(6000))\n</received_email>\n"
         }
@@ -147,18 +148,23 @@ public struct EmailComposeCheck: DocumentLLMCheck {
         return out
     }
 
+    /// There is a draft to improve or an email to answer.
+    public func hasEnough(_ input: CheckInput) -> Bool {
+        input.text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3
+            || receivedEmail.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10
+    }
+
+    /// The model's JSON reply; nil when it can't be read.
+    public func reply(to input: CheckInput) async throws -> String? {
+        let length = input.text.utf16.count + receivedEmail.utf16.count
+        return try await client.completeJSON(user: user(input), system: system,
+                                             maxTokens: min(4096, max(1200, length + 1200)),
+                                             outputLimit: max(12000, length * 4 + 6000))
+    }
+
     public func run(_ input: CheckInput) async throws -> CheckOutput {
-        let hasDraft = input.text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3
-        let hasContext = receivedEmail.trimmingCharacters(in: .whitespacesAndNewlines).count >= 10
-        guard hasDraft || hasContext else { return CheckOutput() }
-        let totalLen = input.text.utf16.count + receivedEmail.utf16.count
-        guard let raw = try await completeJSONText(
-            client: client,
-            user: user(input),
-            system: system,
-            maxTokens: min(4096, max(1200, totalLen + 1200)),
-            outputLimit: max(12000, totalLen * 4 + 6000)
-        ), let json = LLMJSON.object(raw) else {
+        guard hasEnough(input) else { return CheckOutput() }
+        guard let raw = try await reply(to: input), let json = LLMJSON.object(raw) else {
             return CheckOutput(failed: 1, sent: 1)
         }
         var out = parse(json, input: input)

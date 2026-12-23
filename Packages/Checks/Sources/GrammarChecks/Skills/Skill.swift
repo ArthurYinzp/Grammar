@@ -294,6 +294,7 @@ struct CompiledSkillRule: @unchecked Sendable {
         case .phrase, .term:
             let escaped = NSRegularExpression.escapedPattern(for: rule.find)
                 .replacingOccurrences(of: " ", with: "\\s+")
+                .replacingOccurrences(of: "'", with: "['’]")
             let pattern = rule.wholeWord
                 ? "(?<![\\p{L}\\p{N}_\\-])\(escaped)(?![\\p{L}\\p{N}_\\-])"
                 : escaped
@@ -326,6 +327,7 @@ struct CompiledSkillRule: @unchecked Sendable {
                 guard after.firstMatch(in: context, range: NSRange(location: 0, length: (context as NSString).length)) != nil
                 else { return nil }
             }
+            if rule.type != .regex, Self.isQuoted(m.range, in: ns) { return nil }
             let original = ns.substring(with: m.range)
             var replacement: String
             switch rule.type {
@@ -347,7 +349,54 @@ struct CompiledSkillRule: @unchecked Sendable {
                 let cased = rule.preserveCase ? PhraseRule.cased(trimmed, like: original) : trimmed
                 if cased != replacement, !alternatives.contains(cased), alternatives.count < 2 { alternatives.append(cased) }
             }
-            return SkillMatch(range: m.range, original: original, replacement: replacement, alternatives: alternatives)
+            guard rule.type != .regex else {
+                return SkillMatch(range: m.range, original: original, replacement: replacement, alternatives: alternatives)
+            }
+            replacement = Self.apostrophes(replacement, like: original, in: text)
+            alternatives = alternatives.map { Self.apostrophes($0, like: original, in: text) }
+            return Self.withArticle(SkillMatch(range: m.range, original: original, replacement: replacement,
+                                               alternatives: alternatives), in: ns)
         }
+    }
+
+    /// A phrase alone between quotation marks is being talked about (“could of” is wrong), not used.
+    private static func isQuoted(_ r: NSRange, in ns: NSString) -> Bool {
+        guard r.location > 0, NSMaxRange(r) < ns.length else { return false }
+        let open = ns.substring(with: NSRange(location: r.location - 1, length: 1))
+        let close = ns.substring(with: NSRange(location: NSMaxRange(r), length: 1))
+        return ["\"": "\"", "“": "”", "'": "'", "‘": "’"][open] == close
+    }
+
+    /// The replacement with the apostrophe the match, or else the text, uses.
+    private static func apostrophes(_ s: String, like original: String, in text: String) -> String {
+        guard s.contains("'") else { return s }
+        let curly = original.contains("’") || (!original.contains("'") && text.contains("’") && !text.contains("'"))
+        return curly ? s.replacingOccurrences(of: "'", with: "’") : s
+    }
+
+    private static let articleRE = try! NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}'’\\-])(an?)(\\s+)$", options: [.caseInsensitive])
+    private static let vowelSoundRE = try! NSRegularExpression(
+        pattern: "^(?:[aeio]|u(?!ni(?!n)|s[aeu]|ti|biq|k)|hour|hono|heir)", options: [.caseInsensitive])
+
+    static func startsWithVowelSound(_ s: String) -> Bool {
+        let l = s.lowercased()
+        if l.hasPrefix("eu") || l.hasPrefix("one") || l.hasPrefix("once") { return false }
+        return vowelSoundRE.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil
+    }
+
+    /// “an end result” → “a result”: when the new wording needs the other article, the article is part of the fix.
+    private static func withArticle(_ m: SkillMatch, in ns: NSString) -> SkillMatch {
+        let start = max(0, m.range.location - 12)
+        let lead = NSRange(location: start, length: m.range.location - start)
+        guard let a = articleRE.firstMatch(in: ns as String, range: lead), !m.replacement.isEmpty else { return m }
+        let article = ns.substring(with: a.range(at: 1)), space = ns.substring(with: a.range(at: 2))
+        func fitted(_ s: String) -> String {
+            let first = String(article.prefix(1))
+            return first + (startsWithVowelSound(s) ? (first == "A" && article == "AN" ? "N" : "n") : "") + space + s
+        }
+        guard startsWithVowelSound(m.replacement) != (article.count == 2) else { return m }
+        let range = NSRange(location: a.range.location, length: NSMaxRange(m.range) - a.range.location)
+        return SkillMatch(range: range, original: ns.substring(with: range), replacement: fitted(m.replacement),
+                          alternatives: m.alternatives.map(fitted))
     }
 }

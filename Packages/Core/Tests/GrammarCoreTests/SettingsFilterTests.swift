@@ -28,7 +28,7 @@ import Testing
     @Test func fencedCodeAcrossParagraphs() {
         let t = "Look:\n```\nlet x = their_value\nfoo bar baz\n```\nDone."
         let r = ProtectedTokens.ranges(in: t)
-        let chunks = ProofreadEngine.chunks(of: t)
+        let chunks = ParagraphSplitter.paragraphs(in: t)
         // "foo bar baz" is inside the fence: the engine skips it.
         let inner = chunks.first { (t as NSString).substring(with: $0) == "foo bar baz" }!
         #expect(ProtectedTokens.covers(r, inner))
@@ -375,7 +375,7 @@ func fixed(_ input: String, _ output: String, _ options: CheckOptions) -> String
     }
 }
 
-/// `ProofreadEngine.check` against a fake server: the session prompt per variant, skipped code blocks, options applied.
+/// `CheckPipeline.check` against a fake server: the session prompt per variant, skipped code blocks, options applied.
 @Suite(.serialized) struct EngineOptionsTests {
     @Test func sendsTheVariantPromptAndAppliesFilters() async throws {
         MockServer.install(replies: [
@@ -384,7 +384,7 @@ func fixed(_ input: String, _ output: String, _ options: CheckOptions) -> String
         ])
         let client = LLMClient(baseURL: URL(string: "http://\(MockServer.host)")!)
         let text = "The colour of they're car is lovely.\n```\nlet x = 1\n```\nteh build is green now"
-        let engine = ProofreadEngine(client: client, options: CheckOptions(variant: .uk, casual: true))
+        let engine = CheckPipeline(client: client, options: CheckOptions(variant: .uk, casual: true))
         let result = try await engine.check(text)
         #expect(Diff.apply(result.edits, to: text)
             == "The colour of their car is lovely.\n```\nlet x = 1\n```\nthe build is green now")

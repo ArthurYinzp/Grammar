@@ -121,7 +121,7 @@ public struct EmailCheck: Check {
         let body = bodyRange(in: ns, subject: subjectMatch?.range, lines: lines)
         let bodyText = ns.substring(with: body)
         let bodyReadable = ReadabilityCheck.analyse(bodyText)
-        if r.clarity < 100 {
+        if !bodyReadable.longSentences.isEmpty {
             r.items.append(String(localized: "\(bodyReadable.longSentences.count) long sentence(s) found; consider splitting the hardest ones."))
         }
         r.highlights += bodyReadable.longSentences.prefix(8).map {

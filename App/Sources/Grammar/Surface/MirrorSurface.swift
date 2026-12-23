@@ -532,10 +532,3 @@ extension MirrorParts {
         return p
     }
 }
-
-extension AX {
-    /// The element's DOM classes (Chromium web content only; empty elsewhere).
-    static func domClasses(_ el: AXUIElement) -> [String] {
-        (copy(el, "AXDOMClassList") as? [String]) ?? []
-    }
-}

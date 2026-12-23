@@ -39,7 +39,7 @@ public struct ChatCompletionsClient: Corrector {
 
     /// A non-200 reply as a message for the user. Authentication/billing/unknown-model/request-shape failures are
     /// fatal; 408, 429 and 5xx are transient and retryable.
-    static func failure(status: Int, body: Data, provider: CloudProvider) -> LLMClient.Failure {
+    static func failure(status: Int, body: Data, provider: CloudProvider) -> ModelFailure {
         let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
         let detail = ((json?["error"] as? [String: Any])?["message"] as? String)
             ?? String(decoding: body.prefix(200), as: UTF8.self)
@@ -56,7 +56,7 @@ public struct ChatCompletionsClient: Corrector {
         let message = trimmed.isEmpty ? head : "\(head): \(trimmed.prefix(200))"
         let retryable = status == 408 || status == 429 || status >= 500
         let fatal = (400..<500).contains(status) && !retryable
-        return LLMClient.Failure(message: message, fatal: fatal, retryable: retryable)
+        return ModelFailure(message: message, fatal: fatal, retryable: retryable)
     }
 
     /// Exponential backoff capped at 8 seconds. Kept pure so retry behavior is unit-testable without sleeping.
@@ -65,7 +65,7 @@ public struct ChatCompletionsClient: Corrector {
     }
 
     static func isTransient(_ error: Error) -> Bool {
-        if let failure = error as? LLMClient.Failure { return failure.retryable }
+        if let failure = error as? ModelFailure { return failure.retryable }
         if let urlError = error as? URLError {
             switch urlError.code {
             case .timedOut, .networkConnectionLost, .cannotConnectToHost, .dnsLookupFailed,
@@ -111,14 +111,14 @@ public struct ChatCompletionsClient: Corrector {
         return req
     }
 
-    public func correct(_ text: String, system: String) async throws -> LLMClient.Reply {
+    public func correct(_ text: String, system: String) async throws -> ModelReply {
         try await complete(user: Prompt.user(text), system: system, maxTokens: LLMClient.maxTokens(for: text),
                            outputLimit: Self.outputLimit(for: text))
     }
 
     /// One streamed completion. `outputLimit` (UTF-16): stop reading past it, and the reply counts as cut off.
     public func complete(user: String, system: String, json: Bool = false, maxTokens: Int,
-                         outputLimit: Int = .max) async throws -> LLMClient.Reply {
+                         outputLimit: Int = .max) async throws -> ModelReply {
         var attempt = 0
         while true {
             do {
@@ -142,7 +142,7 @@ public struct ChatCompletionsClient: Corrector {
     }
 
     private func completeOnce(user: String, system: String, json: Bool, maxTokens: Int,
-                              outputLimit: Int) async throws -> LLMClient.Reply {
+                              outputLimit: Int) async throws -> ModelReply {
         let (bytes, resp) = try await session.bytes(for: request(user: user, system: system, json: json,
                                                                  maxTokens: maxTokens))
         let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
@@ -176,7 +176,7 @@ public struct ChatCompletionsStream: Sendable {
         self.outputLimit = outputLimit
     }
 
-    public var reply: LLMClient.Reply { LLMClient.Reply(text: text, truncated: finishReason != "stop") }
+    public var reply: ModelReply { ModelReply(text: text, truncated: finishReason != "stop") }
 
     public mutating func feed(_ line: String) throws {
         guard !isFinished, line.hasPrefix("data:") else { return }  // `:` keep-alive comments, blank lines
@@ -187,7 +187,7 @@ public struct ChatCompletionsStream: Sendable {
         }
         guard let event = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))) as? [String: Any] else { return }
         if let error = event["error"] as? [String: Any] {
-            throw LLMClient.Failure(message: String(localized: "The model failed: \(error["message"] as? String ?? String(localized: "no reason given"))"))
+            throw ModelFailure(message: String(localized: "The model failed: \(error["message"] as? String ?? String(localized: "no reason given"))"))
         }
         guard let choice = (event["choices"] as? [[String: Any]])?.first else { return }
         if let delta = choice["delta"] as? [String: Any], let piece = delta["content"] as? String {

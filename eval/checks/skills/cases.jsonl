@@ -1,0 +1,526 @@
+{"rule": "academic-style/find-out-about", "yes": [["We wanted to find out about waiting times.", "We wanted to learn about waiting times."]], "no": ["She found out about the offer by chance."]}
+{"rule": "academic-style/find-out", "yes": [["The survey aims to find out whether patients pay.", "The survey aims to determine whether patients pay."]], "no": ["It took years to find out.", "We tried to find out about the grant."]}
+{"rule": "academic-style/look-at", "yes": [["This essay will look at tax policy.", "This essay will examine tax policy."]], "no": ["Take a look at Table 3.", "A closer look at the data helps."]}
+{"rule": "academic-style/look-into", "yes": [["Researchers should look into the causes.", "Researchers should investigate the causes."]], "no": ["A brief look into the archive was enough.", "You can look into the camera now."]}
+{"rule": "academic-style/show-up", "yes": [["The error may show up in later years.", "The error may appear in later years."]], "no": ["Only ten people will show up to the event.", "They show up late."]}
+{"rule": "academic-style/come-up-with", "yes": [["We must come up with a new method.", "We must develop a new method."]], "no": ["They have come up with a plan."]}
+{"rule": "academic-style/go-up", "yes": [["Costs will go up by 5%.", "Costs will increase by 5%."]], "no": ["Visitors can go up the tower.", "Prices go up and down."]}
+{"rule": "academic-style/go-down", "yes": [["Demand may go down when prices rise.", "Demand may decrease when prices rise."]], "no": ["You go down the stairs first."]}
+{"rule": "academic-style/get-worse", "yes": [["Conditions may get worse over time.", "Conditions may deteriorate over time."]], "no": ["We get worse results with this method."]}
+{"rule": "academic-style/get-better", "yes": [["Services will get better with funding.", "Services will improve with funding."]], "no": ["Larger teams get better results."]}
+{"rule": "academic-style/make-sure", "yes": [["We must make sure that data are safe.", "We must ensure that data are safe."]], "no": ["Make sure to save the file.", "Please make sure of the date."]}
+{"rule": "academic-style/a-lot-of", "yes": [["A lot of studies support this.", "Many studies support this."]], "no": ["A lot of money was spent.", "There is a lot of sales experience in the team."]}
+{"rule": "academic-style/a-lot-of-mass", "yes": [["A lot of money was spent.", "A great deal of money was spent."]], "no": ["A lot of studies support this."]}
+{"rule": "academic-style/lots-of", "yes": [["Lots of patients wait for months.", "Many patients wait for months."]], "no": ["This needs lots of patience.", "The site sold two lots of land."]}
+{"rule": "academic-style/a-bit", "yes": [["The second group was a bit older.", "The second group was slightly older."]], "no": ["Wait a bit of time.", "It is quite a bit larger.", "The parity uses a bit field."]}
+{"rule": "academic-style/pretty-important", "yes": [["This is a pretty important result.", "This is an important result."]], "no": ["The garden looked pretty. Important guests came."]}
+{"rule": "academic-style/pretty-clear", "yes": [["The trend is pretty clear.", "The trend is clear."]], "no": ["The vase was pretty, clear and tall."]}
+{"rule": "academic-style/get-rid-of", "yes": [["The policy will get rid of delays.", "The policy will eliminate delays."]], "no": ["They got rid of the old desks."]}
+{"rule": "academic-style/put-off", "yes": [["They had to put off the decision.", "They had to postpone the decision."]], "no": ["Patients may be put off by the cost.", "High fees will put off applicants."]}
+{"rule": "academic-style/point-out-that", "yes": [["The authors point out that costs rose.", "The authors note that costs rose."]], "no": ["He pointed out that costs rose."]}
+{"rule": "academic-style/point-out", "yes": [["The authors point out several problems.", "The authors identify several problems."]], "no": ["The authors point out that costs rose.", "Please point out who is speaking."]}
+{"rule": "academic-style/talk-about", "yes": [["This section will talk about funding.", "This section will discuss funding."]], "no": ["She gave a talk about funding.", "The talk about tax was full."]}
+{"rule": "academic-style/bring-up", "yes": [["Critics may bring up the question of cost.", "Critics may raise the question of cost."]], "no": ["The parents bring up two children.", "You can bring up the menu with F1."]}
+{"rule": "academic-style/go-against", "yes": [["These results go against the hypothesis.", "These results contradict the hypothesis."]], "no": ["He would not go against her wishes."]}
+{"rule": "academic-style/goes-against", "yes": [["This goes against earlier findings.", "This contradicts earlier findings."]], "no": ["It goes against the grain."]}
+{"rule": "academic-style/carry-out", "yes": [["We will carry out a survey.", "We will conduct a survey."]], "no": ["The nurses carry out orders.", "Staff carry out the bins."]}
+{"rule": "academic-style/set-up", "yes": [["The council plans to set up a committee.", "The council plans to establish a committee."]], "no": ["The equipment was set up on Monday.", "The set up took an hour."]}
+{"rule": "academic-style/deal-with", "yes": [["Governments must deal with this problem.", "Governments must address this problem."]], "no": ["They signed a deal with the union.", "Staff deal with customers all day."]}
+{"rule": "business-clarity/game-changer", "yes": [["The tool was a game-changer for us.", "The tool was a major improvement for us."]], "no": ["The rules of the game changed."]}
+{"rule": "business-clarity/game-changer-space", "yes": [["It is a real game changer.", "It is a real major improvement."]], "no": ["A game changed everything."]}
+{"rule": "business-clarity/move-the-needle", "yes": [["This will not move the needle for sales.", "This will not make a meaningful difference for sales."]], "no": ["Gently move the needle to the left."]}
+{"rule": "business-clarity/low-hanging-fruit", "yes": [["We fixed the low-hanging fruit first.", "We fixed the easy opportunities first."]], "no": ["Deer eat low-hanging fruit from the trees."]}
+{"rule": "business-clarity/outside-the-box", "yes": [["We need to think outside the box.", "We need to think creatively."]], "no": ["Put the lid outside the box."]}
+{"rule": "business-clarity/next-level", "yes": [["Let's take it to the next level.", "Let's improve it further."]], "no": ["Take the lift to the next level."]}
+{"rule": "business-clarity/same-page", "yes": [["I want to check that we are on the same page.", "I want to check that we are aligned."]], "no": ["The table and the figure are on the same page.", "Both notes appear on the same page of the book."]}
+{"rule": "business-clarity/bandwidth", "yes": [["We do not have the bandwidth for another project.", "We do not have the capacity for another project."]], "no": ["Rural networks do not have the bandwidth for video."]}
+{"rule": "business-clarity/deep-dive", "yes": [["She wrote a deep dive into the sales data.", "She wrote a detailed look at the sales data."]], "no": ["The whale made a deep dive.", "He took a deep dive into the lake."]}
+{"rule": "business-clarity/end-of-the-day", "yes": [["At the end of the day, it's your choice.", "Ultimately, it's your choice."]], "no": ["At the end of the day, all samples were frozen.", "Hand in your key at the end of the day."]}
+{"rule": "business-clarity/all-said-done", "yes": [["When all is said and done, cost matters most.", "Ultimately, cost matters most."]], "no": ["All was said and nothing was done."]}
+{"rule": "business-clarity/last-but-not-least", "yes": [["Last but not least, thank you to the team.", "Finally, thank you to the team."]], "no": ["He came last, but not least prepared."]}
+{"rule": "business-clarity/fast-paced-world", "yes": [["In today's fast-paced world, time is short.", "Today, time is short."]], "no": ["She likes the fast-paced world of news."]}
+{"rule": "business-clarity/grand-scheme", "yes": [["In the grand scheme of things, it was cheap.", "Overall, it was cheap."]], "no": ["The grand scheme of the palace was never built."]}
+{"rule": "business-clarity/all-intents", "yes": [["The plan is for all intents and purposes dead.", "The plan is effectively dead."]], "no": ["The form lists your intents and purposes."]}
+{"rule": "business-clarity/goes-without-saying", "yes": [["It goes without saying that safety comes first.", "Clearly, safety comes first."]], "no": ["I think it goes without saying that safety comes first."]}
+{"rule": "business-clarity/needless-to-say", "yes": [["Needless to say, we were pleased.", "Clearly, we were pleased."]], "no": ["It was needless to say it twice."]}
+{"rule": "business-clarity/push-the-envelope", "yes": [["Our designers push the envelope every year.", "Our designers go beyond the usual limits every year."]], "no": ["Please push the envelope under the door."]}
+{"rule": "business-clarity/piece-of-cake", "yes": [["The setup was a piece of cake.", "The setup was straightforward."]], "no": ["She ate a piece of cake.", "Would you like a piece of cake?"]}
+{"rule": "business-clarity/hit-the-ground-running", "yes": [["New staff can hit the ground running.", "New staff can start effectively."]], "no": ["She has hit the ground running."]}
+{"rule": "conciseness-plus/in-the-near-future", "yes": [["We will meet in the near future.", "We will meet soon."]], "no": ["He is unsure of his place in the near future of the club."]}
+{"rule": "conciseness-plus/at-the-moment", "yes": [["I am busy at the moment.", "I am busy now."]], "no": ["At the moment of impact, the car stopped.", "It broke at the moment the bell rang."]}
+{"rule": "conciseness-plus/at-this-moment", "yes": [["She is not here at this moment.", "She is not here now."]], "no": ["At this moment in history, trade grew."]}
+{"rule": "conciseness-plus/at-the-current-time", "yes": [["No rooms are free at the current time.", "No rooms are free now."]], "no": ["Evaluate the state at the current time step."]}
+{"rule": "conciseness-plus/at-the-present-moment", "yes": [["At the present moment, we have two staff.", "Now, we have two staff."]], "no": ["He lives fully at the present moment in life."]}
+{"rule": "conciseness-plus/in-the-absence-of", "yes": [["In the absence of clear rules, staff decide.", "Without clear rules, staff decide."]], "no": ["It held in the presence or absence of light.", "Judge it in the absence of which we fail."]}
+{"rule": "conciseness-plus/in-the-vicinity-of", "yes": [["Houses in the vicinity of the station cost more.", "Houses near the station cost more."]], "no": ["It will cost in the vicinity of £5 million."]}
+{"rule": "conciseness-plus/on-a-daily-basis", "yes": [["We check the results on a daily basis.", "We check the results daily."]], "no": ["On a daily basis, costs vary.", "The daily basis for pay is unclear."]}
+{"rule": "conciseness-plus/on-a-weekly-basis", "yes": [["We check the results on a weekly basis.", "We check the results weekly."]], "no": ["On a weekly basis, costs vary.", "The weekly basis for pay is unclear."]}
+{"rule": "conciseness-plus/on-a-monthly-basis", "yes": [["We check the results on a monthly basis.", "We check the results monthly."]], "no": ["On a monthly basis, costs vary.", "The monthly basis for pay is unclear."]}
+{"rule": "conciseness-plus/on-a-regular-basis", "yes": [["They meet on a regular basis.", "They meet regularly."]], "no": ["On a regular basis, costs vary."]}
+{"rule": "conciseness-plus/majority-of-cases", "yes": [["In the majority of cases, the fee is waived.", "Usually, the fee is waived."]], "no": ["Fever occurred in the majority of cases."]}
+{"rule": "conciseness-plus/make-a-decision", "yes": [["We must make a decision by Friday.", "We must decide by Friday."]], "no": ["We must make a decision about fees.", "They make a decision that affects everyone."]}
+{"rule": "conciseness-plus/reach-a-decision", "yes": [["The board could not reach a decision.", "The board could not decide."]], "no": ["They hope to reach a decision about fees."]}
+{"rule": "conciseness-plus/provide-assistance", "yes": [["Staff will provide assistance if needed.", "Staff will help if needed."]], "no": ["We provide assistance to students."]}
+{"rule": "conciseness-plus/give-consideration-to", "yes": [["Please give consideration to the cost.", "Please consider the cost."]], "no": ["Contracts need consideration to be valid."]}
+{"rule": "conciseness-plus/take-into-consideration", "yes": [["We must take into consideration the cost.", "We must consider the cost."]], "no": ["We must take cost into consideration."]}
+{"rule": "conciseness-plus/conduct-investigation", "yes": [["The police will conduct an investigation.", "The police will investigate."]], "no": ["We will conduct an investigation into the matter."]}
+{"rule": "conciseness-plus/come-to-conclusion", "yes": [["We must come to the conclusion that it failed.", "We must conclude that it failed."]], "no": ["We have come to the conclusion that it failed.", "I've come to the conclusion that it failed."]}
+{"rule": "conciseness-plus/arrive-at-conclusion", "yes": [["Readers arrive at the conclusion that it failed.", "Readers conclude that it failed."]], "no": ["Few arrive at the conclusion of the race."]}
+{"rule": "conciseness-plus/make-an-assumption", "yes": [["We make an assumption that prices are fixed.", "We assume that prices are fixed."]], "no": ["Do not make an assumption about this."]}
+{"rule": "conciseness-plus/make-an-attempt", "yes": [["They make an attempt to reply quickly.", "They try to reply quickly."]], "no": ["He will make an attempt at the record."]}
+{"rule": "conciseness-plus/is-of-opinion", "yes": [["The board is of the opinion that fees are fair.", "The board believes fees are fair."]], "no": ["This is one of the opinions that matter."]}
+{"rule": "conciseness-plus/are-of-opinion", "yes": [["We are of the opinion that fees are fair.", "We believe fees are fair."]], "no": ["These are some of the opinions that matter."]}
+{"rule": "conciseness-plus/close-proximity", "yes": [["The hotel is in close proximity to the beach.", "The hotel is near the beach."]], "no": ["Cells in close proximity were counted."]}
+{"rule": "conciseness-plus/with-exception-of", "yes": [["With the exception of Sam, everyone came.", "Except for Sam, everyone came."]], "no": ["He agreed, with one exception."]}
+{"rule": "conciseness-plus/for-purpose-of", "yes": [["The room is used for the purpose of testing.", "The room is used for testing."]], "no": ["For the purpose of this essay, tax means income tax."]}
+{"rule": "conciseness-plus/has-capacity-to", "yes": [["The hall has the capacity to seat 200 people.", "The hall can seat 200 people."]], "no": ["The patient has the capacity to consent."]}
+{"rule": "conciseness-plus/have-capacity-to", "yes": [["Both halls have the capacity to seat 200 people.", "Both halls can seat 200 people."]], "no": ["The hall will have the capacity to seat 200 people."]}
+{"rule": "conciseness-plus/are-able-to", "yes": [["Members are able to borrow ten books.", "Members can borrow ten books."]], "no": ["Tell us what you are able to.", "Members are not able to vote."]}
+{"rule": "conciseness-plus/sufficient-amount", "yes": [["We have a sufficient amount of paper.", "We have enough paper."]], "no": ["The amount was sufficient."]}
+{"rule": "conciseness-plus/adequate-amount", "yes": [["Drink an adequate amount of water.", "Drink enough water."]], "no": ["The amount is adequate."]}
+{"rule": "conciseness-plus/adequate-number", "yes": [["We need an adequate number of chairs.", "We need enough chairs."]], "no": ["The number is adequate."]}
+{"rule": "email-clarity/revert-back", "yes": [["Please revert back to me soon.", "Please revert to me soon."], ["The page will revert back to the old design.", "The page will revert to the old design."]], "no": ["The page will revert to the old design."]}
+{"rule": "email-clarity/do-the-needful", "yes": [["Please do the needful.", "Please do what is needed."]], "no": ["Do what is needful."]}
+{"rule": "email-clarity/as-per-my-last-email", "yes": [["As per my last email, the date has changed.", "As mentioned in my previous email, the date has changed."]], "no": ["My last email gave the date."]}
+{"rule": "email-clarity/as-per-our-conversation", "yes": [["As per our conversation, I attach the form.", "As we discussed, I attach the form."]], "no": ["Our conversation was short."]}
+{"rule": "email-clarity/as-per-your-request", "yes": [["As per your request, I attach the form.", "As you requested, I attach the form."]], "no": ["Your request was approved."]}
+{"rule": "email-clarity/per-your-request", "yes": [["Per your request, I attach the form.", "As you requested, I attach the form."]], "no": ["As per your request, I attach the form."]}
+{"rule": "email-clarity/earliest-convenience", "yes": [["Please reply at your earliest convenience.", "Please reply when you can."]], "no": ["Call at a time of your convenience."]}
+{"rule": "email-clarity/for-your-perusal", "yes": [["I attach the report for your perusal.", "I attach the report for your review."]], "no": ["His perusal of the report was brief."]}
+{"rule": "email-clarity/please-be-advised", "yes": [["Please be advised that the office is closed.", "Please note that the office is closed."]], "no": ["Please be advised by your doctor."]}
+{"rule": "email-clarity/please-be-informed", "yes": [["Please be informed that the office is closed.", "Please note that the office is closed."]], "no": ["Patients should be informed that it may hurt."]}
+{"rule": "email-clarity/with-reference-to", "yes": [["With reference to your email, I agree.", "Regarding your email, I agree."]], "no": ["Results are discussed with reference to Table 2.", "With reference to Table 2, costs rose."]}
+{"rule": "email-clarity/further-to", "yes": [["Further to our call, I attach the form.", "Following our call, I attach the form."]], "no": ["The shop is further to the north.", "Further to the north, snow fell."]}
+{"rule": "email-clarity/do-not-hesitate", "yes": [["Please do not hesitate to contact me.", "Please contact me."]], "no": ["Do not hesitate at the junction."]}
+{"rule": "email-clarity/should-you-have-questions", "yes": [["Should you have any questions, call me.", "If you have any questions, call me."]], "no": ["You should have any questions ready."]}
+{"rule": "email-clarity/hearing-back", "yes": [["I look forward to hearing back from you.", "I look forward to your reply."]], "no": ["I look forward to hearing the band."]}
+{"rule": "email-clarity/just-wanted-follow-up", "yes": [["Just wanted to follow up on the form.", "I'm following up on the form."]], "no": ["She just wanted to follow up the lead."]}
+{"rule": "email-clarity/just-checking-in", "yes": [["Just checking in on the form.", "I'm checking in on the form."]], "no": ["I was just checking in at the hotel.", "Just checking in at the hotel took an hour."]}
+{"rule": "email-clarity/not-too-distant-future", "yes": [["We will move in the not-too-distant future.", "We will move soon."]], "no": ["The film is set in the distant future."]}
+{"rule": "email-clarity/important-to-note", "yes": [["It is important to note that prices rose.", "Note that prices rose."], ["However, it is important to note that prices rose.", "However, note that prices rose."]], "no": ["I think it is important to note that prices rose."]}
+{"rule": "email-clarity/should-be-noted", "yes": [["It should be noted that prices rose.", "Note that prices rose."], ["However, it should be noted that prices rose.", "However, note that prices rose."]], "no": ["I think it should be noted that prices rose."]}
+{"rule": "email-clarity/worth-noting", "yes": [["It is worth noting that prices rose.", "Note that prices rose."], ["However, it is worth noting that prices rose.", "However, note that prices rose."]], "no": ["I think it is worth noting that prices rose."]}
+{"rule": "email-clarity/writing-to-inform", "yes": [["I am writing to inform you that the date has changed.", "I'm writing to let you know that the date has changed."]], "no": ["I am writing to inform the public."]}
+{"rule": "email-clarity/writing-to-request", "yes": [["I am writing to request that the fee be waived.", "I'm writing to ask that the fee be waived."]], "no": ["I am writing to request a refund."]}
+{"rule": "email-clarity/please-kindly", "yes": [["Please kindly check it.", "Please check it."], ["Could you please kindly check it?", "Could you please check it?"]], "no": ["Please thank them kindly."]}
+{"rule": "email-clarity/circling-back", "yes": [["I'm circling back on the invoice.", "I'm following up on the invoice."]], "no": ["The plane is circling back to the airport."]}
+{"rule": "email-clarity/circle-back", "yes": [["Let's circle back on this next week.", "Let's follow up on this next week."]], "no": ["The birds circle back to the lake."]}
+{"rule": "email-clarity/touch-base", "yes": [["I'd like to touch base on Monday.", "I'd like to check in on Monday."]], "no": ["The runner touched base."]}
+{"rule": "email-clarity/ping-me", "yes": [["Ping me when you arrive.", "Contact me when you arrive."]], "no": ["The server pings me every hour."]}
+{"rule": "email-clarity/reach-out-to-me", "yes": [["Please reach out to me by Friday.", "Please contact me by Friday."]], "no": ["Her songs reached out to me."]}
+{"rule": "email-clarity/attached-please-find", "yes": [["Attached please find the invoice.", "Please find attached the invoice."]], "no": ["Please find the attached invoice."]}
+{"rule": "email-tone/hope-email-finds-well", "yes": [["I hope this email finds you well.", "I hope you're well."]], "no": ["I hope this email finds the right person."]}
+{"rule": "email-tone/kindly-note", "yes": [["Kindly note the new time.", "Please note the new time."]], "no": ["She left a kindly note.", "Please kindly note the time."]}
+{"rule": "email-tone/would-appreciate", "yes": [["I would appreciate it if you could reply today.", "Please reply today."]], "no": ["I would appreciate it if they could reply."]}
+{"rule": "email-tone/would-be-appreciated", "yes": [["It would be greatly appreciated if you could reply today.", "Please reply today."]], "no": ["Your help would be greatly appreciated."]}
+{"rule": "email-tone/awaiting-prompt", "yes": [["Awaiting your prompt response.", "I look forward to your response."]], "no": ["We are awaiting your prompt response."]}
+{"rule": "email-tone/awaiting-response", "yes": [["Awaiting your response.", "I look forward to your response."]], "no": ["We are awaiting your response."]}
+{"rule": "email-tone/please-be-aware", "yes": [["Please be aware that the lift is broken.", "Please note that the lift is broken."]], "no": ["Please be aware of the step."]}
+{"rule": "email-tone/regret-to-inform", "yes": [["I regret to inform you that the room is full.", "Unfortunately, the room is full."]], "no": ["It is with sadness that I regret to inform you that we close."]}
+{"rule": "email-tone/sorry-to-say", "yes": [["I am sorry to say that the room is full.", "Unfortunately, the room is full."]], "no": ["He asked if I am sorry to say that."]}
+{"rule": "email-tone/just-wanted-say", "yes": [["I just wanted to say thank you.", "I want to say thank you."]], "no": ["He just wanted to say thank you."]}
+{"rule": "email-tone/just-wanted-mention", "yes": [["I just wanted to mention the date.", "I want to mention the date."]], "no": ["She just wanted to mention the date."]}
+{"rule": "email-tone/just-wanted-clarify", "yes": [["I just wanted to clarify that the date is fixed.", "I want to clarify that the date is fixed."]], "no": ["They just wanted to clarify the date."]}
+{"rule": "email-tone/wanted-to-reach-out", "yes": [["I wanted to reach out about the invoice.", "I'm reaching out about the invoice."]], "no": ["I wanted to reach out, but I was too shy.", "As a child I wanted to reach out to others."]}
+{"rule": "email-tone/sorry-for-delayed-response", "yes": [["Sorry for the delayed response.", "Sorry for the delay."]], "no": ["The delayed response cost us money."]}
+{"rule": "email-tone/apologies-inconvenience", "yes": [["Apologies for any inconvenience.", "Sorry for the inconvenience."]], "no": ["My apologies for any inconvenience."]}
+{"rule": "email-tone/asap", "yes": [["Please reply ASAP.", "Please reply as soon as possible."]], "no": ["Aesop wrote fables."]}
+{"rule": "email-tone/fyi", "yes": [["FYI, the office is closed.", "For your information, the office is closed."]], "no": ["This is just an FYI."]}
+{"rule": "grammar-essentials/could-of", "yes": [["I could of gone earlier.", "I could have gone earlier."]], "no": ["He could of course come later."]}
+{"rule": "grammar-essentials/would-of", "yes": [["She would of helped us.", "She would have helped us."]], "no": ["They would of necessity pay."]}
+{"rule": "grammar-essentials/should-of", "yes": [["You should of told me.", "You should have told me."]], "no": ["He saw what he should of the plan."]}
+{"rule": "grammar-essentials/must-of", "yes": [["They must of left early.", "They must have left early."]], "no": ["It is a must of modern design."]}
+{"rule": "grammar-essentials/might-of", "yes": [["It might of been the rain.", "It might have been the rain."]], "no": ["The might of united armies won."]}
+{"rule": "grammar-essentials/could-have-went", "yes": [["We could have went home.", "We could have gone home."]], "no": ["We could have gone home."]}
+{"rule": "grammar-essentials/could-have-came", "yes": [["He could have came sooner.", "He could have come sooner."]], "no": ["He could have come sooner."]}
+{"rule": "grammar-essentials/should-have-went", "yes": [["We should have went home.", "We should have gone home."]], "no": ["We should have gone home."]}
+{"rule": "grammar-essentials/should-have-came", "yes": [["He should have came sooner.", "He should have come sooner."]], "no": ["He should have come sooner."]}
+{"rule": "grammar-essentials/would-have-went", "yes": [["We would have went home.", "We would have gone home."]], "no": ["We would have gone home."]}
+{"rule": "grammar-essentials/would-have-came", "yes": [["He would have came sooner.", "He would have come sooner."]], "no": ["He would have come sooner."]}
+{"rule": "grammar-essentials/did-you-went", "yes": [["Where did you went yesterday?", "Where did you go yesterday?"]], "no": ["Did you want to go?"]}
+{"rule": "grammar-essentials/did-you-saw", "yes": [["Did you saw the email?", "Did you see the email?"]], "no": ["Did you saw the board in half?"]}
+{"rule": "grammar-essentials/did-you-took", "yes": [["Did you took the bus?", "Did you take the bus?"]], "no": ["Did you take the bus he took?"]}
+{"rule": "grammar-essentials/doesnt-knows", "yes": [["He doesn't knows the answer.", "He doesn't know the answer."], ["He doesn’t knows the answer.", "He doesn’t know the answer."]], "no": ["He doesn't know who knows."]}
+{"rule": "grammar-essentials/dont-knows", "yes": [["They don't knows the answer.", "They don't know the answer."]], "no": ["The don't knows were left out of the poll."]}
+{"rule": "grammar-essentials/didnt-knew", "yes": [["I didn't knew that.", "I didn't know that."]], "no": ["I didn't know who knew."]}
+{"rule": "grammar-essentials/didnt-went", "yes": [["She didn't went out.", "She didn't go out."]], "no": ["What she didn't want went to charity."]}
+{"rule": "grammar-essentials/didnt-saw", "yes": [["We didn't saw anyone.", "We didn't see anyone."]], "no": ["They didn't saw through the pipe."]}
+{"rule": "grammar-essentials/didnt-took", "yes": [["He didn't took notes.", "He didn't take notes."]], "no": ["He didn't take what she took."]}
+{"rule": "grammar-essentials/he-dont", "yes": [["I think he don't care.", "I think he doesn't care."]], "no": ["His wife and he don't agree."]}
+{"rule": "grammar-essentials/she-dont", "yes": [["She don't like tea.", "She doesn't like tea."]], "no": ["Tom and she don't agree."]}
+{"rule": "grammar-essentials/it-dont", "yes": [["It don't matter.", "It doesn't matter."]], "no": ["People who need it don't ask."]}
+{"rule": "grammar-essentials/we-was", "yes": [["We was late.", "We were late."]], "no": ["The only one we knew was late."]}
+{"rule": "grammar-essentials/they-was", "yes": [["They was late.", "They were late."]], "no": ["The bus they took was late."]}
+{"rule": "grammar-essentials/you-was", "yes": [["You was late.", "You were late."]], "no": ["One of you was late."]}
+{"rule": "grammar-essentials/i-is", "yes": [["I is going home.", "I am going home."]], "no": ["where i is the index", "World War I is going to be taught.", "In the formula, I is the current."]}
+{"rule": "grammar-essentials/he-are", "yes": [["He are my friend.", "He is my friend."]], "no": ["You and he are late."]}
+{"rule": "grammar-essentials/she-are", "yes": [["She are my friend.", "She is my friend."]], "no": ["Tom, Ann and she are here."]}
+{"rule": "grammar-essentials/it-are", "yes": [["It are broken.", "It is broken."]], "no": ["The values in it are sorted."]}
+{"rule": "grammar-essentials/there-is-many", "yes": [["There is many reasons.", "There are many reasons."]], "no": ["There is many a slip."]}
+{"rule": "grammar-essentials/there-is-several", "yes": [["There is several options.", "There are several options."]], "no": ["There is several hundred pounds in the box."]}
+{"rule": "grammar-essentials/there-is-multiple", "yes": [["There is multiple reasons for this.", "There are multiple reasons for this."]], "no": ["There is multiple sclerosis in the family.", "There is multiple evidence for this."]}
+{"rule": "grammar-essentials/less-people", "yes": [["Less people came this year.", "Fewer people came this year."]], "no": ["The more you shout, the less people listen.", "It is a less people-oriented job."]}
+{"rule": "grammar-essentials/less-students", "yes": [["We have less students now.", "We have fewer students now."]], "no": ["The more you talk, the less students learn."]}
+{"rule": "grammar-essentials/less-items", "yes": [["Order less items next time.", "Order fewer items next time."]], "no": ["The less items cost, the better."]}
+{"rule": "grammar-essentials/amount-of-people", "yes": [["A large amount of people came.", "A large number of people came."]], "no": ["It takes a fair amount of people skills."]}
+{"rule": "grammar-essentials/between-you-and-i", "yes": [["Between you and I, it was dull.", "Between you and me, it was dull."]], "no": ["I stood between you and Ivan."]}
+{"rule": "grammar-essentials/its-a", "yes": [["Its a good idea.", "It's a good idea."], ["I think its a mistake.", "I think it's a mistake."]], "no": ["We test its a priori assumptions.", "The choir and its a cappella style won.", "It lists its a and b values."]}
+{"rule": "grammar-essentials/its-an", "yes": [["Its an easy test.", "It's an easy test."]], "no": ["The app and its animations are slow."]}
+{"rule": "grammar-essentials/its-the", "yes": [["I hope its the last one.", "I hope it's the last one."]], "no": ["The dog wagged its tail.", "You did it thinking what its the best way for you."]}
+{"rule": "grammar-essentials/its-not", "yes": [["Its not a problem.", "It's not a problem."]], "no": ["Despite its not inconsiderable cost, we bought it.", "Its not-for-profit status helps."]}
+{"rule": "grammar-essentials/your-welcome", "yes": [["Your welcome!", "You're welcome!"], ["Your welcome to join us.", "You're welcome to join us."]], "no": ["Thank you for your welcome.", "Your welcome speech was short.", "Your welcome to the team was kind."]}
+{"rule": "grammar-essentials/your-wrong", "yes": [["I think your wrong.", "I think you're wrong."]], "no": ["Fix your wrong answers first.", "Admit your wrong and move on."]}
+{"rule": "grammar-essentials/youre-name", "yes": [["Please write you're name here.", "Please write your name here."]], "no": ["You're naming the wrong file."]}
+{"rule": "grammar-essentials/youre-email", "yes": [["Send me you're email today.", "Send me your email today."]], "no": ["If you're email marketing, ask first."]}
+{"rule": "grammar-essentials/youre-address", "yes": [["Check you're address first.", "Check your address first."]], "no": ["You're addressing the wrong person."]}
+{"rule": "grammar-essentials/youre-phone", "yes": [["Turn off you're phone.", "Turn off your phone."]], "no": ["If you're phone banking, ask first."]}
+{"rule": "grammar-essentials/theyre-own", "yes": [["They cook they're own food.", "They cook their own food."]], "no": ["They're owners of the shop."]}
+{"rule": "grammar-essentials/there-own", "yes": [["Students bring there own laptops.", "Students bring their own laptops."]], "no": ["Most people there own a car."]}
+{"rule": "grammar-essentials/their-is", "yes": [["I think their is a problem.", "I think there is a problem."]], "no": ["The possessive form their is common."]}
+{"rule": "grammar-essentials/their-are", "yes": [["Their are two reasons.", "There are two reasons."]], "no": ["Forms like his and their are common."]}
+{"rule": "grammar-essentials/its-own", "yes": [["The cat has it's own bed.", "The cat has its own bed."]], "no": ["It's owned by the city."]}
+{"rule": "grammar-essentials/whos-turn", "yes": [["Who's turn is it?", "Whose turn is it?"]], "no": ["Who's turning the page?"]}
+{"rule": "grammar-essentials/whose-going", "yes": [["Do you know whose going to the party?", "Do you know who's going to the party?"]], "no": ["A shop whose going rate is low does well."]}
+{"rule": "grammar-essentials/to-much", "yes": [["It costs to much for us.", "It costs too much for us."]], "no": ["The rule applies to much of Wales.", "It is to much of the public a mystery."]}
+{"rule": "grammar-essentials/to-many", "yes": [["There are to many forms.", "There are too many forms."]], "no": ["The gift was given to many people.", "It is to many people a home.", "The changes made to many constitutions were small."]}
+{"rule": "grammar-essentials/to-late", "yes": [["It is to late now.", "It is too late now."]], "no": ["It was open to late arrivals.", "The show ran from early to late."]}
+{"rule": "grammar-essentials/to-early", "yes": [["We came to early.", "We came too early."]], "no": ["He owes it to early training.", "It is similar to early work."]}
+{"rule": "grammar-essentials/alot", "yes": [["Thanks alot for this.", "Thanks a lot for this."]], "no": ["They will allot the rooms."]}
+{"rule": "grammar-essentials/infront", "yes": [["She sat infront of me.", "She sat in front of me."]], "no": ["She sat in front of me."]}
+{"rule": "grammar-essentials/everytime", "yes": [["It fails everytime we try.", "It fails every time we try."]], "no": ["It is an everyday problem."]}
+{"rule": "grammar-essentials/atleast", "yes": [["Bring atleast two pens.", "Bring at least two pens."]], "no": ["Bring at least two pens."]}
+{"rule": "grammar-essentials/aswell", "yes": [["She came aswell.", "She came as well."]], "no": ["The sea may swell."]}
+{"rule": "grammar-essentials/incase", "yes": [["Take a coat incase it rains.", "Take a coat in case it rains."]], "no": ["Workers incase the pipe in foam.", "We must incase the pipe."]}
+{"rule": "grammar-essentials/noone", "yes": [["There was noone in the room.", "There was no one in the room."]], "no": ["Peter Noone sang."]}
+{"rule": "grammar-essentials/eachother", "yes": [["They help eachother.", "They help each other."]], "no": ["They help each other."]}
+{"rule": "grammar-essentials/looking-forward-to-hear", "yes": [["I am looking forward to hear from you.", "I am looking forward to hearing from you."]], "no": ["I am looking forward to hearing from you."]}
+{"rule": "grammar-essentials/look-forward-to-hear", "yes": [["I look forward to hear from you.", "I look forward to hearing from you."]], "no": ["I look forward to hearing from you."]}
+{"rule": "grammar-essentials/reason-is-because", "yes": [["The reason is because it rained.", "The reason is that it rained."]], "no": ["The reason is clear because it rained."]}
+{"rule": "grammar-essentials/a-before-vowel", "yes": [["She ate a apple.", "She ate an apple."], ["It took a hour.", "It took an hour."]], "no": ["It is a one-way street.", "He works at a university.", "Vitamin a intake was low.", "This is a European law.", "Let a equal two.", "It was a useful, unique tool."]}
+{"rule": "grammar-essentials/a-before-vowel-start", "yes": [["A interesting idea came up.", "An interesting idea came up."]], "no": ["Group A experienced fewer delays.", "A one-day course is enough."]}
+{"rule": "grammar-essentials/an-before-consonant", "yes": [["He is at an university.", "He is at a university."], ["I need an better plan.", "I need a better plan."]], "no": ["It was an hour ago.", "Send an SMS or an MP3 file.", "An unusual case."]}
+{"rule": "grammar-essentials/forward-to-see", "yes": [["I look forward to see you.", "I look forward to seeing you."]], "no": ["He leaned forward to see the screen.", "I look forward to seeing you."]}
+{"rule": "grammar-essentials/forward-to-meet", "yes": [["We look forward to meet you.", "We look forward to meeting you."]], "no": ["She stepped forward to meet them."]}
+{"rule": "grammar-essentials/forward-to-receive", "yes": [["I look forward to receive your reply.", "I look forward to receiving your reply."]], "no": ["He went forward to receive the prize."]}
+{"rule": "grammar-essentials/despite-of", "yes": [["We went out despite of the rain.", "We went out despite the rain."]], "no": ["We went out in spite of the rain."]}
+{"rule": "grammar-essentials/in-despite-of", "yes": [["In despite of the rain, we went out.", "In spite of the rain, we went out."]], "no": ["Despite the rain, we went out."]}
+{"rule": "grammar-essentials/superior-than", "yes": [["This method is superior than the old one.", "This method is superior to the old one."]], "no": ["The superior method costs more than the old one."]}
+{"rule": "grammar-essentials/inferior-than", "yes": [["The copy is inferior than the original.", "The copy is inferior to the original."]], "no": ["The inferior copy costs less than the original."]}
+{"rule": "grammar-essentials/was-suppose-to", "yes": [["We were suppose to meet at ten.", "We were supposed to meet at ten."]], "no": ["I suppose to some people it matters."]}
+{"rule": "grammar-essentials/comparative-then", "yes": [["Costs are lower then expected.", "Costs are lower than expected."]], "no": ["It grew bigger, then last week it shrank.", "Costs fell, then rose."]}
+{"rule": "grammar-essentials/irregardless", "yes": [["We will go irregardless of the cost.", "We will go regardless of the cost."]], "no": ["We will go regardless of the cost."]}
+{"rule": "grammar-essentials/doesnt-has", "yes": [["She doesn't has time.", "She doesn't have time."], ["We did not had a choice.", "We did not have a choice."]], "no": ["She doesn't have time.", "What he did not have had no effect."]}
+{"rule": "grammar-essentials/he-have", "yes": [["He have two sons.", "He has two sons."], ["I know because she have a key.", "I know because she has a key."]], "no": ["Does he have a key?", "Tom and she have a key.", "Should he have a key, let us know."]}
+{"rule": "grammar-essentials/they-has", "yes": [["They has a dog.", "They have a dog."]], "no": ["The dog they own has fleas."]}
+{"rule": "grammar-essentials/i-has", "yes": [["I has a question.", "I have a question."]], "no": ["World War I has many museums.", "Phase I has ended."]}
+{"rule": "grammar-essentials/can-not", "yes": [["I can not open the file.", "I cannot open the file."]], "no": ["It can not only save time but also cut costs."]}
+{"rule": "grammar-essentials/i-have-went", "yes": [["I have never went there.", "I have never gone there."]], "no": ["The money they had went to charity.", "Everything I have went into this shop."]}
+{"rule": "grammar-essentials/more-then", "yes": [["It costs more then ten pounds.", "It costs more than ten pounds."]], "no": ["Add more then stir well.", "If you need more then ask."]}
+{"rule": "learner-english/although-but", "yes": [["Although it rained, but we went out.", "Although it rained, we went out."], ["Though he is young, but he is wise.", "Though he is young, he is wise."]], "no": ["It rained, but we went out.", "Although not cheap, but still good, they sold.", "We stayed, although it rained, but left early."]}
+{"rule": "learner-english/because-so", "yes": [["Because it rained, so we stayed in.", "Because it rained, we stayed in."]], "no": ["It rained, so we stayed in.", "We left because it rained, so we missed the end."]}
+{"rule": "learner-english/discuss-about", "yes": [["We discussed about the plan.", "We discussed the plan."]], "no": ["We had a discussion about the plan.", "They discuss about 20 cases a day."]}
+{"rule": "learner-english/researches", "yes": [["Many researches show this.", "Many studies show this."]], "no": ["She researches housing policy.", "Some researchers disagree."]}
+{"rule": "learner-english/informations", "yes": [["I need more informations about fees.", "I need more information about fees."]], "no": ["The information is on the site.", "These informations are wrong."]}
+{"rule": "learner-english/advices", "yes": [["She gave me good advices.", "She gave me good advice."]], "no": ["She advises new students.", "These advices are wrong."]}
+{"rule": "learner-english/equipments", "yes": [["The lab bought new equipments.", "The lab bought new equipment."]], "no": ["The lab bought new equipment.", "These equipments are wrong."]}
+{"rule": "learner-english/furnitures", "yes": [["We sell old furnitures.", "We sell old furniture."]], "no": ["We sell old furniture.", "These furnitures are wrong."]}
+{"rule": "learner-english/homeworks", "yes": [["I finished my homeworks.", "I finished my homework."]], "no": ["Her homework is late.", "These homeworks are wrong."]}
+{"rule": "learner-english/knowledges", "yes": [["This course builds useful knowledges.", "This course builds useful knowledge."]], "no": ["This course builds useful knowledge.", "These knowledges are wrong."]}
+{"rule": "learner-english/luggages", "yes": [["Leave your luggages here.", "Leave your luggage here."]], "no": ["Leave your luggage here.", "These luggages are wrong."]}
+{"rule": "learner-english/softwares", "yes": [["They sell medical softwares.", "They sell medical software."]], "no": ["They sell medical software.", "These softwares are wrong."]}
+{"rule": "learner-english/feedbacks", "yes": [["Thank you for your feedbacks.", "Thank you for your feedback."]], "no": ["The loop feeds back into the model.", "These feedbacks are wrong."]}
+{"rule": "learner-english/more-better", "yes": [["This plan is more better than that one.", "This plan is better than that one."], ["It is more easier to walk.", "It is easier to walk."]], "no": ["We need more older volunteers.", "More higher education places opened.", "It is much more expensive."]}
+{"rule": "learner-english/most-biggest", "yes": [["It is the most biggest city.", "It is the biggest city."]], "no": ["It is the most important city.", "At the most, best friends came."]}
+{"rule": "learner-english/according-to-me", "yes": [["According to me, taxes are fair.", "In my opinion, taxes are fair."]], "no": ["This is the world according to me.", "According to Mengzi, people are good."]}
+{"rule": "learner-english/according-to-my-opinion", "yes": [["According to my opinion, taxes are fair.", "In my opinion, taxes are fair."]], "no": ["According to my notes, taxes rose."]}
+{"rule": "learner-english/in-my-point-of-view", "yes": [["In my point of view, taxes are fair.", "From my point of view, taxes are fair."]], "no": ["From my point of view, taxes are fair."]}
+{"rule": "learner-english/i-am-agree", "yes": [["I am agree with you.", "I agree with you."], ["I'm disagree with this.", "I disagree with this."]], "no": ["I am agreed on the price.", "I am in agreement."]}
+{"rule": "learner-english/can-able-to", "yes": [["You can able to borrow books.", "You can borrow books."]], "no": ["You can be able and willing."]}
+{"rule": "learner-english/can-be-able-to", "yes": [["Students can be able to borrow books.", "Students can borrow books."]], "no": ["Students will be able to borrow books."]}
+{"rule": "learner-english/explain-me", "yes": [["Please explain me the rule.", "Please explain to me the rule."]], "no": ["Can you explain the rule to me?", "That does not explain me being late."]}
+{"rule": "learner-english/emphasize-on", "yes": [["The essay emphasizes on the need for tax.", "The essay emphasizes the need for tax."]], "no": ["The point was emphasized on Monday.", "There is an emphasis on tax."]}
+{"rule": "learner-english/mention-about", "yes": [["She mentioned about the fee.", "She mentioned the fee."]], "no": ["There was no mention about the fee."]}
+{"rule": "learner-english/contact-with", "yes": [["Please contact with me.", "Please contact me."]], "no": ["I lost contact with them.", "It spread due to contact with them."]}
+{"rule": "learner-english/reply-me", "yes": [["Please reply me soon.", "Please reply to me soon."]], "no": ["Please reply to me soon."]}
+{"rule": "learner-english/reply-you", "yes": [["I will reply you tomorrow.", "I will reply to you tomorrow."]], "no": ["In my reply you will find the date."]}
+{"rule": "learner-english/other-hand", "yes": [["In the other hand, it is cheap.", "On the other hand, it is cheap."]], "no": ["He held a cup in the other hand.", "A cup in one hand and, in the other hand, a book."]}
+{"rule": "learner-english/nowadays-spelling", "yes": [["Nowdays people work at home.", "Nowadays people work at home."]], "no": ["Now days are longer."]}
+{"rule": "learner-english/nowaday", "yes": [["Nowaday people work at home.", "Nowadays people work at home."]], "no": ["Nowadays people work at home."]}
+{"rule": "learner-english/now-a-days", "yes": [["Now a days people work at home.", "Nowadays people work at home."]], "no": ["Now a day costs ten pounds."]}
+{"rule": "learner-english/every-plural", "yes": [["Every students must register.", "Every student must register."]], "no": ["Every student's work is marked.", "Every two days it rains.", "Each day starts at nine."]}
+{"rule": "learner-english/one-of-the", "yes": [["One of the main reason is cost.", "One of the main reasons is cost."]], "no": ["One of the main reasons is cost.", "It is one of the way stations."]}
+{"rule": "learner-english/an-advice", "yes": [["She gave me an advice.", "She gave me advice."]], "no": ["The museum has an information desk.", "It fills a knowledge gap.", "It was a homework assignment."]}
+{"rule": "learner-english/depend-of", "yes": [["It depends of the price.", "It depends on the price."]], "no": ["It depends on the price."]}
+{"rule": "learner-english/return-back", "yes": [["I want to return back home.", "I want to return home."]], "no": ["In return, back pay was offered."]}
+{"rule": "learner-english/although-even", "yes": [["We went, even although it rained.", "We went, even though it rained."]], "no": ["We went, although even then it rained."]}
+{"rule": "learner-english/with-regards-to", "yes": [["With regards to fees, see below.", "With regard to fees, see below."]], "no": ["With kind regards to you both."]}
+{"rule": "learner-english/two-hypothesises", "yes": [["Both hypothesises failed.", "Both hypotheses failed."]], "no": ["She hypothesises that sleep helps.", "These two hypotheses failed."]}
+{"rule": "learner-english/affect-on-noun", "yes": [["Sleep has a significant affect on memory.", "Sleep has a significant effect on memory."], ["It had no affect on costs.", "It had no effect on costs."]], "no": ["Negative affect on Monday was higher.", "Costs affect on average ten patients."]}
+{"rule": "learner-english/adverb-effect-verb", "yes": [["Noise can adversely effect the results.", "Noise can adversely affect the results."]], "no": ["Noise can adversely affect the results.", "The adverse effects the drug has are mild."]}
+{"rule": "learner-english/a-criteria", "yes": [["This criteria was not met.", "This criterion was not met."], ["Cost is one criteria.", "Cost is one criterion."]], "no": ["These criteria were not met.", "Use a criteria-based test."]}
+{"rule": "learner-english/criterias", "yes": [["Three criterias were used.", "Three criteria were used."]], "no": ["Three criteria were used."]}
+{"rule": "learner-english/a-phenomena", "yes": [["This phenomena is common.", "This phenomenon is common."]], "no": ["These phenomena are common."]}
+{"rule": "learner-english/phenomenons", "yes": [["Such phenomenons are rare.", "Such phenomena are rare."]], "no": ["Such phenomena are rare."]}
+{"rule": "learner-english/many-criterion", "yes": [["These phenomenon are rare.", "These phenomena are rare."], ["We used three criterion.", "We used three criteria."]], "no": ["This phenomenon is rare.", "One criterion was used."]}
+{"rule": "learner-english/an-analyses", "yes": [["We ran an analyses of costs.", "We ran an analysis of costs."]], "no": ["We ran two analyses.", "She analyses costs."]}
+{"rule": "learner-english/a-hypotheses", "yes": [["This hypotheses was wrong.", "This hypothesis was wrong."]], "no": ["These hypotheses were wrong."]}
+{"rule": "learner-english/principle-reason", "yes": [["Cost was the principle reason.", "Cost was the principal reason."]], "no": ["The principle is simple.", "The principal reason was cost."]}
+{"rule": "learner-english/in-principal", "yes": [["We agree in principal.", "We agree in principle."]], "no": ["The loan fell in principal amount.", "We agree in principle."]}
+{"rule": "inclusive-language/chairman", "yes": [["The chairman opened the meeting.", "The chair opened the meeting."]], "no": ["They admired Chairman Mao."]}
+{"rule": "inclusive-language/chairmen", "yes": [["Both chairmen resigned.", "Both chairs resigned."]], "no": ["Both chairs resigned."]}
+{"rule": "inclusive-language/chairwoman", "yes": [["The chairwoman spoke first.", "The chair spoke first."]], "no": ["We met Chairwoman Lee."]}
+{"rule": "inclusive-language/mankind", "yes": [["It helped mankind survive.", "It helped humankind survive."]], "no": ["He quoted one giant leap for mankind."]}
+{"rule": "inclusive-language/manpower", "yes": [["We lack the manpower for this.", "We lack the workforce for this."]], "no": ["We lack the staff for this."]}
+{"rule": "inclusive-language/man-made", "yes": [["It is a man-made lake.", "It is a human-made lake."]], "no": ["The man made a lake."]}
+{"rule": "inclusive-language/manmade", "yes": [["It is a manmade lake.", "It is a human-made lake."]], "no": ["The man made a lake."]}
+{"rule": "inclusive-language/man-hours", "yes": [["It took 40 man-hours.", "It took 40 person-hours."]], "no": ["The man worked for hours."]}
+{"rule": "inclusive-language/policeman", "yes": [["A policeman gave directions.", "A police officer gave directions."]], "no": ["A police officer gave directions."]}
+{"rule": "inclusive-language/fireman", "yes": [["A fireman came to the school.", "A firefighter came to the school."]], "no": ["Children love Fireman Sam."]}
+{"rule": "inclusive-language/businessman", "yes": [["He is a local businessman.", "He is a local businessperson."]], "no": ["The business manages well."]}
+{"rule": "inclusive-language/salesman", "yes": [["The salesman called twice.", "The salesperson called twice."]], "no": ["We saw Death of a Salesman."]}
+{"rule": "inclusive-language/spokesman", "yes": [["A spokesman denied it.", "A spokesperson denied it."]], "no": ["A spokesperson denied it."]}
+{"rule": "inclusive-language/cameraman", "yes": [["The cameraman filmed it.", "The camera operator filmed it."]], "no": ["The camera manual is long."]}
+{"rule": "inclusive-language/layman", "yes": [["Explain it to a layman.", "Explain it to a layperson."]], "no": ["The lay manager retired."]}
+{"rule": "inclusive-language/policemen", "yes": [["Two policemen were there.", "Two police officers were there."]], "no": ["Two police officers were there."]}
+{"rule": "inclusive-language/firemen", "yes": [["Two firemen were there.", "Two firefighters were there."]], "no": ["Two firefighters were there."]}
+{"rule": "inclusive-language/businessmen", "yes": [["Two businessmen were there.", "Two businesspeople were there."]], "no": ["Two businesspeople were there."]}
+{"rule": "inclusive-language/salesmen", "yes": [["Two salesmen were there.", "Two salespeople were there."]], "no": ["Two salespeople were there."]}
+{"rule": "inclusive-language/spokesmen", "yes": [["Two spokesmen were there.", "Two spokespeople were there."]], "no": ["Two spokespeople were there."]}
+{"rule": "inclusive-language/laymen", "yes": [["Two laymen were there.", "Two laypeople were there."]], "no": ["Two laypeople were there."]}
+{"rule": "inclusive-language/stewardesses", "yes": [["Two stewardesses were there.", "Two flight attendants were there."]], "no": ["Two flight attendants were there."]}
+{"rule": "inclusive-language/stewardess", "yes": [["The stewardess brought water.", "The flight attendant brought water."]], "no": ["The steward brought water."]}
+{"rule": "inclusive-language/mailman", "yes": [["The mailman was late.", "The mail carrier was late."]], "no": ["The list runs on Mailman software."]}
+{"rule": "inclusive-language/postman", "yes": [["The postman was late.", "The postal worker was late."]], "no": ["We test the API in Postman."]}
+{"rule": "inclusive-language/freshman", "yes": [["He is a freshman.", "He is a first-year student."]], "no": ["She lived there in her freshman year."]}
+{"rule": "inclusive-language/freshmen", "yes": [["Freshmen must register.", "First-year students must register."]], "no": ["First-year students must register."]}
+{"rule": "inclusive-language/forefathers", "yes": [["Our forefathers farmed here.", "Our ancestors farmed here."]], "no": ["Our ancestors farmed here."]}
+{"rule": "inclusive-language/wheelchair-bound", "yes": [["My aunt is wheelchair-bound.", "My aunt uses a wheelchair."]], "no": ["The wheelchair is bound with tape."]}
+{"rule": "inclusive-language/wheelchair-bound-people", "yes": [["Ramps help wheelchair-bound passengers.", "Ramps help passengers who use wheelchairs."]], "no": ["My aunt is wheelchair-bound."]}
+{"rule": "inclusive-language/confined-wheelchair", "yes": [["He is confined to a wheelchair.", "He uses a wheelchair."]], "no": ["He was confined to a cell."]}
+{"rule": "inclusive-language/suffers-from-autism", "yes": [["Her son suffers from autism.", "Her son is autistic."]], "no": ["The charity funds research on autism."]}
+{"rule": "inclusive-language/the-disabled", "yes": [["We help the disabled.", "We help disabled people."]], "no": ["Click the disabled button.", "Enable the disabled and hidden fields."]}
+{"rule": "inclusive-language/lame-excuse", "yes": [["That is a lame excuse.", "That is a weak excuse."]], "no": ["The lame horse was no excuse."]}
+{"rule": "inclusive-language/tone-deaf", "yes": [["It was a tone-deaf comment.", "It was a tactless comment."]], "no": ["My brother is tone-deaf and cannot sing."]}
+{"rule": "inclusive-language/whitelist", "yes": [["Add the site to a whitelist.", "Add the site to an allowlist."]], "no": ["Make a white list box."]}
+{"rule": "inclusive-language/whitelists", "yes": [["We keep two whitelists.", "We keep two allowlists."]], "no": ["We keep two lists."]}
+{"rule": "inclusive-language/whitelisted", "yes": [["The site is whitelisted.", "The site is allowlisted."]], "no": ["The site is listed."]}
+{"rule": "inclusive-language/blacklist", "yes": [["The blacklist is long.", "The blocklist is long."]], "no": ["The Hollywood blacklist ruined careers."]}
+{"rule": "inclusive-language/blacklists", "yes": [["We keep two blacklists.", "We keep two blocklists."]], "no": ["We keep two lists."]}
+{"rule": "inclusive-language/blacklisted", "yes": [["The site is blacklisted.", "The site is blocklisted."]], "no": ["The site is listed."]}
+{"rule": "inclusive-language/master-slave", "yes": [["We use master/slave replication.", "We use primary/replica replication."]], "no": ["The master copy is safe."]}
+{"rule": "inclusive-language/grandfathered", "yes": [["Older plans are grandfathered.", "Older plans are exempted."]], "no": ["Old users were grandfathered in."]}
+{"rule": "inclusive-language/illegal-immigrants", "yes": [["The law affects illegal immigrants.", "The law affects undocumented immigrants."]], "no": ["Illegal goods were seized."]}
+{"rule": "inclusive-language/illegal-immigrant", "yes": [["He was called an illegal immigrant.", "He was called an undocumented immigrant."]], "no": ["He was called an immigrant."]}
+{"rule": "plain-language/in-order-to", "yes": [["We met in order to plan.", "We met to plan."]], "no": ["Put them in order to make sorting easy.", "The files are in order."]}
+{"rule": "plain-language/due-to-the-fact-that", "yes": [["He left due to the fact that it rained.", "He left because it rained."]], "no": ["The delay is due to rain."]}
+{"rule": "plain-language/owing-to-the-fact-that", "yes": [["He left owing to the fact that it rained.", "He left because it rained."]], "no": ["He left owing to rain."]}
+{"rule": "plain-language/at-this-point-in-time", "yes": [["We cannot comment at this point in time.", "We cannot comment now."]], "no": ["At this point the road ends."]}
+{"rule": "plain-language/at-the-present-time", "yes": [["No staff are free at the present time.", "No staff are free now."]], "no": ["At the present rate, we will finish."]}
+{"rule": "plain-language/in-the-event-that", "yes": [["In the event that it rains, we stay in.", "If it rains, we stay in."]], "no": ["He ran in the event that year."]}
+{"rule": "plain-language/a-large-number-of", "yes": [["A large number of students passed.", "Many students passed."]], "no": ["A large number of these are free.", "A very large number of users left."]}
+{"rule": "plain-language/the-majority-of", "yes": [["The majority of students passed.", "Most students passed."]], "no": ["The majority of the students passed.", "The majority of Parliament agreed.", "The majority of 52 was small."]}
+{"rule": "plain-language/in-spite-of-the-fact-that", "yes": [["We went in spite of the fact that it rained.", "We went although it rained."]], "no": ["We went in spite of the rain."]}
+{"rule": "plain-language/has-the-ability-to", "yes": [["The app has the ability to sort files.", "The app can sort files."]], "no": ["She has the ability and the drive."]}
+{"rule": "plain-language/have-the-ability-to", "yes": [["Users have the ability to sort files.", "Users can sort files."]], "no": ["Users will have the ability to sort files."]}
+{"rule": "plain-language/is-able-to", "yes": [["She is able to read Welsh.", "She can read Welsh."]], "no": ["Do what he is able to.", "She is not able to read it."]}
+{"rule": "plain-language/with-regard-to", "yes": [["We had questions with regard to fees.", "We had questions regarding fees."]], "no": ["He acts without regard to cost."]}
+{"rule": "plain-language/utilize", "yes": [["We utilize two tools.", "We use two tools."]], "no": ["We underutilize two tools."]}
+{"rule": "plain-language/utilise", "yes": [["We utilise two tools.", "We use two tools."]], "no": ["We use two tools."]}
+{"rule": "plain-language/utilization", "yes": [["The utilization of drones is rising.", "The use of drones is rising."]], "no": ["CPU utilization reached 90%."]}
+{"rule": "plain-language/utilisation", "yes": [["The utilisation of drones is rising.", "The use of drones is rising."]], "no": ["Bed utilisation reached 90%."]}
+{"rule": "plain-language/prior-to", "yes": [["Arrive prior to noon.", "Arrive before noon."]], "no": ["The prior tone was softer."]}
+{"rule": "plain-language/subsequent-to", "yes": [["Subsequent to the vote, he left.", "After the vote, he left."]], "no": ["The subsequent town was larger."]}
+{"rule": "punctuation-spacing/space-before-punctuation", "yes": [["We left early , then slept.", "We left early, then slept."], ["Is it ready ?", "Is it ready?"]], "no": ["Smile :) and wave.", "The ratio was 3 : 1 overall.", "Type the , character twice.", "Wait ... then go."]}
+{"rule": "punctuation-spacing/space-after-punctuation", "yes": [["We came,saw and left.", "We came, saw and left."], ["Really?Yes.", "Really? Yes."]], "no": ["Set color red!important in CSS.", "Open page?id=4 now.", "Tags are foo,bar,baz.", "Write ls!ps here to test."]}
+{"rule": "punctuation-spacing/space-before-apostrophe", "yes": [["It 's ready.", "It's ready."], ["I 'm ready.", "I'm ready."]], "no": ["Press the 's' key.", "Rock and 'em all."]}
+{"rule": "punctuation-spacing/space-after-apostrophe", "yes": [["It' s ready.", "It's ready."], ["I don' t know.", "I don't know."]], "no": ["Students' t scores rose.", "The boys' s was missing."]}
+{"rule": "punctuation-spacing/duplicate-comma", "yes": [["We left,, then slept.", "We left, then slept."]], "no": ["The row is a,,b in the file."]}
+{"rule": "punctuation-spacing/comma-before-close", "yes": [["They agreed (as we did, too,).", "They agreed (as we did, too)."]], "no": ["In Python, (1,) is a tuple.", "Press ⌘,)."]}
+{"rule": "punctuation-spacing/repeated-terminal-mark", "yes": [["Thank you!!!", "Thank you!"]], "no": ["Really?! Yes!", "Use a ??? b here."]}
+{"rule": "repetition-redundancy/the-the", "yes": [["We saw the the car.", "We saw the car."]], "no": ["We saw the theme park."]}
+{"rule": "repetition-redundancy/a-a", "yes": [["It was a a mistake.", "It was a mistake."]], "no": ["Use A a grid."]}
+{"rule": "repetition-redundancy/an-an", "yes": [["It was an an error.", "It was an error."]], "no": ["It was an answer."]}
+{"rule": "repetition-redundancy/and-and", "yes": [["You and and me.", "You and me."]], "no": ["Use AND and OR."]}
+{"rule": "repetition-redundancy/but-but", "yes": [["Late but but fine.", "Late but fine."]], "no": ["All but Butler left."]}
+{"rule": "repetition-redundancy/or-or", "yes": [["Tea or or coffee.", "Tea or coffee."]], "no": ["Use or OR here."]}
+{"rule": "repetition-redundancy/to-to", "yes": [["We want to to go.", "We want to go."]], "no": ["Who did you talk to to get this?"]}
+{"rule": "repetition-redundancy/of-of", "yes": [["Two of of them.", "Two of them."]], "no": ["It is a thing I dream of often."]}
+{"rule": "repetition-redundancy/in-in", "yes": [["The keys are in in the drawer.", "The keys are in the drawer."]], "no": ["The car he came in in May broke."]}
+{"rule": "repetition-redundancy/on-on", "yes": [["It is on on Monday.", "It is on Monday."]], "no": ["He kept it going on on Sunday."]}
+{"rule": "repetition-redundancy/for-for", "yes": [["It is for for you.", "It is for you."]], "no": ["What are you looking for for dinner?"]}
+{"rule": "repetition-redundancy/is-is", "yes": [["This is is late.", "This is late."]], "no": ["What it is is a mystery."]}
+{"rule": "repetition-redundancy/are-are", "yes": [["We think dogs are are fun.", "We think dogs are fun."]], "no": ["What they are are lies."]}
+{"rule": "repetition-redundancy/was-was", "yes": [["The bus was was late.", "The bus was late."]], "no": ["What it was was a mystery."]}
+{"rule": "repetition-redundancy/were-were", "yes": [["The buses were were late.", "The buses were late."]], "no": ["What they were were lies."]}
+{"rule": "repetition-redundancy/very-very", "yes": [["It is very very cold.", "It is very cold."]], "no": ["It is very cold."]}
+{"rule": "repetition-redundancy/really-really", "yes": [["It is really really cold.", "It is really cold."]], "no": ["It is really cold."]}
+{"rule": "repetition-redundancy/quite-quite", "yes": [["It is quite quite cold.", "It is quite cold."]], "no": ["It is quite cold."]}
+{"rule": "repetition-redundancy/advance-planning", "yes": [["This needs advance planning.", "This needs planning."]], "no": ["Plan in advance. Planning helps."]}
+{"rule": "repetition-redundancy/basic-fundamentals", "yes": [["Learn the basic fundamentals.", "Learn the fundamentals."]], "no": ["Learn the basic rules."]}
+{"rule": "repetition-redundancy/completely-eliminate", "yes": [["Vaccines completely eliminate the risk.", "Vaccines eliminate the risk."]], "no": ["Vaccines do not completely eliminate the risk."]}
+{"rule": "repetition-redundancy/each-and-every", "yes": [["Each and every student passed.", "Every student passed."]], "no": ["Each student passed, and every teacher cheered."]}
+{"rule": "repetition-redundancy/end-result", "yes": [["The end result was poor.", "The result was poor."]], "no": ["At the end, results were poor."]}
+{"rule": "repetition-redundancy/final-outcome", "yes": [["A final outcome is expected.", "An outcome is expected."]], "no": ["The final outcome measure was pain."]}
+{"rule": "repetition-redundancy/free-gift", "yes": [["You get a free gift.", "You get a gift."]], "no": ["The gift was free."]}
+{"rule": "repetition-redundancy/future-plans", "yes": [["Tell me your future plans.", "Tell me your plans."]], "no": ["In future, plans need approval."]}
+{"rule": "repetition-redundancy/past-history", "yes": [["The town has a long past history.", "The town has a long history."]], "no": ["In the past, history was taught here."]}
+{"rule": "repetition-redundancy/personal-opinion", "yes": [["In my personal opinion, it is fair.", "In my opinion, it is fair."]], "no": ["This is a personal opinion, not a professional one."]}
+{"rule": "repetition-redundancy/absolutely-essential", "yes": [["Water is absolutely essential.", "Water is essential."]], "no": ["A car is not absolutely essential."]}
+{"rule": "repetition-redundancy/joint-collaboration", "yes": [["It was a joint collaboration.", "It was a collaboration."]], "no": ["It was a joint project."]}
+{"rule": "repetition-redundancy/new-innovation", "yes": [["It was a new innovation.", "It was an innovation."]], "no": ["New innovators arrived."]}
+{"rule": "repetition-redundancy/repeat-again", "yes": [["Please repeat again.", "Please repeat."]], "no": ["The songs repeat again and again."]}
+{"rule": "repetition-redundancy/summarize-briefly", "yes": [["I will summarize briefly.", "I will summarize."]], "no": ["I will summarize the plan."]}
+{"rule": "repetition-redundancy/unexpected-surprise", "yes": [["It was an unexpected surprise.", "It was a surprise."]], "no": ["It was an unexpected bill."]}
+{"rule": "repetition-redundancy/usual-custom", "yes": [["This is their usual custom.", "This is their custom."]], "no": ["We ship our usual custom software."]}
+{"rule": "repetition-redundancy/very-unique", "yes": [["It is a very unique case.", "It is a unique case."]], "no": ["It is not very unique."]}
+{"rule": "repetition-redundancy/completely-unique", "yes": [["It is a completely unique case.", "It is a unique case."]], "no": ["It is not completely unique."]}
+{"rule": "repetition-redundancy/absolutely-perfect", "yes": [["It was an absolutely perfect day.", "It was a perfect day."]], "no": ["It was not absolutely perfect."]}
+{"rule": "repetition-redundancy/whether-or-not", "yes": [["We must decide whether or not it works.", "We must decide whether it works."]], "no": ["We will go whether or not it rains."]}
+{"rule": "common-spelling/accomodate", "yes": [["The hotel can accomodate forty guests.", "The hotel can accommodate forty guests."]], "no": ["The hotel can accommodate forty guests."]}
+{"rule": "common-spelling/acheive", "yes": [["We can acheive more together.", "We can achieve more together."]], "no": ["We can achieve more together."]}
+{"rule": "common-spelling/agressive", "yes": [["The dog was not agressive.", "The dog was not aggressive."]], "no": ["The dog was not aggressive."]}
+{"rule": "common-spelling/apparant", "yes": [["The reason soon became apparant.", "The reason soon became apparent."]], "no": ["The reason soon became apparent."]}
+{"rule": "common-spelling/arguement", "yes": [["Her main arguement was cost.", "Her main argument was cost."]], "no": ["Her main argument was cost."]}
+{"rule": "common-spelling/beleive", "yes": [["I beleive the bus is late.", "I believe the bus is late."]], "no": ["I believe the bus is late."]}
+{"rule": "common-spelling/comitted", "yes": [["They comitted two staff to it.", "They committed two staff to it."]], "no": ["They committed two staff to it."]}
+{"rule": "common-spelling/definately", "yes": [["I will definately come.", "I will definitely come."]], "no": ["I will definitely come."]}
+{"rule": "common-spelling/embarass", "yes": [["Do not embarass your friend.", "Do not embarrass your friend."]], "no": ["Do not embarrass your friend."]}
+{"rule": "common-spelling/enviroment", "yes": [["Plastic harms the enviroment.", "Plastic harms the environment."]], "no": ["Plastic harms the environment."]}
+{"rule": "common-spelling/existance", "yes": [["He denied the existance of the file.", "He denied the existence of the file."]], "no": ["He denied the existence of the file."]}
+{"rule": "common-spelling/goverment", "yes": [["The goverment raised taxes.", "The government raised taxes."]], "no": ["The government raised taxes."]}
+{"rule": "common-spelling/independant", "yes": [["Scotland has an independant court system.", "Scotland has an independent court system."]], "no": ["Scotland has an independent court system."]}
+{"rule": "common-spelling/neccessary", "yes": [["A ticket is not neccessary.", "A ticket is not necessary."]], "no": ["A ticket is not necessary."]}
+{"rule": "common-spelling/occured", "yes": [["The fault occured twice.", "The fault occurred twice."]], "no": ["The fault occurred twice."]}
+{"rule": "common-spelling/occurence", "yes": [["Snow is a rare occurence here.", "Snow is a rare occurrence here."]], "no": ["Snow is a rare occurrence here."]}
+{"rule": "common-spelling/persistant", "yes": [["She has a persistant cough.", "She has a persistent cough."]], "no": ["She has a persistent cough."]}
+{"rule": "common-spelling/priviledge", "yes": [["It was a priviledge to help.", "It was a privilege to help."]], "no": ["It was a privilege to help."]}
+{"rule": "common-spelling/recieve", "yes": [["You will recieve a letter.", "You will receive a letter."]], "no": ["You will receive a letter."]}
+{"rule": "common-spelling/recieved", "yes": [["We recieved your form.", "We received your form."]], "no": ["We received your form."]}
+{"rule": "common-spelling/recieving", "yes": [["Are you recieving our emails?", "Are you receiving our emails?"]], "no": ["Are you receiving our emails?"]}
+{"rule": "common-spelling/reccomend", "yes": [["I reccomend the soup.", "I recommend the soup."]], "no": ["I recommend the soup."]}
+{"rule": "common-spelling/recomend", "yes": [["I recomend the fish.", "I recommend the fish."]], "no": ["I recommend the fish."]}
+{"rule": "common-spelling/recomendation", "yes": [["Her recomendation was clear.", "Her recommendation was clear."]], "no": ["Her recommendation was clear."]}
+{"rule": "common-spelling/seperate", "yes": [["Keep the files seperate.", "Keep the files separate."]], "no": ["Keep the files separate."]}
+{"rule": "common-spelling/seperately", "yes": [["We paid seperately.", "We paid separately."]], "no": ["We paid separately."]}
+{"rule": "common-spelling/succesful", "yes": [["The trial was succesful.", "The trial was successful."]], "no": ["The trial was successful."]}
+{"rule": "common-spelling/sucess", "yes": [["The event was a sucess.", "The event was a success."]], "no": ["The event was a success."]}
+{"rule": "common-spelling/tommorow", "yes": [["See you tommorow at nine.", "See you tomorrow at nine."]], "no": ["See you tomorrow at nine."]}
+{"rule": "common-spelling/tomorow", "yes": [["The shop opens tomorow.", "The shop opens tomorrow."]], "no": ["The shop opens tomorrow."]}
+{"rule": "common-spelling/untill", "yes": [["Wait untill the light is green.", "Wait until the light is green."]], "no": ["Wait until the light is green."]}
+{"rule": "common-spelling/wierd", "yes": [["It was a wierd noise.", "It was a weird noise."]], "no": ["It was a weird noise."]}
+{"rule": "common-spelling/writting", "yes": [["She is writting a report.", "She is writing a report."]], "no": ["She is writing a report."]}
+{"rule": "common-spelling/acheiving", "yes": [["They are acheiving good results.", "They are achieving good results."]], "no": ["They are achieving good results."]}
+{"rule": "common-spelling/arguements", "yes": [["Both arguements are weak.", "Both arguments are weak."]], "no": ["Both arguments are weak."]}
+{"rule": "common-spelling/begining", "yes": [["Start at the begining.", "Start at the beginning."]], "no": ["Start at the beginning."]}
+{"rule": "common-spelling/beleived", "yes": [["Nobody beleived him.", "Nobody believed him."]], "no": ["Nobody believed him."]}
+{"rule": "common-spelling/beleives", "yes": [["She beleives the report.", "She believes the report."]], "no": ["She believes the report."]}
+{"rule": "common-spelling/intresting", "yes": [["It was an intresting talk.", "It was an interesting talk."]], "no": ["It was an interesting talk."]}
+{"rule": "common-spelling/maintainance", "yes": [["The lift needs maintainance.", "The lift needs maintenance."]], "no": ["The lift needs maintenance."]}
+{"rule": "common-spelling/managment", "yes": [["The managment team met today.", "The management team met today."]], "no": ["The management team met today."]}
+{"rule": "common-spelling/occuring", "yes": [["Errors keep occuring.", "Errors keep occurring."]], "no": ["Errors keep occurring."]}
+{"rule": "common-spelling/prefered", "yes": [["She prefered the train.", "She preferred the train."]], "no": ["She preferred the train."]}
+{"rule": "common-spelling/refered", "yes": [["He refered to the map.", "He referred to the map."]], "no": ["He referred to the map."]}
+{"rule": "common-spelling/truely", "yes": [["I am truely sorry.", "I am truly sorry."]], "no": ["I am truly sorry."]}
+{"rule": "common-spelling/acheived", "yes": [["They acheived their aim.", "They achieved their aim."]], "no": ["They achieved their aim."]}
+{"rule": "common-spelling/acheivement", "yes": [["It was a great acheivement.", "It was a great achievement."]], "no": ["It was a great achievement."]}
+{"rule": "common-spelling/accross", "yes": [["We walked accross the bridge.", "We walked across the bridge."]], "no": ["We walked across the bridge."]}
+{"rule": "common-spelling/adress", "yes": [["Write your adress here.", "Write your address here."]], "no": ["Write your address here."]}
+{"rule": "common-spelling/arbitary", "yes": [["The limit is arbitary.", "The limit is arbitrary."]], "no": ["The limit is arbitrary."]}
+{"rule": "common-spelling/basicly", "yes": [["It is basicly a test.", "It is basically a test."]], "no": ["It is basically a test."]}
+{"rule": "common-spelling/becuase", "yes": [["I left becuase it was late.", "I left because it was late."]], "no": ["I left because it was late."]}
+{"rule": "common-spelling/beggining", "yes": [["Read it from the beggining.", "Read it from the beginning."]], "no": ["Read it from the beginning."]}
+{"rule": "common-spelling/benifit", "yes": [["Everyone will benifit.", "Everyone will benefit."]], "no": ["Everyone will benefit."]}
+{"rule": "common-spelling/buisness", "yes": [["She runs a small buisness.", "She runs a small business."]], "no": ["She runs a small business."]}
+{"rule": "common-spelling/catagory", "yes": [["Pick a catagory.", "Pick a category."]], "no": ["Pick a category."]}
+{"rule": "common-spelling/collegue", "yes": [["My collegue is away.", "My colleague is away."]], "no": ["My colleague is away."]}
+{"rule": "common-spelling/collegues", "yes": [["My collegues are away.", "My colleagues are away."]], "no": ["My colleagues are away."]}
+{"rule": "common-spelling/comparision", "yes": [["The comparision is unfair.", "The comparison is unfair."]], "no": ["The comparison is unfair."]}
+{"rule": "common-spelling/completly", "yes": [["The road is completly closed.", "The road is completely closed."]], "no": ["The road is completely closed."]}
+{"rule": "common-spelling/concious", "yes": [["He was concious of the cost.", "He was conscious of the cost."]], "no": ["He was conscious of the cost."]}
+{"rule": "common-spelling/consistant", "yes": [["The results are consistant.", "The results are consistent."]], "no": ["The results are consistent."]}
+{"rule": "common-spelling/curiousity", "yes": [["She asked out of curiousity.", "She asked out of curiosity."]], "no": ["She asked out of curiosity."]}
+{"rule": "common-spelling/decison", "yes": [["The decison is final.", "The decision is final."]], "no": ["The decision is final."]}
+{"rule": "common-spelling/dependant-variable", "yes": [["The dependant variable is income.", "The dependent variable is income."]], "no": ["The dependent variable is income."]}
+{"rule": "common-spelling/developement", "yes": [["Child developement takes time.", "Child development takes time."]], "no": ["Child development takes time."]}
+{"rule": "common-spelling/diffrent", "yes": [["We take diffrent routes.", "We take different routes."]], "no": ["We take different routes."]}
+{"rule": "common-spelling/dissapear", "yes": [["The marks will dissapear.", "The marks will disappear."]], "no": ["The marks will disappear."]}
+{"rule": "common-spelling/dissapoint", "yes": [["I hate to dissapoint you.", "I hate to disappoint you."]], "no": ["I hate to disappoint you."]}
+{"rule": "common-spelling/dissapointed", "yes": [["She was dissapointed by it.", "She was disappointed by it."]], "no": ["She was disappointed by it."]}
+{"rule": "common-spelling/enviromental", "yes": [["The enviromental cost is high.", "The environmental cost is high."]], "no": ["The environmental cost is high."]}
+{"rule": "common-spelling/equiptment", "yes": [["The equiptment is new.", "The equipment is new."]], "no": ["The equipment is new."]}
+{"rule": "common-spelling/exagerate", "yes": [["Do not exagerate the risk.", "Do not exaggerate the risk."]], "no": ["Do not exaggerate the risk."]}
+{"rule": "common-spelling/excercise", "yes": [["Daily excercise helps.", "Daily exercise helps."]], "no": ["Daily exercise helps."]}
+{"rule": "common-spelling/experiance", "yes": [["She has ten years of experiance.", "She has ten years of experience."]], "no": ["She has ten years of experience."]}
+{"rule": "common-spelling/explaination", "yes": [["His explaination was short.", "His explanation was short."]], "no": ["His explanation was short."]}
+{"rule": "common-spelling/familar", "yes": [["The place looked familar.", "The place looked familiar."]], "no": ["The place looked familiar."]}
+{"rule": "common-spelling/finaly", "yes": [["We finaly arrived.", "We finally arrived."]], "no": ["We finally arrived."]}
+{"rule": "common-spelling/foriegn", "yes": [["He speaks two foriegn languages.", "He speaks two foreign languages."]], "no": ["He speaks two foreign languages."]}
+{"rule": "common-spelling/freind", "yes": [["My freind lives there.", "My friend lives there."]], "no": ["My friend lives there."]}
+{"rule": "common-spelling/futher", "yes": [["No futher tests are needed.", "No further tests are needed."]], "no": ["No further tests are needed."]}
+{"rule": "common-spelling/garantee", "yes": [["We cannot garantee a seat.", "We cannot guarantee a seat."]], "no": ["We cannot guarantee a seat."]}
+{"rule": "common-spelling/happend", "yes": [["It happend last week.", "It happened last week."]], "no": ["It happened last week."]}
+{"rule": "common-spelling/harrass", "yes": [["Do not harrass the staff.", "Do not harass the staff."]], "no": ["Do not harass the staff."]}
+{"rule": "common-spelling/hypocrit", "yes": [["He called me a hypocrit.", "He called me a hypocrite."]], "no": ["He called me a hypocrite."]}
+{"rule": "common-spelling/immediatly", "yes": [["Call me immediatly.", "Call me immediately."]], "no": ["Call me immediately."]}
+{"rule": "common-spelling/importent", "yes": [["This is an importent rule.", "This is an important rule."]], "no": ["This is an important rule."]}
+{"rule": "common-spelling/incidently", "yes": [["She incidently mentioned it.", "She incidentally mentioned it."]], "no": ["She incidentally mentioned it."]}
+{"rule": "common-spelling/knowlege", "yes": [["It tests your knowlege.", "It tests your knowledge."]], "no": ["It tests your knowledge."]}
+{"rule": "common-spelling/liason", "yes": [["She is the liason officer.", "She is the liaison officer."]], "no": ["She is the liaison officer."]}
+{"rule": "common-spelling/libary", "yes": [["The libary closes at six.", "The library closes at six."]], "no": ["The library closes at six."]}
+{"rule": "common-spelling/millenium", "yes": [["It was built last millenium.", "It was built last millennium."]], "no": ["It was built last millennium."]}
+{"rule": "common-spelling/mispell", "yes": [["People often mispell my name.", "People often misspell my name."]], "no": ["People often misspell my name."]}
+{"rule": "common-spelling/neccesary", "yes": [["It was neccesary to wait.", "It was necessary to wait."]], "no": ["It was necessary to wait."]}
+{"rule": "common-spelling/neccessarily", "yes": [["It is not neccessarily true.", "It is not necessarily true."]], "no": ["It is not necessarily true."]}
+{"rule": "common-spelling/noticable", "yes": [["There was a noticable change.", "There was a noticeable change."]], "no": ["There was a noticeable change."]}
+{"rule": "common-spelling/ocassion", "yes": [["It was a special ocassion.", "It was a special occasion."]], "no": ["It was a special occasion."]}
+{"rule": "common-spelling/ocassionally", "yes": [["It ocassionally snows.", "It occasionally snows."]], "no": ["It occasionally snows."]}
+{"rule": "common-spelling/oppurtunity", "yes": [["It is a good oppurtunity.", "It is a good opportunity."]], "no": ["It is a good opportunity."]}
+{"rule": "common-spelling/oportunity", "yes": [["Do not miss the oportunity.", "Do not miss the opportunity."]], "no": ["Do not miss the opportunity."]}
+{"rule": "common-spelling/paralel", "yes": [["The lines are paralel.", "The lines are parallel."]], "no": ["The lines are parallel."]}
+{"rule": "common-spelling/particulary", "yes": [["It is particulary cold today.", "It is particularly cold today."]], "no": ["It is particularly cold today."]}
+{"rule": "common-spelling/percieve", "yes": [["How do you percieve it?", "How do you perceive it?"]], "no": ["How do you perceive it?"]}
+{"rule": "common-spelling/persue", "yes": [["She will persue a career in law.", "She will pursue a career in law."]], "no": ["She will pursue a career in law."]}
+{"rule": "common-spelling/posession", "yes": [["The bag is in his posession.", "The bag is in his possession."]], "no": ["The bag is in his possession."]}
+{"rule": "common-spelling/posible", "yes": [["It is posible to walk.", "It is possible to walk."]], "no": ["It is possible to walk."]}
+{"rule": "common-spelling/potatos", "yes": [["We bought potatos.", "We bought potatoes."]], "no": ["We bought potatoes."]}
+{"rule": "common-spelling/pronounciation", "yes": [["Her pronounciation is clear.", "Her pronunciation is clear."]], "no": ["Her pronunciation is clear."]}
+{"rule": "common-spelling/publically", "yes": [["He publically agreed.", "He publicly agreed."]], "no": ["He publicly agreed."]}
+{"rule": "common-spelling/realy", "yes": [["It is realy cold.", "It is really cold."]], "no": ["It is really cold."]}
+{"rule": "common-spelling/refering", "yes": [["I am refering to Table 2.", "I am referring to Table 2."]], "no": ["I am referring to Table 2."]}
+{"rule": "common-spelling/relevent", "yes": [["Send only relevent files.", "Send only relevant files."]], "no": ["Send only relevant files."]}
+{"rule": "common-spelling/rember", "yes": [["I rember the house.", "I remember the house."]], "no": ["I remember the house."]}
+{"rule": "common-spelling/responsability", "yes": [["It is your responsability.", "It is your responsibility."]], "no": ["It is your responsibility."]}
+{"rule": "common-spelling/rythm", "yes": [["The rythm is slow.", "The rhythm is slow."]], "no": ["The rhythm is slow."]}
+{"rule": "common-spelling/scedule", "yes": [["Check the scedule.", "Check the schedule."]], "no": ["Check the schedule."]}
+{"rule": "common-spelling/sieze", "yes": [["They will sieze the goods.", "They will seize the goods."]], "no": ["They will seize the goods."]}
+{"rule": "common-spelling/similiar", "yes": [["The two are similiar.", "The two are similar."]], "no": ["The two are similar."]}
+{"rule": "common-spelling/sincerly", "yes": [["I sincerly hope so.", "I sincerely hope so."]], "no": ["I sincerely hope so."]}
+{"rule": "common-spelling/speach", "yes": [["His speach was long.", "His speech was long."]], "no": ["His speech was long."]}
+{"rule": "common-spelling/strenght", "yes": [["He lost his strenght.", "He lost his strength."]], "no": ["He lost his strength."]}
+{"rule": "common-spelling/studing", "yes": [["I am studing law.", "I am studying law."]], "no": ["I am studying law."]}
+{"rule": "common-spelling/succesfully", "yes": [["She succesfully applied.", "She successfully applied."]], "no": ["She successfully applied."]}
+{"rule": "common-spelling/suprise", "yes": [["It was a suprise.", "It was a surprise."]], "no": ["It was a surprise."]}
+{"rule": "common-spelling/surprize", "yes": [["What a surprize!", "What a surprise!"]], "no": ["What a surprise!"]}
+{"rule": "common-spelling/temperture", "yes": [["The temperture fell.", "The temperature fell."]], "no": ["The temperature fell."]}
+{"rule": "common-spelling/thier", "yes": [["They sold thier car.", "They sold their car."]], "no": ["They sold their car."]}
+{"rule": "common-spelling/threshhold", "yes": [["Pain has a threshhold.", "Pain has a threshold."]], "no": ["Pain has a threshold."]}
+{"rule": "common-spelling/tounge", "yes": [["I bit my tounge.", "I bit my tongue."]], "no": ["I bit my tongue."]}
+{"rule": "common-spelling/usefull", "yes": [["The guide is usefull.", "The guide is useful."]], "no": ["The guide is useful."]}
+{"rule": "common-spelling/usualy", "yes": [["I usualy walk.", "I usually walk."]], "no": ["I usually walk."]}
+{"rule": "common-spelling/vaccum", "yes": [["Space is a vaccum.", "Space is a vacuum."]], "no": ["Space is a vacuum."]}
+{"rule": "common-spelling/visable", "yes": [["The moon is visable.", "The moon is visible."]], "no": ["The moon is visible."]}
+{"rule": "common-spelling/wether-or-not", "yes": [["I asked wether or not he knew.", "I asked whether or not he knew."]], "no": ["I asked whether or not he knew."]}
+{"rule": "common-spelling/wich", "yes": [["Tell me wich one.", "Tell me which one."]], "no": ["They drove through Droit Wich."]}
+{"rule": "common-spelling/withdrawl", "yes": [["The withdrawl took a week.", "The withdrawal took a week."]], "no": ["The withdrawal took a week."]}
+{"rule": "common-spelling/reserch", "yes": [["Her reserch is new.", "Her research is new."]], "no": ["Her research is new."]}
+{"rule": "common-spelling/signifcant", "yes": [["The change was signifcant.", "The change was significant."]], "no": ["The change was significant."]}
+{"rule": "common-spelling/signficant", "yes": [["The gap was signficant.", "The gap was significant."]], "no": ["The gap was significant."]}
+{"rule": "common-spelling/questionaire", "yes": [["Fill in the questionaire.", "Fill in the questionnaire."]], "no": ["Fill in the questionnaire."]}
+{"rule": "common-spelling/analysises", "yes": [["Both analysises agree.", "Both analyses agree."]], "no": ["Both analyses agree."]}
+{"rule": "common-spelling/occurance", "yes": [["It was a rare occurance.", "It was a rare occurrence."]], "no": ["It was a rare occurrence."]}
+{"rule": "common-spelling/statisical", "yes": [["We used a statisical test.", "We used a statistical test."]], "no": ["We used a statistical test."]}
+{"rule": "common-spelling/assesment", "yes": [["The assesment is on Monday.", "The assessment is on Monday."]], "no": ["The assessment is on Monday."]}
+{"rule": "common-spelling/bibilography", "yes": [["Add a bibilography.", "Add a bibliography."]], "no": ["Add a bibliography."]}
+{"rule": "common-spelling/methology", "yes": [["The methology is sound.", "The methodology is sound."]], "no": ["The methodology is sound."]}
+{"rule": "common-spelling/calender", "yes": [["Put it in your calender.", "Put it in your calendar."]], "no": ["The paper passes through a calender roll."]}
+{"rule": "common-spelling/grammer", "yes": [["Check your grammer.", "Check your grammar."]], "no": ["Kelsey Grammer played Frasier."]}

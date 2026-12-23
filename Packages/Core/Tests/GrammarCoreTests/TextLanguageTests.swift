@@ -91,11 +91,11 @@ import Testing
     private func labels(_ text: String) -> [[TextLanguage]] {
         let ns = text as NSString
         let blanked = LanguageGate.blanked(text)
-        let paragraphs = ProofreadEngine.chunks(of: text)
-        let field = LanguageDetector.fieldLanguage(paragraphs: paragraphs, sentences: { CheckPipeline.sentences(in: ns, range: $0) },
+        let paragraphs = ParagraphSplitter.paragraphs(in: text)
+        let field = LanguageDetector.fieldLanguage(paragraphs: paragraphs, sentences: { SentenceSplitter.sentences(in: ns, range: $0) },
                                                    blanked: blanked, detect: LanguageDetector.language(of:))
         return paragraphs.map { p in
-            LanguageDetector.sentenceLanguages(paragraph: p, sentences: CheckPipeline.sentences(in: ns, range: p), blanked: blanked,
+            LanguageDetector.sentenceLanguages(paragraph: p, sentences: SentenceSplitter.sentences(in: ns, range: p), blanked: blanked,
                                                detect: LanguageDetector.language(of:), field: { field })
         }
     }
@@ -127,8 +127,8 @@ import Testing
     @Test func fieldLanguageIsTheMostLetters() {
         let text = "Ich habe morgen leider keine Zeit für das Meeting mit dem ganzen Team.\n\nThanks, see you there."
         let ns = text as NSString
-        let f = LanguageDetector.fieldLanguage(paragraphs: ProofreadEngine.chunks(of: text),
-                                               sentences: { CheckPipeline.sentences(in: ns, range: $0) },
+        let f = LanguageDetector.fieldLanguage(paragraphs: ParagraphSplitter.paragraphs(in: text),
+                                               sentences: { SentenceSplitter.sentences(in: ns, range: $0) },
                                                blanked: LanguageGate.blanked(text), detect: LanguageDetector.language(of:))
         #expect(f == .other("de"))
     }
@@ -149,8 +149,7 @@ import Testing
         let r = try await CheckPipeline(client: fake).check(text)
         #expect(fake.calls == [english])
         #expect(Diff.apply(r.edits, to: text) == text)
-        let e = try await ProofreadEngine(client: FakeCorrector([("colour", "color"), ("nomber", "nombre")])).check(text)
-        #expect(e.edits == r.edits)
+        #expect(r.edits.isEmpty)
     }
 
     /// A wrong sentence split only makes smaller units; no text is ever left out.
@@ -164,7 +163,7 @@ import Testing
     func sentenceSplitKeepsAllText(_ text: String) {
         let ns = text as NSString
         let all = NSRange(location: 0, length: ns.length)
-        let s = CheckPipeline.sentences(in: ns, range: all)
+        let s = SentenceSplitter.sentences(in: ns, range: all)
         let kept = s.map { ns.substring(with: $0) }.joined().filter { !$0.isWhitespace }
         #expect(kept == text.filter { !$0.isWhitespace })
     }

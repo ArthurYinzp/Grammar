@@ -10,7 +10,7 @@ public struct AIRateAction: ParagraphAction {
     public var group: ParagraphActionGroup { .check }
 
     public func run(_ paragraph: String, context: CheckContext, client: any JSONCompleting) async throws -> ParagraphActionResult {
-        guard paragraph.utf16.count >= AdvancedCheck.minRated else { throw ParagraphActionError.tooShort }
+        guard AIRateScale.isLongEnough(paragraph) else { throw ParagraphActionError.tooShort }
         let out = try await output(of: AIJudgeCheck(client: client), on: paragraph, context: context)
         guard let insight = out.insights.first else { throw ParagraphActionError.unreadable }
         let plainer = Diff.apply(out.findings.map(\.edit), to: paragraph)

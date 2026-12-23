@@ -34,8 +34,6 @@ public struct CheckRegistry: Sendable {
 
     public func check(_ id: CheckID) -> (any Check)? { checks.first { $0.descriptor.id == id } }
 
-    public var descriptors: [CheckDescriptor] { checks.map(\.descriptor) }
-
     /// The checks that may run under `gate`, highest priority first.
     public func runnable(_ gate: CheckGate) -> [any Check] {
         checks.filter { Self.allows($0.descriptor, gate) }.sorted { $0.descriptor.priority > $1.descriptor.priority }

@@ -2,6 +2,7 @@ import AppKit
 import Carbon
 import GrammarChecks
 import GrammarCore
+import GrammarServices
 
 /// The paragraph's action list and the result of the chosen action: one popup with two faces (`ParagraphActionMenu`,
 /// `ParagraphResultCard`). The paragraph is sent to DeepSeek only when an action is chosen, and the field is written only
@@ -20,13 +21,6 @@ final class ParagraphActionsController {
         NSWorkspace.shared.frontmostApplication?.processIdentifier == pid && !AX.secureInputIsOn
     }
 
-    enum Face: Equatable {
-        case menu(selected: Int)
-        case running
-        case failed(String)
-        case result(ParagraphActionResult, version: Int)
-    }
-
     private let settings: AppSettings
     private let messages: MessagePresenter
     private let client: () -> (any JSONCompleting)?
@@ -36,26 +30,31 @@ final class ParagraphActionsController {
     private let popup = ParagraphPopup()
 
     private(set) var target: ParagraphTarget?
-    private(set) var face = Face.menu(selected: 0)
+    private(set) var face = ParagraphPopupFace.menu(selected: 0)
     private(set) var action: (any ParagraphAction)?
     /// Captured when an action starts so mid-request setting changes don't misattribute the result card.
     private var activeProvider: String?
     private var activeModel: String?
     /// Something the user should know before replacing, or why replacing failed.
     private(set) var note: String?
+    /// Academic words of the shown result the user looked up: word → what the literature index answered.
+    private(set) var usage: [String: String] = [:]
+    private let wordUsage: @Sendable (String) async throws -> WordUsage.Count
     private(set) var task: Task<Void, Never>?
     private var runID: UInt64 = 0
 
     init(settings: AppSettings, messages: MessagePresenter, registry: ParagraphActionRegistry = .standard,
          client: @escaping () -> (any JSONCompleting)?,
          providerName: @escaping () -> String = { CloudProvider.deepSeek.name },
-         modelName: @escaping () -> String = { "" }) {
+         modelName: @escaping () -> String = { "" },
+         wordUsage: @escaping @Sendable (String) async throws -> WordUsage.Count = { try await WordUsage().count($0) }) {
         self.settings = settings
         self.messages = messages
         self.registry = registry
         self.client = client
         self.providerName = providerName
         self.modelName = modelName
+        self.wordUsage = wordUsage
         popup.onKey = { [weak self] in self?.key($0) ?? false }
         popup.onTyped = { [weak self] in self?.typed($0) }
         popup.onClickOutside = { [weak self] in self?.close() }
@@ -105,12 +104,13 @@ final class ParagraphActionsController {
         let resolvedModel = modelName()
         activeModel = resolvedModel.isEmpty ? settings.dualModel.name : resolvedModel
         note = nil
+        usage = [:]
         face = .running
         draw()
         let context = settings.checkContext, paragraph = t.paragraph
         Log.write("paragraph: \(a.id), \(t.range.length) UTF-16")
         task = Task { @MainActor [weak self] in
-            let face: Face
+            let face: ParagraphPopupFace
             do {
                 face = .result(try await a.run(paragraph, context: context, client: client), version: 0)
             } catch {
@@ -119,6 +119,26 @@ final class ParagraphActionsController {
             guard let self, !Task.isCancelled, self.runID == currentRunID, self.target != nil else { return }
             if case .result(let r, _) = face, !r.versions.isEmpty { self.note = self.warning(t) }
             self.face = face
+            self.draw()
+        }
+    }
+
+    /// How often a word the rewrite added is used in scholarly works. Sends that one word, only when it is pressed.
+    func lookUp(_ word: String) {
+        guard usage[word] == nil else { return }
+        usage[word] = String(localized: "Looking up…")
+        draw()
+        let id = runID, wordUsage = wordUsage
+        Task { @MainActor [weak self] in
+            let answer: String
+            do {
+                let c = try await wordUsage(word)
+                answer = String(localized: "\(c.works.formatted()) works in \(c.source) (\(c.scope))")
+            } catch {
+                answer = error.localizedDescription
+            }
+            guard let self, self.runID == id, self.target != nil else { return }
+            self.usage[word] = answer
             self.draw()
         }
     }
@@ -242,13 +262,14 @@ final class ParagraphActionsController {
             let fallbackModel = modelName()
             let model = activeModel ?? (fallbackModel.isEmpty ? settings.dualModel.name : fallbackModel)
             return .result(ParagraphResultCard(title: action?.title ?? "", symbol: action?.symbol ?? "sparkles",
-                                               original: t.paragraph, face: face, note: note, canReplace: !t.holdsObject,
+                                               original: t.paragraph, face: face, note: note, usage: usage, canReplace: !t.holdsObject,
                                                provider: provider,
                                                model: model,
                                                actions: .init(back: { [weak self] in self?.back() },
                                                               retry: { [weak self] in if let self, let a = self.action { self.run(a) } },
                                                               version: { [weak self] in self?.show(version: $0) },
                                                               copy: { [weak self] in self?.copy() },
+                                                              lookUp: { [weak self] in self?.lookUp($0) },
                                                               replace: { [weak self] in self?.replace() })))
         }
     }

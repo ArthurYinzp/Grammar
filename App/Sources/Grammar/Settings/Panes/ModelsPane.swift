@@ -62,8 +62,7 @@ private struct AppleSection: View {
 private struct DeepSeekSection: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var settings: AppSettings
-    @State private var keyDraft = ""
-    @State private var keyError: String?
+    @State private var keyDraft = APIKeyDraft()
     @State private var customDraft = ""
     @State private var editingCustom = false
 
@@ -112,7 +111,7 @@ private struct DeepSeekSection: View {
             SettingsRow("API key") {
                 Button("Remove") {
                     model.actions.removeKey(provider)
-                    keyDraft = ""
+                    keyDraft.text = ""
                 }
                 .buttonStyle(.ds(.secondary, small: true))
             }
@@ -120,47 +119,17 @@ private struct DeepSeekSection: View {
             SettingsRow(leading: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("API key").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
-                    if let keyError {
-                        Text(keyError).font(DS.Font.caption).foregroundStyle(DS.catSpelling)
-                            .fixedSize(horizontal: false, vertical: true)
-                    } else {
-                        Link("Get a key at \(provider.keysPage.host() ?? provider.name)", destination: provider.keysPage)
-                            .font(DS.Font.caption)
-                            .foregroundStyle(DS.brand)
-                    }
+                    APIKeyNote(provider: provider, error: keyDraft.error)
                 }
             }, control: {
-                HStack(spacing: 8) {
-                    SecureField(provider.keyPlaceholder, text: $keyDraft)
-                        .textFieldStyle(.plain)
-                        .font(DS.Font.body)
-                        .foregroundStyle(DS.text)
-                        .padding(.horizontal, 8)
-                        .frame(width: 200, height: 26)
-                        .background(RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous).fill(DS.control))
-                        .onSubmit(saveKey)
-                        .accessibilityLabel("\(provider.name) API key")
-                    Button("Save", action: saveKey)
-                        .buttonStyle(.ds(.primary, small: true))
-                        .disabled(keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                .fixedSize()
+                APIKeyField(provider: provider, draft: $keyDraft, width: 200, save: saveKey)
+                    .fixedSize()
             })
         }
     }
 
     private func saveKey() {
-        let key = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let problem = provider.keyProblem(key) {
-            keyError = problem
-            return
-        }
-        if let error = model.actions.saveKey(key, provider) {
-            keyError = error
-            return
-        }
-        keyDraft = ""
-        keyError = nil
+        keyDraft.save(for: provider) { model.actions.saveKey($0, provider) }
     }
 
     // MARK: Model

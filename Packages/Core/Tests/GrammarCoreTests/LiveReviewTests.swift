@@ -122,7 +122,7 @@ import Testing
         var l = Self.list()
         _ = l.select(2)
         let t = Self.text
-        let paras = ProofreadEngine.chunks(of: t)
+        let paras = ParagraphSplitter.paragraphs(in: t)
         // A partial result for the second paragraph only, with the same fix: nothing changes.
         l.reconcile(edits: [Self.edit(t, "tomorow", "tomorrow")], covered: [paras[1]])
         #expect(Self.originals(l) == ["teh", "was", "tomorow"])
@@ -138,7 +138,7 @@ import Testing
         var l = Self.list()
         l.skip(at: 0)                       // teh
         let after = l.applyOne(at: 1)!  // was → were
-        let paras = ProofreadEngine.chunks(of: after)
+        let paras = ParagraphSplitter.paragraphs(in: after)
         // The model still suggests "teh" → "the" and now "teh team" → "the team": both overlap the skipped fix.
         l.reconcile(edits: [Self.edit(after, "teh", "the"), Self.edit(after, "teh team", "the team"),
                             Self.edit(after, "tomorow", "tomorrow")], covered: paras)

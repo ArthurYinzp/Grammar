@@ -46,13 +46,26 @@ public struct RewriteAction: ParagraphAction {
             case .formal: "more formal, professional and direct, without needless hedging"
             case .casual: "more relaxed and conversational"
             case .confident: "more confident and direct, without needless hedging; claim nothing stronger than the text supports"
-            case .academic: "academic style: precise, objective, no contractions or colloquial wording, with suitable hedging"
+            case .academic: "academic style: precise, objective, no contractions or colloquial wording. Use only established "
+                + "academic words in their usual sense and usual collocations, never invented or decorative ones. Keep technical terms, "
+                + "abbreviations, and gene, chemical and statistical names as they are. Keep claims exactly as strong or as hedged as "
+                + "they are; never turn an association into a cause; add no facts or sources"
             }
         }
     }
 
     public let style: Style
-    public init(_ style: Style) { self.style = style }
+    /// Word levels, for the writer's own level; nil: only the prompt holds the level.
+    let levels: WordLevels?
+    /// Whether the system's spelling checker knows a word; nil: not checked.
+    let isWord: (@Sendable (String) async -> Bool)?
+
+    public init(_ style: Style, levels: WordLevels? = nil, isWord: (@Sendable (String) async -> Bool)? = nil) {
+        self.style = style
+        self.levels = levels
+        self.isWord = isWord
+    }
+
     public var id: String { "rewrite-" + style.rawValue }
     public var title: String { style.title }
     public var symbol: String { style.symbol }
@@ -64,10 +77,48 @@ public struct RewriteAction: ParagraphAction {
         + "3 different rewrites, from closest to the original to freest."
 
     public func run(_ paragraph: String, context: CheckContext, client: any JSONCompleting) async throws -> ParagraphActionResult {
+        typealias Rated = (text: String, problems: RewriteVocabulary.Problems)
+        func ask(_ extra: String) async throws -> [Rated] {
+            var out: [Rated] = []
+            for v in try await versions(of: paragraph, context: context, client: client, extra: extra) {
+                out.append((v, await RewriteVocabulary.problems(in: v, original: paragraph, context: context,
+                                                                levels: levels, isWord: isWord)))
+            }
+            return out
+        }
+        let count = RewriteVocabulary.words(in: paragraph).count
+        var best = try await ask("")
+        // One retry that names the words, only when a version has too many of them; the better answer stays.
+        let bad = best.map(\.problems).filter { $0.isTooMany(for: count) }.reduce(RewriteVocabulary.Problems(), +)
+        if !bad.isEmpty {
+            do {
+                let again = try await ask(bad.retryLine)
+                best = best.enumerated().map { i, old in
+                    guard again.indices.contains(i), again[i].problems.weight < old.problems.weight else { return old }
+                    return again[i]
+                }
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // The first answer stands.
+            }
+        }
+        // A word nobody knows is never offered.
+        var seen = Set<String>()
+        best = best.filter { $0.problems.notWords.isEmpty && seen.insert($0.text).inserted }
+        guard !best.isEmpty else { throw ParagraphActionError.noVersion }
+        return ParagraphActionResult(versions: best.map(\.text), level: context.level, aboveLevel: best.map(\.problems.aboveLevel),
+                                     newTerms: style != .academic ? [] : best.map {
+                                         Array(RewriteVocabulary.newTerms(in: $0.text, comparedWith: paragraph, levels: levels).prefix(8))
+                                     })
+    }
+
+    private func versions(of paragraph: String, context: CheckContext, client: any JSONCompleting,
+                          extra: String) async throws -> [String] {
         let audience = context.audience.trimmingCharacters(in: .whitespacesAndNewlines)
         let user = context.advancedContext.promptBlock
             + "Goal: \(style.goal)\nSpelling: \(context.variant == .uk ? "British" : "American")\n"
-            + (audience.isEmpty ? "" : "Audience: \(audience.prefix(200))\n") + Prompt.user(paragraph)
+            + (audience.isEmpty ? "" : "Audience: \(audience.prefix(200))\n") + extra + Prompt.user(paragraph)
         let length = paragraph.utf16.count
         let reply = try await client.complete(user: user, system: Self.system, json: true,
                                               maxTokens: min(8192, length * 2 + 1500), outputLimit: length * 8 + 8000)
@@ -75,6 +126,6 @@ public struct RewriteAction: ParagraphAction {
         let versions = ParagraphVersions.usable(LLMJSON.strings(json["versions"]), for: paragraph,
                                                 context: context.advancedContext)
         guard !versions.isEmpty else { throw ParagraphActionError.noVersion }
-        return ParagraphActionResult(versions: Array(versions.prefix(3)))
+        return Array(versions.prefix(3))
     }
 }

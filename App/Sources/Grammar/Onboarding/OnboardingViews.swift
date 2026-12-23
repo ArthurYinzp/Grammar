@@ -4,6 +4,8 @@ import SwiftUI
 
 /// Onboarding window content: one page per step, and a footer with the step dots, Back and the main button.
 struct OnboardingRootView: View {
+    static let size = CGSize(width: 680, height: 600)
+
     @ObservedObject var model: OnboardingModel
     @ObservedObject var settings: AppSettings
     var body: some View {
@@ -16,7 +18,7 @@ struct OnboardingRootView: View {
             DSSeparator()
             footer
         }
-        .frame(width: OnboardingWindowController.size.width, height: OnboardingWindowController.size.height)
+        .frame(width: Self.size.width, height: Self.size.height)
         .background(DS.window)
         .overlay(alignment: .bottom) {
             if let t = model.message {
@@ -37,7 +39,7 @@ struct OnboardingRootView: View {
         case .access: AccessPage(model: model)
         case .tryIt: TryPage(model: model, settings: settings)
         case .popup: PopupStylePage(settings: settings)
-        case .done: DonePage(model: model, settings: settings)
+        case .done: DonePage(model: model, settings: settings, updates: model.updates)
         }
     }
 
@@ -391,8 +393,7 @@ private struct SettingsMock: View {
 
 private struct ModelPage: View {
     @ObservedObject var model: OnboardingModel
-    @State private var keyDraft = ""
-    @State private var keyError: String?
+    @State private var keyDraft = APIKeyDraft()
 
     private let provider = CloudProvider.deepSeek
 
@@ -441,27 +442,8 @@ private struct ModelPage: View {
                     if model.hasKey {
                         Text("Key saved in your Keychain").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
                     } else {
-                        HStack(spacing: 8) {
-                            SecureField(provider.keyPlaceholder, text: $keyDraft)
-                                .textFieldStyle(.plain)
-                                .font(DS.Font.body)
-                                .foregroundStyle(DS.text)
-                                .padding(.horizontal, 8)
-                                .frame(width: 240, height: 26)
-                                .background(RoundedRectangle(cornerRadius: DS.Radius.field, style: .continuous).fill(DS.control))
-                                .onSubmit(saveKey)
-                                .accessibilityLabel("DeepSeek API key")
-                            Button("Save", action: saveKey)
-                                .buttonStyle(.ds(.primary, small: true))
-                                .disabled(keyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        }
-                        if let keyError {
-                            Text(keyError).font(DS.Font.caption).foregroundStyle(DS.catSpelling)
-                        } else {
-                            Link("Get a key at \(provider.keysPage.host() ?? provider.name)", destination: provider.keysPage)
-                                .font(DS.Font.caption)
-                                .foregroundStyle(DS.brand)
-                        }
+                        APIKeyField(provider: provider, draft: $keyDraft, width: 240, save: saveKey)
+                        APIKeyNote(provider: provider, error: keyDraft.error)
                     }
                 }
                 Spacer(minLength: 0)
@@ -471,11 +453,7 @@ private struct ModelPage: View {
     }
 
     private func saveKey() {
-        let key = keyDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let problem = provider.keyProblem(key) { keyError = problem; return }
-        if let error = model.actions.saveKey(key) { keyError = error; return }
-        keyDraft = ""
-        keyError = nil
+        keyDraft.save(for: provider) { model.actions.saveKey($0) }
     }
 }
 
@@ -742,7 +720,7 @@ private struct StyleChoice: View {
 private struct DonePage: View {
     @ObservedObject var model: OnboardingModel
     @ObservedObject var settings: AppSettings
-    @ObservedObject private var updates = UpdateController.shared
+    @ObservedObject var updates: UpdateController
 
     var body: some View {
         PageBody {

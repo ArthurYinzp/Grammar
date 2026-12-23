@@ -15,12 +15,14 @@ final class OnboardingController {
 
     private let settings: AppSettings
     private let models: ModelController
+    private let updates: UpdateController
     private let actions: Actions
     private var window: OnboardingWindowController?
 
-    init(settings: AppSettings, models: ModelController, actions: Actions) {
+    init(settings: AppSettings, models: ModelController, updates: UpdateController, actions: Actions) {
         self.settings = settings
         self.models = models
+        self.updates = updates
         self.actions = actions
     }
 
@@ -49,7 +51,7 @@ final class OnboardingController {
     /// Keeps the pages in step with the permission and the models.
     func refresh() {
         guard let m = window?.model else { return }
-        let trusted = AX.isTrusted(prompt: false)
+        let trusted = AccessibilityAccess.isTrusted(prompt: false)
         if m.trusted != trusted { m.trusted = trusted }
         if m.hasKey != models.hasDeepSeek { m.hasKey = models.hasDeepSeek }
         if m.appleModel != models.apple { m.appleModel = models.apple }
@@ -66,7 +68,7 @@ final class OnboardingController {
     }
 
     private func makeWindow() -> OnboardingWindowController {
-        let model = OnboardingModel()
+        let model = OnboardingModel(updates: updates)
         model.actions = OnboardingActions(
             openAccessibility: { [weak self, weak model] in
                 model?.askedForAccess = true
@@ -114,8 +116,8 @@ final class OnboardingController {
         guard let backend = models.backend() else {
             throw TryError.notReady(String(localized: "Turn on Apple Intelligence or save a DeepSeek key"))
         }
-        let engine = ProofreadEngine(client: backend.corrector, options: settings.checkOptions(for: nil))
-        let result = try await engine.check(text)
+        let pipeline = CheckPipeline(client: backend.corrector, options: settings.checkOptions(for: nil))
+        let result = try await pipeline.check(text, scope: .init(maxLength: .max))
         Log.write("onboarding: sample checked, \(result.edits.count) fix(es)")
         return result.edits
     }

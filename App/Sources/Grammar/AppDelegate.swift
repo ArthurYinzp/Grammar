@@ -9,7 +9,7 @@ import GrammarCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let settings = AppSettings.shared
     /// Updates (official builds only; `isEnabled` is false in a build from source).
-    private let updates = UpdateController.shared
+    private let updates = UpdateController()
     private let workspace = WorkspaceMonitor()
     private let access = AccessibilityAccess()
     private let shortcuts: ShortcutController
@@ -61,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         snippets = SnippetExpander(settings: settings, messages: messages)
         let models = models
         let paragraphs = ParagraphActionsController(settings: settings, messages: messages,
+                                                    registry: .make(levels: .bundled, isWord: { await SpellingDictionary.knows($0) }),
                                                     client: { models.onDemandClient() },
                                                     providerName: { models.onDemandProviderName },
                                                     modelName: { models.remoteModelName })
@@ -96,8 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // First launch: the onboarding window explains Apple Intelligence and DeepSeek, saves a DeepSeek key,
         // and asks for Accessibility.
         let firstRun = !settings.onboardingDone
-        if !firstRun { _ = AX.isTrusted(prompt: true) }
-        Log.write("start: accessibility \(AX.isTrusted(prompt: false) ? "trusted" : "missing"), "
+        if !firstRun { _ = AccessibilityAccess.isTrusted(prompt: true) }
+        Log.write("start: accessibility \(AccessibilityAccess.isTrusted(prompt: false) ? "trusted" : "missing"), "
             + "onboarding \(firstRun ? "first-run" : "done"), online \(settings.onlineChecksEnabled ? "on" : "off")")
         access.watch()
         automatic.update()
@@ -134,14 +135,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: Wiring
 
     private func makeInterface() {
-        settingsWindow = SettingsController(settings: settings, models: models, shortcuts: shortcuts, skills: skills, actions: .init(
+        settingsWindow = SettingsController(settings: settings, models: models, shortcuts: shortcuts, skills: skills, updates: updates,
+                                            actions: .init(
             showWelcome: { [weak self] in self?.onboarding.show() },
             showChangelog: { [weak self] in self?.whatsNew.showChangelog() },
             showUpdate: { [weak self] in self?.updates.showUpdate() },
             clearScreen: { [weak self] in self?.clearScreen() },
             willRemoveKey: { [weak self] in self?.stopChecking() },
             closed: { [weak self] in self?.workspace.activateTarget() }))
-        onboarding = OnboardingController(settings: settings, models: models, actions: .init(
+        onboarding = OnboardingController(settings: settings, models: models, updates: updates, actions: .init(
             grantAccess: { [weak self] in self?.access.request() },
             openSettings: { [weak self] pane in self?.settingsWindow.show(pane: pane) },
             clearScreen: { [weak self] in self?.clearScreen() },
@@ -149,7 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 guard self?.workspace.targetApp?.bundleIdentifier != "com.apple.systempreferences" else { return }
                 self?.workspace.activateTarget()
             }))
-        menuBar = MenuBarController(settings: settings, models: models, updates: updates, workspace: workspace, actions: .init(
+        var menuActions = MenuBarController.Actions(
             check: { [weak self] in self?.coordinator.check() },
             documentPanel: { [weak self] in self?.insights.toggle() },
             expandSnippet: { [weak self] in self?.snippets.expand() },
@@ -158,7 +160,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             welcome: { [weak self] in self?.onboarding.show() },
             whatsNew: { [weak self] in self?.whatsNew.showCurrent() },
             update: { [weak self] in self?.showUpdate() },
-            grantAccess: { [weak self] in self?.access.request() }))
+            grantAccess: { [weak self] in self?.access.request() })
+        #if DEBUG
+        menuActions.showGallery = { DesignGallery.show(activate: true) }
+        #endif
+        menuBar = MenuBarController(settings: settings, models: models, updates: updates, workspace: workspace,
+                                    actions: menuActions)
     }
 
     private func connect() {
@@ -237,18 +244,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         on(settings.$paragraphBar) { $0.gutter.update() }
         on(settings.$appModes) { $0.appModesChanged() }
         // Writing/privacy/model settings: stop stale remote tasks, sync live reviews & document panel, and refresh idle automatic checks.
-        let refreshChecks: (AppDelegate) -> Void = { app in
+        func refreshChecks(_ app: AppDelegate, cancelRemote: Bool = false) {
             app.automatic.stop()
             app.checks.resetForSettingsChange()
             app.review.settingsChanged()
-            app.insights.resetForSettingsChange(cancelRemote: false)
+            app.insights.resetForSettingsChange(cancelRemote: cancelRemote)
             app.refreshStatus()
             if app.review.session == nil { app.automatic.resume() }
         }
-        on(settings.$cloudModelIDs) {
-            $0.insights.resetForSettingsChange(cancelRemote: true)
-            refreshChecks($0)
-        }
+        on(settings.$cloudModelIDs) { refreshChecks($0, cancelRemote: true) }
         // Appearance & popup-key globals stay bound here rather than inside `AppSettings.init`/`didSet`,
         // keeping isolated test `AppSettings(defaults:)` instances free of process-wide UI side effects.
         on(settings.$popupKeys) { $0.settings.applyAppearanceGlobals() }
@@ -278,7 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func appModesChanged() {
         automatic.retarget()  // a pending check in an app that was just paused must not reach the model
         if let s = review.session {
-            let id = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier
+            let id = s.snapshot.bundleID
             // Off ends any review; Manual ends an automatic one (it only follows apps that allow it).
             if settings.appMode(id) == .off || (s.auto && !settings.autoCheckAllowed(id)) { review.cancel() }
         }
@@ -297,7 +301,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func clearScreen() {
         menuBar.hidePopover(animated: false)
         stopChecking()
-        paragraphs.close()
         messages.clear()
     }
 

@@ -2,33 +2,9 @@ import AppKit
 import Carbon
 import GrammarCore
 
-/// The narrow way into the review for the checks that feed it (`CheckCoordinator`, `AutomaticCheck`,
-/// `ChecksController`): open it, merge findings into it, end it. Underlines, popups and writes stay inside.
-@MainActor
-protocol ReviewPresenting: AnyObject {
-    /// The review on screen, or nil.
-    var session: ReviewSession? { get }
-    /// The user may be working in one of the review's popups, so focus missing from the field isn't a leave.
-    var holdsFocus: Bool { get }
-    /// A popup of the review is currently visible on screen.
-    var isShowingPopup: Bool { get }
-    /// Closes the card/bubble while keeping underlines intact.
-    func closeCard(_ why: String?)
-    /// Shows `s`. Returns its id, or nil when it ended at once. `live`: typing may update it from now on.
-    @discardableResult func open(_ s: ReviewSession, live: Bool) -> Int?
-    /// Changes the review `id` with late findings and redraws what changed. Nothing happens when that review is over.
-    /// `why` names the change in the log when it takes the open card's fix away.
-    func merge(into id: Int, why: String, _ change: (inout ReviewSession) -> Void)
-    /// The first automatic pass goes on: the fixes of the paragraphs it just covered.
-    func mergePass(edits: [Edit], covered: [NSRange])
-    /// Typing updates the review from now on, if it is eligible.
-    func startLive()
-    /// Ends the review without a message. Applied fixes stay in the field.
-    func cancel()
-}
-
-/// The review of one finished check: owns the fixes (`ReviewSession.list`), the underlines, the card or bubble, the
-/// island's review state and the field watcher, and is the only type that writes fixes into a field.
+/// The review of one finished check: owns the session (`ReviewSession`) and decides what happens to it. Its parts keep
+/// their own state: `ReviewUnderlines` (measuring and drawing), `FixWriter` (writing), `LiveChecks` (re-checks while
+/// typing), `CardContinuation` (the card after an Apply), `ReviewSessionRuntime` (watcher, pending redraws).
 ///
 /// Files: this one (opening, card, navigation, ending), `+Underlines`, `+Live`, `+Apply`. Other types use
 /// `ReviewPresenting`; what the review needs from outside comes in through `init` and the `on…` closures.
@@ -39,9 +15,6 @@ final class ReviewController: ReviewPresenting {
     let checks: ChecksController
     /// The popup's green update badge (`UpdateController.popupBadge`).
     let updateBadge: () -> UpdateNudge.Badge?
-
-    /// Shared surface hub for recording own-write suppression so delayed AX events aren't treated as typing.
-    weak var surfaceHub: ActiveSurfaceHub?
 
     /// The user dismissed the underlines of this surface (Esc).
     var onDismissed: ((TextSurface) -> Void)?
@@ -55,31 +28,17 @@ final class ReviewController: ReviewPresenting {
     let popup: PopupController
     /// The island HUD (popup style `island`, design_code.md §5.6), shared with `MessagePresenter`.
     let island: IslandPanel
-    let overlay = UnderlineOverlay()
-    let aiOverlay = AIRiskOverlay()
+    let underlines = ReviewUnderlines()
+    var overlay: UnderlineOverlay { underlines.overlay }
+    let writer: FixWriter
+    let liveChecks: LiveChecks
+    let continuation = CardContinuation()
 
     var session: ReviewSession?
     private var lastID = 0
 
-    /// All per-session transient watchers, timers, scroll trackers, and work items; cleared atomically in `endSession`.
+    /// What watches the field and what waits to be redrawn or looked at again; cleared in one go in `endSession`.
     var runtime = ReviewSessionRuntime()
-
-    var watcher: FieldWatcher? { get { runtime.watcher } set { runtime.watcher = newValue } }
-    var relayout: DispatchWorkItem? { get { runtime.relayout } set { runtime.relayout = newValue } }
-    var focusGraceWork: FocusGraceToken? { get { runtime.focusGraceWork } set { runtime.focusGraceWork = newValue } }
-    var settling: (marks: [UnderlineMark], tries: Int)? { get { runtime.settling } set { runtime.settling = newValue } }
-    var scrollChanges: ScrollChangeDetector { get { runtime.scrollChanges } set { runtime.scrollChanges = newValue } }
-    var lastTextMove: Date? { get { runtime.lastTextMove } set { runtime.lastTextMove = newValue } }
-    var lastSyncCarried: Bool { get { runtime.lastSyncCarried } set { runtime.lastSyncCarried = newValue } }
-    var restCheckDue: Bool { get { runtime.restCheckDue } set { runtime.restCheckDue = newValue } }
-    var valueCheck: DispatchWorkItem? { get { runtime.valueCheck } set { runtime.valueCheck = newValue } }
-    var scrollCheck: DispatchWorkItem? { get { runtime.scrollCheck } set { runtime.scrollCheck = newValue } }
-    var liveChain: Task<Void, Never>? { get { runtime.liveChain } set { runtime.liveChain = newValue } }
-    var liveEarlyCloud: EarlyTranslationTracker { runtime.earlyCloud }
-    var moveOnWatch: (since: Date, app: String)? { get { runtime.moveOnWatch } set { runtime.moveOnWatch = newValue } }
-    var reopenCard: (id: Int, since: Date, app: String)? { get { runtime.reopenCard } set { runtime.reopenCard = newValue } }
-    var reopenCardWork: DispatchWorkItem? { get { runtime.reopenCardWork } set { runtime.reopenCardWork = newValue } }
-    var reopenID: Int { get { runtime.reopenID } set { runtime.reopenID = newValue } }
 
     /// An apply (single or all) is on the stack: a second one called from inside it is ignored, never nested.
     var applying = false
@@ -94,7 +53,8 @@ final class ReviewController: ReviewPresenting {
         self.settings = settings
         self.messages = messages
         self.checks = checks
-        self.surfaceHub = surfaceHub
+        writer = FixWriter(surfaceHub: surfaceHub)
+        liveChecks = LiveChecks(settings: settings, checks: checks)
         self.updateBadge = updateBadge
         popup = PopupController(settings: settings)
         island = messages.island
@@ -180,7 +140,7 @@ final class ReviewController: ReviewPresenting {
         guard s.list != before || s.aiRate != beforeRate else { return }
         if s.mode == .underlines {
             if let open, s.list.currentFix?.edit != open { closeCard(why) }
-            if relayout == nil { refreshUnderlines() }
+            if runtime.relayout == nil { refreshUnderlines() }
         }
         if s.list != before {
             if s.live {
@@ -201,7 +161,7 @@ final class ReviewController: ReviewPresenting {
         session = s
         if s.mode == .underlines {
             if let open, s.list.currentFix?.edit != open { closeCard("the automatic check changed its fix") }
-            if s.list != before, relayout == nil { refreshUnderlines() }
+            if s.list != before, runtime.relayout == nil { refreshUnderlines() }
         } else if s.mode == .fallback, s.list != before, popup.isVisible {
             showCard()
         }
@@ -236,12 +196,11 @@ final class ReviewController: ReviewPresenting {
     /// field on the first fix (§5.3 fallback).
     private func startReview(live: Bool = true) {
         guard var s = session else { return }
-        let layout = underlineLayout(s)
-        let app = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier ?? "pid \(s.snapshot.pid)"
+        let layout = underlines.measure(s)
+        let app = s.snapshot.appLabel
         if s.list.isEmpty, s.aiRate?.hasHighlights == true {
             // Large model found high-risk AI sentences with no spelling/grammar errors: highlight them directly.
-            let clip = (s.snapshot.surface.visibleFrame() ?? s.snapshot.frame).map(Self.onOneDisplay)
-            guard refreshAIHighlights(s, clip: clip) else {
+            guard underlines.showAIRisk(s, clip: underlines.visiblePart(of: s)) else {
                 if s.island { island.hide() }
                 endSession(placeCaret: false, notifyAutomaticEnded: false)
                 return
@@ -271,8 +230,7 @@ final class ReviewController: ReviewPresenting {
             if let layout, !layout.marks.isEmpty {
                 s.mode = .underlines
                 s.probe = layout.probe
-                overlay.show(layout.marks, clip: layout.clip)
-                refreshAIHighlights(s, clip: layout.clip)
+                underlines.show(layout, of: s)
                 Log.write("review: island, \(layout.marks.count) of \(s.list.fixes.count) fix(es) underlined in \(app)")
                 session = s
                 if live { startLive() }
@@ -294,13 +252,12 @@ final class ReviewController: ReviewPresenting {
         }
     }
 
-    private func enterUnderlineMode(_ s: ReviewSession, layout: UnderlineLayout, live: Bool, log: String) {
+    private func enterUnderlineMode(_ s: ReviewSession, layout: ReviewUnderlines.Layout, live: Bool, log: String) {
         var s = s
         s.mode = .underlines
         s.probe = layout.probe
         session = s
-        overlay.show(layout.marks, clip: layout.clip)
-        refreshAIHighlights(s, clip: layout.clip)
+        underlines.show(layout, of: s)
         watch(s, observeField: true)
         Log.write(log)
         if live { startLive() }
@@ -319,7 +276,7 @@ final class ReviewController: ReviewPresenting {
 
     /// A click on an underline: make that fix current and open the popup (card or bubble) at the clicked word.
     func openCard(on index: Int, word: CGRect) {
-        reopenCard = nil
+        continuation.stopWaiting()
         guard var s = session, s.list.select(index) else { return }
         session = s
         showCard(word: word)
@@ -376,33 +333,6 @@ final class ReviewController: ReviewPresenting {
         Log.write("\(what): the text changed under the click and no fix is left to write; review refreshed")
     }
 
-
-    func cardGone(_ why: String) {
-        guard let w = moveOnWatch else { return }
-        moveOnWatch = nil
-        guard Date().timeIntervalSince(w.since) < 3 else { return }
-        Log.write("apply: the card didn't stay on the next fix in \(w.app): \(why)")
-    }
-
-
-    func waitToReopenCard(in s: ReviewSession) {
-        reopenCardWork?.cancel()
-        reopenID += 1
-        let id = reopenID
-        let app = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier ?? "pid \(s.snapshot.pid)"
-        reopenCard = (id, Date(), app)
-        let work = DispatchWorkItem { [weak self] in
-            guard let self, let r = self.reopenCard, r.id == id else { return }
-            self.reopenCard = nil
-            self.reopenCardWork = nil
-            if self.session != nil {
-                Log.write("apply: the card didn't come back in \(r.app): the next fix wasn't underlined within 3 s")
-            }
-        }
-        reopenCardWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: work)
-    }
-
     /// Shows the island on the current fix (§5.6) and marks that fix in the underlines. `makeKey` gives it the
     /// review keys (at the start of a review, and after a click on an underline).
     func showIsland(makeKey: Bool = false) {
@@ -439,9 +369,14 @@ final class ReviewController: ReviewPresenting {
 
     /// Esc on the card, or a click outside it. With underlines, only the card closes. In the fallback there
     /// are no underlines to come back to, so this ends the review.
-    /// `why` names a close the user didn't ask for (logged while an Apply's move-on is watched, `cardGone`).
+    /// `why` names a close the user didn't ask for (logged while an Apply moves the card on, `CardContinuation`).
     func closeCard(_ why: String? = nil) {
-        if let why { cardGone(why) } else { moveOnWatch = nil; reopenCard = nil }
+        if let why {
+            continuation.cardGone(why)
+        } else {
+            continuation.stopMovingOn()
+            continuation.stopWaiting()
+        }
         guard let s = session else { popup.hide(); return }
         if s.mode == .underlines {
             popup.hide()
@@ -521,20 +456,15 @@ final class ReviewController: ReviewPresenting {
     /// Ends the review, and optionally puts the caret after the checked text.
     func endSession(placeCaret: Bool, notifyAutomaticEnded: Bool = true) {
         checks.stopRuns()
-        cardGone("the review ended")
-        let pendingLiveChain = runtime.liveChain
+        continuation.cardGone("the review ended")
+        continuation.reset()
         runtime.reset()
-        overlay.hide()
-        aiOverlay.hide()
+        underlines.hide()
         stopStrayKeysTimer()
-        guard let s = session else { return }
+        let ended = session
         session = nil
-        if let scheduler = s.scheduler {
-            Task {
-                await pendingLiveChain?.value
-                await scheduler.cancel()
-            }
-        }
+        liveChecks.stop(ended?.scheduler)
+        guard let s = ended else { return }
         if placeCaret, s.snapshot.surface.placesCaretAfterReview, s.list.appliedCount > 0,
            let now = s.snapshot.surface.text() {
             let end = s.scopeLocation + (s.list.text as NSString).length

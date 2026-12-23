@@ -50,8 +50,6 @@ enum APIKeyStore {
         return key.isEmpty ? nil : key
     }
 
-    static func hasKey(_ provider: CloudProvider) -> Bool { key(for: provider) != nil }
-
     /// Saves or replaces the key. Returns an error message, or nil.
     static func save(_ key: String, for provider: CloudProvider) -> String? {
         let data = Data(key.utf8)

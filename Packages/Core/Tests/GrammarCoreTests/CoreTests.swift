@@ -110,7 +110,7 @@ import Testing
 @Suite struct ChunkTests {
     @Test func splitsParagraphsAndTrims() {
         let t = "  Hello there.\n\nSecond line here.\n123\n"
-        let r = ProofreadEngine.chunks(of: t).map { (t as NSString).substring(with: $0) }
+        let r = ParagraphSplitter.paragraphs(in: t).map { (t as NSString).substring(with: $0) }
         #expect(r == ["Hello there.", "Second line here."])
     }
 }
@@ -121,7 +121,7 @@ import Testing
     static let server = ProcessInfo.processInfo.environment["GRAMMAR_SERVER"].flatMap(URL.init(string:))
 
     @Test(.enabled(if: server != nil)) func fixesParagraph() async throws {
-        let engine = ProofreadEngine(client: LLMClient(baseURL: Self.server!))
+        let engine = CheckPipeline(client: LLMClient(baseURL: Self.server!))
         let text = "Hi team, i wanted to give a quick update. We was able to move most of the services.\n\nlol ok see u there"
         let result = try await engine.check(text)
         let fixed = Diff.apply(result.edits, to: text)
@@ -135,8 +135,8 @@ import Testing
         let text = "Hi team, i wanted to give a quick update. We was able to move most of the services. See you tomorow."
         let pipe = CheckPipeline(client: LLMClient(baseURL: Self.server!))
         let first = try await pipe.check(text)
-        let engine = try await ProofreadEngine(client: LLMClient(baseURL: Self.server!)).check(text)
-        #expect(first.edits == engine.edits)
+        let again = try await CheckPipeline(client: LLMClient(baseURL: Self.server!)).check(text)
+        #expect(first.edits == again.edits)
         #expect(try await pipe.check(text).requests == 0)
         let edited = text.replacingOccurrences(of: "See you tomorow.", with: "See you on monday tomorow.")
         let r = try await pipe.check(edited)
@@ -148,7 +148,7 @@ import Testing
 
     /// Stage 9 "done when": a UK-spelling sentence is left alone with UK selected.
     @Test(.enabled(if: server != nil)) func ukSpellingLeftAloneWithUK() async throws {
-        let engine = ProofreadEngine(client: LLMClient(baseURL: Self.server!), options: CheckOptions(variant: .uk))
+        let engine = CheckPipeline(client: LLMClient(baseURL: Self.server!), options: CheckOptions(variant: .uk))
         for text in ["Our favourite colour is grey.", "The team are reviewing the programme this week.",
                      "We organised the workshop and analysed the feedback."] {
             let result = try await engine.check(text)
@@ -158,7 +158,7 @@ import Testing
 
     /// Stage 9 "done when": a casual chat line is left alone with Casual on; a real error in one is still fixed.
     @Test(.enabled(if: server != nil)) func casualLineLeftAloneWithCasual() async throws {
-        let engine = ProofreadEngine(client: LLMClient(baseURL: Self.server!), options: CheckOptions(casual: true))
+        let engine = CheckPipeline(client: LLMClient(baseURL: Self.server!), options: CheckOptions(casual: true))
         for text in ["yep that's the one", "just pushed it, lmk if it breaks", "gm! shipping the fix now"] {
             let result = try await engine.check(text)
             #expect(result.edits.isEmpty, "\(text) → \(Diff.apply(result.edits, to: text))")

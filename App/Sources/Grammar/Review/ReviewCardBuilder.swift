@@ -18,7 +18,7 @@ enum ReviewCardBuilder {
             }
         }
         let (footer, isCloudFix) = footerLine(for: fix, in: session, settings: settings)
-        let app = NSRunningApplication(processIdentifier: session.snapshot.pid)
+        let app = session.snapshot.app
         let muteAppName = app?.bundleIdentifier != nil ? (app?.localizedName ?? app?.bundleIdentifier) : nil
         let rawOriginal = fix.edit.original.trimmingCharacters(in: .whitespacesAndNewlines)
         let dictionaryWord: String? = (!rawOriginal.isEmpty

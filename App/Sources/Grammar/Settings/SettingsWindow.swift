@@ -3,203 +3,6 @@ import GrammarCore
 import Combine
 import SwiftUI
 
-/// Settings panes (design_code.md §8), in sidebar order.
-enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, appearance, writing, skills, models, apps, shortcuts, privacy, about
-    #if DEBUG
-    case debug
-    #endif
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .general: String(localized: "General")
-        case .appearance: String(localized: "Appearance")
-        case .writing: String(localized: "Writing")
-        case .skills: String(localized: "Skills")
-        case .models: String(localized: "Models")
-        case .apps: String(localized: "Apps")
-        case .shortcuts: String(localized: "Shortcuts")
-        case .privacy: String(localized: "Privacy")
-        case .about: String(localized: "About")
-        #if DEBUG
-        case .debug: "Debug"
-        #endif
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .general: "gearshape"
-        case .appearance: "paintpalette"
-        case .writing: "textformat"
-        case .skills: "puzzlepiece.extension"
-        case .models: "cpu"
-        case .apps: "macwindow"
-        case .shortcuts: "keyboard"
-        case .privacy: "lock.shield"
-        case .about: "info.circle"
-        #if DEBUG
-        case .debug: "ladybug"
-        #endif
-        }
-    }
-
-    /// Sidebar icon square color (§8 table).
-    var color: Color {
-        let rgb: UInt32
-        switch self {
-        case .general: rgb = 0x8E8E93
-        case .appearance: rgb = 0x5E5CE6
-        case .writing: rgb = 0x0A84FF
-        case .skills: rgb = 0x00AFA8
-        case .models: rgb = 0xAF52DE
-        case .apps: rgb = 0xFF9F0A
-        case .shortcuts: rgb = 0xFF375F
-        case .privacy: rgb = 0x30B850
-        case .about: rgb = 0x636366
-        #if DEBUG
-        case .debug: rgb = 0xFF453A
-        #endif
-        }
-        return Color(nsColor: .hex(rgb))
-    }
-
-    /// Row labels on the pane, for the sidebar search (localized, so the search matches what the pane shows).
-    var searchTerms: [String] {
-        return searchKeys.map { String(localized: $0) }
-    }
-
-    private var searchKeys: [String.LocalizationValue] {
-        switch self {
-        case .general:
-            ["Correction popup", "Glass card", "Anchored bubble", "Island HUD", "Apply keys", "Launch at login",
-             "Show in menu bar", "Underline mistakes as I type", "Show a bar beside the paragraph", "Updates",
-             "Check for updates automatically", "Install updates automatically"]
-        case .appearance: ["Color tone", "Colors", "Vivid", "Eased", "Muted", "Dusty", "Preview", "Opacity",
-                           "Transparency", "Transparent", "Solid", "Glass", "Underline", "Wave", "Wavy", "Curvy", "Flat"]
-        case .writing:
-            ["English variant", "US", "UK", "Check for", "Spelling", "Grammar", "Full", "Improve", "Casual mode in chat apps",
-             "Protect names, code and links", "Oxford comma", "Serial comma", "Explain each fix",
-             "Email report", "Writing reports", "Readability", "Citations", "Style guide", "Clarity", "Academic style",
-             "Fluency", "Tone", "AI-style wording", "Personal dictionary", "Snippets", "Muted", "Ignored", "Restore"]
-        case .skills:
-            ["Skills", "Rules", "Template", "Regex", "Phrase", "Term", "Custom checks", "Reload", "JSON",
-             "Inclusive language", "Plain language", "Edit rule"]
-        case .models: ["Model", "Apple Intelligence", "Built in", "Dual mode", "Cloud", "API key", "BYOK", "DeepSeek",
-                       "Balance", "Top up", "Complex grammar", "Long sentences"]
-        case .apps: ["Check text in", "Casual", "Manual", "Off", "Add App", "Skipped by default", "Skip", "Terminal",
-                     "Code editor", "IDE", "Password manager", "Remote desktop", "Code", "Password fields"]
-        case .shortcuts: ["Global", "Check text", "Document panel", "Paragraph actions", "Expand snippet",
-                          "Apply all fixes", "Apply this fix", "Skip", "Ignore", "Previous / next fix", "Close",
-                          "Hotkey", "Keyboard shortcut", "Keyboard", "Restore Defaults"]
-        case .privacy: ["Text sent to the internet", "Text sent off this Mac", "DeepSeek", "Logs", "Diagnostics",
-                        "Short text snippets in logs"]
-        case .about: ["About", "Version", "Changelog", "Release notes", "Welcome Guide", "Licence", "License",
-                      "GPL", "Meboki", "Report an Issue", "GitHub"]
-        #if DEBUG
-        case .debug: ["Debug", "Onboarding"]
-        #endif
-        }
-    }
-
-    func matches(_ query: String) -> Bool {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return true }
-        return ([title] + searchTerms).contains { $0.localizedCaseInsensitiveContains(q) }
-    }
-}
-
-/// What the Settings panes call back into (`SettingsController`).
-struct SettingsActions {
-    var showLogs: () -> Void = {}
-    /// Turns launch at login on or off; returns an error message when the system refused.
-    var setLaunchAtLogin: (Bool) -> String? = { _ in nil }
-    /// Tries a recorded shortcut; returns an error message when it can't be used.
-    var applyShortcut: (Shortcut) -> String? = { _ in nil }
-    /// Recording a shortcut started (true) or ended (false): the current hotkey is off while recording.
-    var recordingChanged: (Bool) -> Void = { _ in }
-    /// Saves a pasted API key in the Keychain; returns an error message, or nil.
-    var saveKey: (String, CloudProvider) -> String? = { _, _ in nil }
-    var removeKey: (CloudProvider) -> Void = { _ in }
-    /// Sends one sample sentence to the provider's selected model and reports the result in `cloudTest`.
-    var testCloud: (CloudProvider) -> Void = { _ in }
-    /// Fetches the DeepSeek balance again (`SettingsModel.balance`).
-    var refreshBalance: () -> Void = {}
-    /// System Settings › Apple Intelligence & Siri.
-    var openAppleSettings: () -> Void = {}
-    /// Opens the onboarding window.
-    var showWelcome: () -> Void = {}
-    /// Opens the full changelog window.
-    var showChangelog: () -> Void = {}
-    /// Opens the update window (Check Now, or the version already found).
-    var showUpdate: () -> Void = {}
-}
-
-/// The result of Settings › Models › Test.
-enum CloudTestState: Equatable {
-    case running
-    case passed(String)
-    case failed(String)
-}
-
-/// The DeepSeek balance as Settings and the popover show it.
-enum BalanceState: Equatable {
-    /// No key, or not asked yet.
-    case unknown
-    case loading
-    case loaded(DeepSeekBalance, at: Date)
-    case failed(String)
-}
-
-/// A toast at the bottom of the Settings window.
-struct SettingsToast: Equatable {
-    var kind: MessageKind
-    var title: String
-    var id = UUID()
-}
-
-/// Window state shared by the panes; settings themselves live in `AppSettings`.
-@MainActor
-final class SettingsModel: ObservableObject {
-    @Published var pane: SettingsPane
-    @Published var search = ""
-    @Published var recording = false
-    /// What the recorder sets while `recording`: a popup key, or nil for the global hotkey.
-    @Published var recordingTarget: PopupAction?
-    @Published var toast: SettingsToast?
-    @Published var launchAtLogin = false
-    /// Providers with a key in the Keychain (`APIKeyStore`); the keys themselves never reach the UI.
-    @Published var savedKeys: Set<CloudProvider> = []
-    @Published var cloudTest: [CloudProvider: CloudTestState] = [:]
-    /// Apple's built-in model on this Mac (Settings › Models' built-in row).
-    @Published var appleModel: AppleModelAvailability = .osTooOld
-    var actions = SettingsActions()
-    /// The DeepSeek balance (Settings › Models, `ModelController.refreshBalance`).
-    @Published var balance: BalanceState = .unknown
-
-    private var toastHide: DispatchWorkItem?
-
-    init(pane: SettingsPane) {
-        self.pane = pane
-    }
-
-    deinit {
-        toastHide?.cancel()
-    }
-
-    func showToast(_ kind: MessageKind, _ title: String) {
-        withAnimation(DS.Motion.popIn) { toast = SettingsToast(kind: kind, title: title) }
-        toastHide?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            withAnimation(DS.Motion.fade) { self?.toast = nil }
-        }
-        toastHide = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.4, execute: work)
-    }
-}
-
 // MARK: - Views
 
 /// The Settings window content: the floating glass sidebar and the content pane (§8).
@@ -265,15 +68,15 @@ struct SettingsRootView: View {
 
     @ViewBuilder private var pane: some View {
         switch model.pane {
-        case .general: GeneralPane(model: model, settings: settings)
+        case .general: GeneralPane(model: model, settings: settings, updates: model.updates)
         case .appearance: AppearancePane(settings: settings)
         case .writing: WritingPane(settings: settings)
         case .skills: SkillsPane(settings: settings, skills: skills)
         case .models: ModelsPane(model: model, settings: settings)
         case .apps: AppsPane(settings: settings)
         case .shortcuts: ShortcutsPane(model: model, settings: settings)
-        case .privacy: PrivacyPane(model: model, settings: settings)
-        case .about: AboutPane(model: model)
+        case .privacy: PrivacyPane(model: model, settings: settings, updates: model.updates)
+        case .about: AboutPane(model: model, updates: model.updates)
         #if DEBUG
         case .debug: DebugPane(model: model, settings: settings)
         #endif
@@ -385,7 +188,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private var keyMonitor: Any?
     private var observers: Set<AnyCancellable> = []
-    private lazy var mainMenu = Self.makeMainMenu(target: self)
+    private lazy var mainMenu = makeMainMenu()
 
     init(model: SettingsModel, settings: AppSettings, skills: SkillsStore) {
         self.model = model
@@ -507,7 +310,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
         layoutTrafficLights()
         model.recording = false
-        if NSApp.mainMenu === mainMenu { NSApp.mainMenu = nil }
+        AppMenus.remove(mainMenu)
     }
 
     func windowDidResize(_ notification: Notification) { layoutTrafficLights() }
@@ -528,7 +331,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         saveSize()
         model.recording = false
         model.search = ""
-        if NSApp.mainMenu === mainMenu { NSApp.mainMenu = nil }
+        AppMenus.remove(mainMenu)
         AppMenus.windowClosed(window)
         onClose?()
     }
@@ -608,39 +411,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     // MARK: Main menu (only while Settings is key)
 
-    private static func makeMainMenu(target: SettingsWindowController) -> NSMenu {
-        let main = NSMenu()
-        let appItem = NSMenuItem()
-        let app = NSMenu(title: "Grammar")
-        let settingsItem = NSMenuItem(title: String(localized: "Settings…"), action: #selector(showSettingsAction), keyEquivalent: ",")
-        settingsItem.target = target
-        app.addItem(settingsItem)
-        app.addItem(.separator())
-        app.addItem(NSMenuItem(title: String(localized: "Quit Grammar"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        appItem.submenu = app
-        main.addItem(appItem)
-
-        let editItem = NSMenuItem()
-        let edit = NSMenu(title: String(localized: "Edit"))
-        edit.addItem(NSMenuItem(title: String(localized: "Undo"), action: Selector(("undo:")), keyEquivalent: "z"))
-        let redo = NSMenuItem(title: String(localized: "Redo"), action: Selector(("redo:")), keyEquivalent: "z")
-        redo.keyEquivalentModifierMask = [.command, .shift]
-        edit.addItem(redo)
-        edit.addItem(.separator())
-        edit.addItem(NSMenuItem(title: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        edit.addItem(NSMenuItem(title: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
-        edit.addItem(NSMenuItem(title: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        edit.addItem(NSMenuItem(title: String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
-        editItem.submenu = edit
-        main.addItem(editItem)
-
-        let windowItem = NSMenuItem()
-        let window = NSMenu(title: String(localized: "Window"))
-        window.addItem(NSMenuItem(title: String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
-        window.addItem(NSMenuItem(title: String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
-        windowItem.submenu = window
-        main.addItem(windowItem)
-        return main
+    private func makeMainMenu() -> NSMenu {
+        let item = NSMenuItem(title: String(localized: "Settings…"), action: #selector(showSettingsAction), keyEquivalent: ",")
+        item.target = self
+        return AppMenus.windowMenu(settings: item, minimizes: true)
     }
 
     @objc private func showSettingsAction() { show() }

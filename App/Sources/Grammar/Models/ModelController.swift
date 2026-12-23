@@ -92,6 +92,9 @@ final class ModelController {
         keys[.deepSeek].map { ChatCompletionsClient(model: settings.dualModel, apiKey: $0, timeout: 90) }
     }
 
+    /// Which DeepSeek model and key `onDemandClient` uses: a cache made for another one is stale.
+    var onDemandIdentity: String { "deepseek:" + settings.dualModel.id + "\n" + (keys[.deepSeek] ?? "") }
+
     /// Canonical display & privacy metadata for the active backend and cloud reviewer.
     struct DisplayInfo: Equatable {
         let providerID: String

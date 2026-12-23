@@ -41,11 +41,11 @@ if CommandLine.arguments.contains("--language") {
         let ns = text as NSString
         let foreign = LanguageGate.foreignRanges(in: text).map { ns.substring(with: $0) }
         let blanked = LanguageGate.blanked(text)
-        let paragraphs = ProofreadEngine.chunks(of: text)
-        let field = LanguageDetector.fieldLanguage(paragraphs: paragraphs, sentences: { CheckPipeline.sentences(in: ns, range: $0) },
+        let paragraphs = ParagraphSplitter.paragraphs(in: text)
+        let field = LanguageDetector.fieldLanguage(paragraphs: paragraphs, sentences: { SentenceSplitter.sentences(in: ns, range: $0) },
                                                    blanked: blanked, detect: LanguageDetector.language(of:))
         let sentences = paragraphs.flatMap { p -> [[String]] in
-            let rs = CheckPipeline.sentences(in: ns, range: p)
+            let rs = SentenceSplitter.sentences(in: ns, range: p)
             let langs = LanguageDetector.sentenceLanguages(paragraph: p, sentences: rs, blanked: blanked,
                                                            detect: LanguageDetector.language(of:), field: { field })
             return zip(rs, langs).map { [ns.substring(with: $0), $1.code] }
@@ -118,9 +118,9 @@ if CommandLine.arguments.contains("--false-fixes") {
         let lock = NSLock()
         var replies: [String: String] = [:]
         var sent: [String] = []
-        func correct(_ text: String, system: String) async throws -> LLMClient.Reply {
+        func correct(_ text: String, system: String) async throws -> ModelReply {
             let out = lock.withLock { () -> String in sent.append(text); return replies[text] ?? text }
-            return LLMClient.Reply(text: out, truncated: false)
+            return ModelReply(text: out, truncated: false)
         }
     }
     while let line = readLine(strippingNewline: true) {
@@ -178,7 +178,7 @@ while let line = readLine(strippingNewline: true) {
         casual: obj["casual"] as? Bool ?? false,
         protectTokens: obj["protect"] as? Bool ?? false,
         oxfordComma: obj["oxford"] as? Bool ?? false)
-    // The app checks trimmed paragraphs (ProofreadEngine.chunks); dataset items are single trimmed lines.
+    // The app checks trimmed paragraphs (ParagraphSplitter.paragraphs); dataset items are single trimmed lines.
     let final: String, verdict: String
     if obj["unfiltered"] as? Bool ?? false {
         // Before stage 9: PostFilter.judge only, the whole corrected text (what eval/guard.py scores).

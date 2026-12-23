@@ -76,7 +76,29 @@ public struct WritingReportsCheck: Check {
         guard input.insights else { return .empty }
         let report = Self.analyse(input.text)
         guard report.words >= 20 else { return .empty }
-        return CheckOutput(insights: [report.insight])
+        var insight = report.insight
+        if input.context.domain == .academic, let first = Self.significantWithoutStatistics(input.text).first {
+            insight.items.append(String(localized: "“Significant” without a test result nearby: in academic writing it usually means statistically significant. If you mean large or important, say so."))
+            insight.highlights.append(.init(range: first, kind: "significant", note: String(localized: "Is this statistically significant?")))
+            insight.highlights.sort { $0.range.location < $1.range.location }
+        }
+        return CheckOutput(insights: [insight])
+    }
+
+    private static let significant = try! NSRegularExpression(pattern: #"\bsignificant(ly)?\b"#, options: .caseInsensitive)
+    private static let statistics = try! NSRegularExpression(
+        pattern: #"\bp\s*[<>=≤≥]|\d\s*%?\s*(CI|confidence)|\bCI\b|[<>=≤≥]\s*0?\.\d|\bstatistical|\b(t|F|z|r)\s*(\(|=)|χ"#)
+
+    /// “Significant” in a sentence with no statistics in it or next to it. A note only: the word may be meant.
+    static func significantWithoutStatistics(_ text: String) -> [NSRange] {
+        let ns = text as NSString
+        let sentences = TextUnits.sentences(in: text)
+        let hasStatistics = sentences.map { statistics.firstMatch(in: text, range: $0) != nil }
+        return sentences.indices.flatMap { i -> [NSRange] in
+            let near = max(0, i - 1)...min(sentences.count - 1, i + 1)
+            guard !near.contains(where: { hasStatistics[$0] }), NSMaxRange(sentences[i]) <= ns.length else { return [] }
+            return significant.matches(in: text, range: sentences[i]).map(\.range)
+        }
     }
 
     static let glueWords: Set<String> = ReadabilityCheck.stopwords.union([

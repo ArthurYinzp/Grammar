@@ -76,7 +76,7 @@ public struct DeepSeekBalance: Equatable, Sendable {
         let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
         guard status == 200 else { throw ChatCompletionsClient.failure(status: status, body: data, provider: .deepSeek) }
         guard let b = parse(data) else {
-            throw LLMClient.Failure(message: String(localized: "DeepSeek sent a balance Grammar can't read"))
+            throw ModelFailure(message: String(localized: "DeepSeek sent a balance Grammar can't read"))
         }
         return b
     }

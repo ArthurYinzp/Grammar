@@ -41,6 +41,9 @@ Grammar Skills v1 has three local, deterministic rule types:
 | `term` | Canonical names, products, and terminology | Whole words, case-insensitive | Always uses the exact `replace` spelling |
 | `regex` | Punctuation, spacing, repeated patterns, or capture-group rewrites | ICU regular expression, case-sensitive | Uses the exact `replace` string |
 
+In `phrase` and `term` rules an apostrophe in `find` matches both `'` and `’`, a preceding “a” or “an” changes with the
+new wording, and a phrase alone between quotation marks is left alone.
+
 Every rule has:
 
 | Field | Required | Meaning |
@@ -54,7 +57,7 @@ Every rule has:
 | `caseSensitive` | no | Default `false` for `phrase`/`term`, `true` for `regex`. |
 | `preserveCase` | no | Default `true` for `phrase`, `false` for `term`/`regex`. |
 | `wholeWord` | no | Default `true` for `phrase`/`term`, `false` for `regex`. |
-| `canAutoApply` | no | Default `true`. `false` keeps the fix out of Apply All while still allowing confirmation. |
+| `canAutoApply` | no | Default `true`. `false` keeps the fix out of Apply All while still allowing confirmation. Use it for wording preferences. |
 | `dotMatchesNewlines` | no | Regex option; default `false`. |
 | `anchorsMatchLines` | no | Regex option; default `false`. |
 | `severity` | no | Optional rule-level override of the skill severity. |
@@ -97,7 +100,8 @@ readability rather than match individual phrases.
 
 ## Bundled English packs
 
-The shipped packs cover common spelling, essential grammar, punctuation and spacing, email clarity and tone,
+The shipped packs cover common spelling, essential grammar, common learner errors (“although … but”, “discuss about”,
+“informations”), punctuation and spacing, email clarity and tone,
 concise phrasing, business clarity, academic style and repeated/redundant wording. The business and academic
 packs use `onDemand`, so they run on the check shortcut or in the document panel instead of underlining every
 informal phrase while typing.

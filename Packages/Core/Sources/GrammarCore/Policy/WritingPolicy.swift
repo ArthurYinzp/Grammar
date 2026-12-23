@@ -1,0 +1,167 @@
+import Foundation
+
+/// How cloud LLM review may run.
+public enum RemoteReviewMode: Equatable, Sendable {
+    /// Cloud review is disabled or no API key is configured.
+    case off
+    /// Public cloud provider (requires `onlineChecksEnabled` and saved API key).
+    case cloud
+}
+
+/// Power-aware runtime budget for checking without losing accuracy on visible text.
+public struct PowerPolicy: Equatable, Sendable {
+    public var lowPowerMode: Bool
+    /// Typing pause debounce before automatic checks start.
+    public var debounceMilliseconds: Int
+    /// Maximum concurrent local/pipeline lanes.
+    public var pipelineLanes: Int
+    /// Maximum concurrent remote review lanes.
+    public var remoteLanes: Int
+    /// Maximum character budget for automatic checks (manual checks always check full scope).
+    public var autoMaxLength: Int
+
+    public static func resolve(lowPowerMode: Bool) -> PowerPolicy {
+        if lowPowerMode {
+            return PowerPolicy(
+                lowPowerMode: true,
+                debounceMilliseconds: 900,
+                pipelineLanes: 1,
+                remoteLanes: 1,
+                autoMaxLength: 8_000
+            )
+        }
+        return PowerPolicy(
+            lowPowerMode: false,
+            debounceMilliseconds: 450,
+            pipelineLanes: 2,
+            remoteLanes: 4,
+            autoMaxLength: 20_000
+        )
+    }
+}
+
+/// Immutable resolved policy for one check pass. Single source of truth replacing scattered double-gates.
+public struct WritingPolicy: Equatable, Sendable {
+    public var appMode: AppMode
+    public var domain: WritingDomain
+    public var options: CheckOptions
+    public var improve: Bool
+    public var remoteMode: RemoteReviewMode
+    public var advancedKinds: Set<AdvancedFixKind>
+    public var includeAIRate: Bool
+    public var allowClarity: Bool
+    public var allowAcademic: Bool
+    public var allowTranslation: Bool
+    public var power: PowerPolicy
+
+    /// Resolves the effective check level, respecting the user's explicit choice (e.g. `.spelling` stays `.spelling`).
+    /// When `improve` is off and the user selected `.full`, cap to `.grammar` so improvement suggestions stay off.
+    public static func effectiveCheckLevel(stored: CheckLevel, improve: Bool) -> CheckLevel {
+        switch stored {
+        case .spelling: return .spelling
+        case .grammar: return .grammar
+        case .full: return improve ? .full : .grammar
+        }
+    }
+
+    /// Resolves whether cloud DeepSeek review should run (requires both `onlineChecksEnabled` and `hasDeepSeek`).
+    public static func resolveRemoteMode(
+        onlineChecksEnabled: Bool,
+        hasDeepSeek: Bool
+    ) -> RemoteReviewMode {
+        (onlineChecksEnabled && hasDeepSeek) ? .cloud : .off
+    }
+
+    /// Single gating function for `AdvancedFixKind` — used by BOTH prompt assembly and post-filtering.
+    public static func enabledAdvancedKinds(
+        level: CheckLevel,
+        improve: Bool,
+        clarityOn: Bool,
+        academicOn: Bool,
+        translationOn: Bool = true,
+        domain: WritingDomain = .general,
+        casual: Bool = false
+    ) -> Set<AdvancedFixKind> {
+        // Spelling-only mode suppresses complex grammar and style rewrites from the reviewer.
+        if level == .spelling {
+            return translationOn ? [.translation] : []
+        }
+        var kinds: Set<AdvancedFixKind> = [.grammar]
+        if translationOn { kinds.insert(.translation) }
+        if improve && level == .full {
+            if clarityOn {
+                kinds.insert(.clarity)
+                kinds.insert(.longSentence)
+            }
+            // In casual chat apps, suppress academic-formality rewrites automatically.
+            if academicOn && !(domain == .chat && casual) {
+                kinds.insert(.academic)
+            }
+        }
+        return kinds
+    }
+
+    /// True when `kind` is allowed under this resolved policy.
+    public func allows(_ kind: AdvancedFixKind) -> Bool {
+        advancedKinds.contains(kind)
+    }
+
+    public static func resolve(
+        bundleID: String?,
+        text: String = "",
+        storedAppModes: [String: AppMode],
+        learnedCodeApps: Set<String>,
+        variant: EnglishVariant,
+        storedCheckLevel: CheckLevel,
+        improve: Bool,
+        casualMode: Bool,
+        protectTokens: Bool,
+        oxfordComma: Bool,
+        clarityOn: Bool,
+        academicOn: Bool,
+        translationOn: Bool = true,
+        onlineChecksEnabled: Bool,
+        hasDeepSeek: Bool,
+        lowPowerMode: Bool = false
+    ) -> WritingPolicy {
+        let mode = AppRules.mode(bundleID, stored: storedAppModes, learned: learnedCodeApps)
+        let domain = WritingDomain.detect(bundleID: bundleID, text: text)
+        let casual = mode == .casual || (casualMode && (bundleID.map { AppRules.chatApps.contains($0) } ?? false))
+        let level = effectiveCheckLevel(stored: storedCheckLevel, improve: improve)
+        let options = CheckOptions(
+            variant: variant,
+            level: level,
+            casual: casual,
+            protectTokens: protectTokens,
+            oxfordComma: oxfordComma
+        )
+        let remote = resolveRemoteMode(
+            onlineChecksEnabled: onlineChecksEnabled,
+            hasDeepSeek: hasDeepSeek
+        )
+        let kinds = enabledAdvancedKinds(
+            level: level,
+            improve: improve,
+            clarityOn: clarityOn,
+            academicOn: academicOn,
+            translationOn: translationOn,
+            domain: domain,
+            casual: casual
+        )
+        let includeAIRate = remote != .off && storedCheckLevel != .spelling && domain != .chat && domain != .code
+        let power = PowerPolicy.resolve(lowPowerMode: lowPowerMode)
+        return WritingPolicy(
+            appMode: mode,
+            domain: domain,
+            options: options,
+            improve: improve,
+            remoteMode: remote,
+            advancedKinds: kinds,
+            includeAIRate: includeAIRate,
+            allowClarity: kinds.contains(.clarity),
+            allowAcademic: kinds.contains(.academic),
+            allowTranslation: kinds.contains(.translation),
+            power: power
+        )
+    }
+}

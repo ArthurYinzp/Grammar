@@ -82,7 +82,7 @@ final class DocumentModel: ObservableObject {
     @Published var emailDrafts: [EmailDraftSuggestion] = []
     @Published var emailTips: [String] = []
 
-    func reset(text: String, offset: Int, app: String, isSelection: Bool, domain: WritingDomain = .general) {
+    func reset(text: String, offset: Int, app: String, isSelection: Bool) {
         self.text = text
         self.offset = offset
         self.app = app

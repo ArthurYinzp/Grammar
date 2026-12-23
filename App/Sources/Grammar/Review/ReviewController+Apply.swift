@@ -12,7 +12,7 @@ extension ReviewController {
         // The document moved by paragraph since the card was drawn: carry on with the same fix if it survived the
         // move (the write is verified against the text as it is now); never drop the user's click silently.
         let wanted = session?.list.currentFix?.edit
-        if syncLive(), !(lastSyncCarried && wanted != nil && session?.list.currentFix?.edit == wanted) {
+        if syncLive(), !(runtime.lastSyncCarried && wanted != nil && session?.list.currentFix?.edit == wanted) {
             logDropped("apply")
             return
         }
@@ -26,8 +26,7 @@ extension ReviewController {
         var anchors: [Int: CGRect] = [:]
         if moveOn {
             for m in overlay.marks where anchors[m.fix] == nil { anchors[m.fix] = m.rects.first }
-            let app = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier ?? "pid \(s.snapshot.pid)"
-            moveOnWatch = (Date(), app)
+            continuation.moveOn(in: s.snapshot.appLabel)
         } else if s.mode == .underlines, !s.island {
             popup.hide()
             overlay.current = nil
@@ -38,7 +37,7 @@ extension ReviewController {
         let islandHadKeys = s.island && island.isKey
         let ok = KeyGuard.shared.holding { Clipboard.shared.holding { write(i, in: &s) } }
         guard ok else {
-            moveOnWatch = nil
+            continuation.stopMovingOn()
             if let current = session, current.id == s.id {
                 if current.mode == .underlines {
                     refreshUnderlines()
@@ -59,11 +58,11 @@ extension ReviewController {
             return
         }
         if s.list.isDone {
-            moveOnWatch = nil  // nothing to move on to
+            continuation.stopMovingOn()  // nothing to move on to
             reviewDone()
             return
         }
-        if popBack { waitToReopenCard(in: s) }
+        if popBack { continuation.waitToReturn(in: s.snapshot.appLabel) { [weak self] in self?.session != nil } }
         if moveOn {
             // Never leave the card on the fix just written: a key press now would apply the next one.
             if let next = s.list.current, let anchor = anchors[next] {
@@ -75,13 +74,13 @@ extension ReviewController {
         // Apps that lay out late (Chromium) report the old positions for a moment: the underlines come back, and
         // the applied word flashes, once the field has settled.
         let applied = s.list.fixes[i].edit
-        relayout?.cancel()
+        runtime.relayout?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.refreshUnderlines()
             guard let s = self.session else { return }
             if s.list.fixes.indices.contains(i), s.list.fixes[i].status == .applied,
-               s.list.fixes[i].edit == applied, let r = self.fieldRange(markOf: i, in: s),
+               s.list.fixes[i].edit == applied, let r = self.underlines.fieldRange(markOf: i, in: s),
                let rects = s.snapshot.surface.lineRects(r, in: s.fieldText) {
                 self.overlay.flash(rects)
             }
@@ -95,7 +94,7 @@ extension ReviewController {
                 }
             }
         }
-        relayout = work
+        runtime.relayout = work
         // The write above is synchronous. Present the new state on the very next run-loop turn, with no fixed
         // visual delay. Surfaces whose layout settles late still need a short grace before measuring positions;
         // the text itself has already changed.
@@ -119,7 +118,7 @@ extension ReviewController {
         applying = true
         defer { applying = false }
         // Carried by paragraph: the fixes that are still pending go in (never a silent no-op).
-        if syncLive(), !(lastSyncCarried && (session?.list.pendingCount ?? 0) > 0) {
+        if syncLive(), !(runtime.lastSyncCarried && (session?.list.pendingCount ?? 0) > 0) {
             logDropped("apply all")
             return
         }
@@ -177,7 +176,7 @@ extension ReviewController {
                     stopped = true
                     break
                 }
-                if followDocument(&s) == .followed {
+                if writer.follow(&s) == .followed {
                     followed += 1
                     session = s
                     groups = grouped(s)
@@ -188,7 +187,7 @@ extension ReviewController {
             if KeyGuard.shared.stopRequested { stopped = true; break }
             KeyGuard.shared.touch()
             if follows, followed < 50 {
-                switch followDocument(&s) {
+                switch writer.follow(&s) {
                 case .same:
                     break
                 case .followed:
@@ -240,43 +239,12 @@ extension ReviewController {
         reviewDone()
     }
 
-    /// Apply all on a surface whose text follows the scroll: when the document no longer holds the review's text,
-    /// carries the list over to it by paragraph (`TextSurface.carry`) and returns true. False when nothing changed,
-    /// or when the change isn't one the surface can follow by paragraph (then the next write refuses, safely).
-    enum Follow { case same, followed, moved }
-
-    /// Apply all on a surface whose text follows the scroll, before each write. `followed`: the document moved and the
-    /// list was carried over by paragraph (`TextSurface.carry`). `moved`: the text moved but the surface can't match
-    /// fixes to it (a single field such as Obsidian's editor): Apply all must stop rather than write at old offsets.
-    func followDocument(_ s: inout ReviewSession) -> Follow {
-        guard let now = s.snapshot.surface.text(), now != s.list.text else { return .same }
-        var list = s.list
-        guard let remap = s.snapshot.surface.carry(&list, to: now) else {
-            // Nil also means one small change describes it (the same paragraphs with other text, or one paragraph
-            // more or fewer at an edge): the surface says whether Apply all may follow that like a live review does.
-            var small = s.list
-            guard s.snapshot.surface.followsSmallChangesInApplyAll,
-                  let change = TextChange.between(s.list.text, now), small.textEdited(change) != nil else { return .moved }
-            s.list = small
-            s.fieldText = now
-            Log.write("apply all: document changed at \(change.range.location) (\(change.delta >= 0 ? "+" : "")\(change.delta)), "
-                + "\(small.pendingCount) pending"
-                + (small.parkedCount > 0 ? ", \(small.parkedCount) waiting for their paragraph" : ""))
-            return .followed
-        }
-        s.list = list
-        s.fieldText = now
-        Log.write("apply all: document moved, \(remap.count) fix(es) kept, \(list.pendingCount) pending"
-            + (list.parkedCount > 0 ? ", \(list.parkedCount) waiting for their paragraph" : ""))
-        return .followed
-    }
-
     /// Takes the underlines off the screen before a write blocks the main thread: `suspend` keeps them for the
     /// redraw after it (a single fix), otherwise they're dropped (Apply all). The flush puts the change on screen
     /// now; without it the window would only update after the write.
     func hideUnderlinesNow(suspend: Bool) {
-        relayout?.cancel()
-        relayout = nil
+        runtime.relayout?.cancel()
+        runtime.relayout = nil
         if suspend { overlay.suspend() } else { overlay.hide() }
         CATransaction.flush()
     }
@@ -286,7 +254,7 @@ extension ReviewController {
         let e = s.list.fixes[index].edit
         guard writeEdit(e, in: &s) == .written else { return false }
         s.list.applyOne(at: index)
-        afterWrite(e, in: &s, recheck: false)
+        writer.record(e, in: &s)
         return true
     }
 
@@ -298,7 +266,7 @@ extension ReviewController {
         switch writeEdit(e, in: &s, mayLeaveUntouched: true) {
         case .written:
             s.list.applyGroup(g)
-            afterWrite(e, in: &s, recheck: false)
+            writer.record(e, in: &s)
             return .written
         case .skipped:
             return .skipped
@@ -308,86 +276,14 @@ extension ReviewController {
     }
 
 
-    /// After a write: the field value Grammar now expects.
-    func afterWrite(_ e: Edit, in s: inout ReviewSession, recheck: Bool) {
-        s.lastWrite = Date()
-        if s.live {
-            // The list is the truth; anything else in the field is diffed against it once the write settled.
-            // `basis` (the snapshot's text) is stale here: a document that moved its window since the check has
-            // ranges far past the snapshot's end, and patching it threw an Objective-C exception that AppKit
-            // swallowed, skipping every `defer` (the apply flag and the key guard stayed on, 2026-11-22).
-            s.basis = s.list.text
-            s.fieldText = s.list.text
-            surfaceHub?.noteOwnWrite(pid: s.snapshot.pid, element: s.snapshot.element,
-                                     surface: s.snapshot.surface, expectedText: s.fieldText)
-            if recheck { requestLiveCheck(s) }
-            return
-        }
-        let range = NSRange(location: s.scopeLocation + e.range.location, length: e.range.length)
-        if NSMaxRange(range) <= (s.basis as NSString).length {
-            s.basis = (s.basis as NSString).replacingCharacters(in: range, with: e.replacement)
-        }
-        // What the app now reports, so later edit checks compare against the real value.
-        if let now = s.snapshot.surface.text() {
-            s.fieldText = now
-        } else if NSMaxRange(range) <= (s.fieldText as NSString).length {
-            s.fieldText = (s.fieldText as NSString).replacingCharacters(in: range, with: e.replacement)
-        }
-        surfaceHub?.noteOwnWrite(pid: s.snapshot.pid, element: s.snapshot.element,
-                                 surface: s.snapshot.surface, expectedText: s.fieldText)
-    }
-
     /// Writes `e` (range relative to `s.list.text`) into the field. On failure ends the session with a message,
     /// or in a live review follows the field (the user typed meanwhile).
     func writeEdit(_ e: Edit, in s: inout ReviewSession, mayLeaveUntouched: Bool = false) -> GroupWrite {
-        KeyGuard.shared.touch()
         writing = true
-        defer { writing = false; KeyGuard.shared.touch() }
-        if !s.logged {
-            let app = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier ?? "pid \(s.snapshot.pid)"
-            Log.write("session: \(s.list.fixes.count) fix(es) in \(app)")
-            s.logged = true
-        }
-        let range = NSRange(location: s.scopeLocation + e.range.location, length: e.range.length)
-        var usedPaste = false
-        // A live review's list is the whole text; otherwise the ranges refer to the snapshot plus our writes.
-        let expected = s.live ? s.list.text : s.basis
-        // No whitespace at the ends of what is written: some apps trim it from a paste (Slack). Same text after.
-        let w = Edit(range: range, original: e.original, replacement: e.replacement).anchored(in: expected)
-        let outcome = s.snapshot.surface.replace(
-            pid: s.snapshot.pid,
-            range: w.range,
-            original: w.original,
-            replacement: w.replacement,
-            expected: expected,
-            pasteOnly: s.usedPaste,
-            beforeKeystroke: {
-                // The keystroke fallback must reach the field, not a Grammar panel. A panel that was up gets a
-                // moment to go; later writes of an apply find nothing up and don't wait.
-                usedPaste = true
-                KeyGuard.shared.touch()
-                if moveOnWatch != nil, popup.isVisible {
-                    Log.write("apply: the card hides for a paste write (this app takes pastes only); it pops back in")
-                }
-                let up = NSApp.windows.filter(\.isVisible)
-                popup.hide()
-                island.hide(animated: false)
-                overlay.hide()
-                messages.hideToasts()
-                SurfaceWriteCoordinator.waitUntilOffScreen(up.filter { !$0.isVisible }.map(\.windowNumber))
-            },
-            heartbeat: { KeyGuard.shared.touch() }
-        )
-        s.usedPaste = s.usedPaste || usedPaste
+        defer { writing = false }
+        let outcome = writer.write(e, in: &s, hidePanels: hidePanelsForPaste)
         if outcome.isWritten { return .written }
-        // Apply all on a surface that skips what the app won't select: the paragraph is proven as it was and still
-        // focused, so the session goes on (the caller skips the group).
-        if mayLeaveUntouched, s.snapshot.surface.skipsUntouchedFailuresInApplyAll,
-           outcome.isUntouchedSelectionFailure,
-           // Quotes folded: earlier writes of this apply may have been curled by the app (Slack).
-           let now = s.snapshot.surface.text(), QuoteFolding.fold(now) == QuoteFolding.fold(expected) {
-            return .skipped
-        }
+        if mayLeaveUntouched, writer.leftUntouched(outcome, in: s) { return .skipped }
         // Live review: the user typed meanwhile, so the original wasn't there. Follow the field instead.
         if s.live {
             session = s
@@ -410,5 +306,19 @@ extension ReviewController {
             : String(localized: "Details: menu › Show Grammar Log")
         messages.toast(.error, title, detail: detail, near: frame)
         return .failed
+    }
+
+    /// The keystroke fallback must reach the field, not a Grammar panel: takes them down and returns the windows that
+    /// were up. Later writes of an apply find nothing up and don't wait.
+    private func hidePanelsForPaste() -> [Int] {
+        if continuation.isMovingOn, popup.isVisible {
+            Log.write("apply: the card hides for a paste write (this app takes pastes only); it pops back in")
+        }
+        let up = NSApp.windows.filter(\.isVisible)
+        popup.hide()
+        island.hide(animated: false)
+        overlay.hide()
+        messages.hideToasts()
+        return up.filter { !$0.isVisible }.map(\.windowNumber)
     }
 }

@@ -107,7 +107,7 @@ enum WebKitParagraphBreaks {
         return collapsed
     }
 
-    /// Safari or Safari Technology Preview, version 27 or later (Technology Preview always counts).
+    /// `AppQuirks.isSafari27OrLater`, asked once per process.
     private static func isSafari27OrLater(_ pid: pid_t) -> Bool {
         lock.lock()
         if let known = appVersions[pid] {
@@ -115,16 +115,7 @@ enum WebKitParagraphBreaks {
             return known
         }
         lock.unlock()
-        var result = false
-        if let app = NSRunningApplication(processIdentifier: pid), let id = app.bundleIdentifier {
-            if id == "com.apple.SafariTechnologyPreview" {
-                result = true
-            } else if id == "com.apple.Safari", let url = app.bundleURL,
-                      let v = Bundle(url: url)?.infoDictionary?["CFBundleShortVersionString"] as? String,
-                      let major = Int(v.split(separator: ".").first ?? "") {
-                result = major >= 27
-            }
-        }
+        let result = AppQuirks.isSafari27OrLater(pid: pid)
         lock.lock()
         appVersions[pid] = result
         lock.unlock()

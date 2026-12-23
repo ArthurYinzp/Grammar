@@ -116,7 +116,7 @@ extension FixList {
         for a in ordered {
             var e = a.edit
             if !same {
-                guard let r = AdvancedCheck.uniqueRange(of: a.edit.original, in: ns) else { continue }
+                guard let r = QuoteLocator.uniqueRange(of: a.edit.original, in: ns) else { continue }
                 e.range = r
                 e.original = ns.substring(with: r)
             }

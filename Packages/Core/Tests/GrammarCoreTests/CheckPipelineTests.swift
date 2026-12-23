@@ -16,16 +16,16 @@ final class FakeCorrector: Corrector, @unchecked Sendable {
 
     var calls: [String] { lock.withLock { _calls } }
 
-    func correct(_ text: String, system: String) async throws -> LLMClient.Reply {
+    func correct(_ text: String, system: String) async throws -> ModelReply {
         lock.withLock { _calls.append(text) }
-        if failFatally { throw LLMClient.Failure(message: "bad key", fatal: true) }
+        if failFatally { throw ModelFailure(message: "bad key", fatal: true) }
         if delay > .zero { try await Task.sleep(for: delay) }
         if let g = garbageIfContains, text.contains(g) {
-            return LLMClient.Reply(text: "Sure! Here is a completely different answer to your question.", truncated: false)
+            return ModelReply(text: "Sure! Here is a completely different answer to your question.", truncated: false)
         }
         var out = text
         for (a, b) in fixes { out = out.replacingOccurrences(of: a, with: b) }
-        return LLMClient.Reply(text: out, truncated: false)
+        return ModelReply(text: out, truncated: false)
     }
 }
 
@@ -46,8 +46,6 @@ private let fixes = [("We was", "We were"), ("tomorow", "tomorrow"), ("dont", "d
         let text = "I will went home tomorrow"
         let pipeline = try await CheckPipeline(client: FakeCorrector([])).check(text)
         #expect(Diff.apply(pipeline.edits, to: text) == "I will go home tomorrow")
-        let engine = try await ProofreadEngine(client: FakeCorrector([])).check(text)
-        #expect(Diff.apply(engine.edits, to: text) == "I will go home tomorrow")
     }
 
     @Test func stillProtectsCodeTokens() async throws {
@@ -62,20 +60,22 @@ private let fixes = [("We was", "We were"), ("tomorow", "tomorrow"), ("dont", "d
 
     @Test func sentencesCoverParagraph() {
         let ns = text as NSString
-        let paras = ProofreadEngine.chunks(of: text)
-        let s = CheckPipeline.sentences(in: ns, range: paras[0]).map { ns.substring(with: $0) }
+        let paras = ParagraphSplitter.paragraphs(in: text)
+        let s = SentenceSplitter.sentences(in: ns, range: paras[0]).map { ns.substring(with: $0) }
         #expect(s == ["Hi team.", "We was able to move most services.", "See you tomorow."])
     }
 
-    @Test func coldCacheMatchesEngine() async throws {
+    @Test func coldCacheSendsWholeParagraphs() async throws {
         let fake = FakeCorrector(fixes)
         let pipe = CheckPipeline(client: fake)
         let r = try await pipe.check(text)
-        let engine = try await ProofreadEngine(client: FakeCorrector(fixes)).check(text)
-        #expect(r.edits == engine.edits)
+        #expect(r.edits == [Edit(range: NSRange(location: 12, length: 3), original: "was", replacement: "were"),
+                            Edit(range: NSRange(location: 52, length: 7), original: "tomorow", replacement: "tomorrow"),
+                            Edit(range: NSRange(location: 64, length: 4), original: "dont", replacement: "don't"),
+                            Edit(range: NSRange(location: 74, length: 3), original: "teh", replacement: "the")])
         #expect(r.complete && r.requests == 2)
         // With an empty cache each paragraph goes as one request, as in the hotkey check.
-        #expect(fake.calls == ProofreadEngine.chunks(of: text).map { (text as NSString).substring(with: $0) })
+        #expect(fake.calls == ParagraphSplitter.paragraphs(in: text).map { (text as NSString).substring(with: $0) })
         #expect(Diff.apply(r.edits, to: text)
                 == "Hi team. We were able to move most services. See you tomorrow.\n\nI don't know the answer yet. Ask me later.")
     }
@@ -200,7 +200,7 @@ private let fixes = [("We was", "We were"), ("tomorow", "tomorrow"), ("dont", "d
     @Test func fatalErrorStopsTheCheck() async {
         let fake = FakeCorrector(fixes)
         fake.failFatally = true
-        await #expect(throws: LLMClient.Failure.self) { try await CheckPipeline(client: fake).check(text) }
+        await #expect(throws: ModelFailure.self) { try await CheckPipeline(client: fake).check(text) }
     }
 
     @Test func cacheEvictsLeastRecentlyUsed() {
@@ -285,15 +285,15 @@ private let fixes = [("We was", "We were"), ("tomorow", "tomorrow"), ("dont", "d
 
     @Test func wordBeingTypedRange() {
         let ns = "Hi teh wor" as NSString
-        #expect(CheckPipeline.wordBeingTyped(in: ns, caret: 10) == NSRange(location: 7, length: 3))
-        #expect(CheckPipeline.wordBeingTyped(in: ns, caret: 6) == NSRange(location: 3, length: 3))
-        #expect(CheckPipeline.wordBeingTyped(in: ns, caret: 5) == nil)  // inside "teh"
-        #expect(CheckPipeline.wordBeingTyped(in: ns, caret: 7) == nil)  // after a space
-        #expect(CheckPipeline.wordBeingTyped(in: ns, caret: 0) == nil)
+        #expect(SentenceSplitter.wordBeingTyped(in: ns, caret: 10) == NSRange(location: 7, length: 3))
+        #expect(SentenceSplitter.wordBeingTyped(in: ns, caret: 6) == NSRange(location: 3, length: 3))
+        #expect(SentenceSplitter.wordBeingTyped(in: ns, caret: 5) == nil)  // inside "teh"
+        #expect(SentenceSplitter.wordBeingTyped(in: ns, caret: 7) == nil)  // after a space
+        #expect(SentenceSplitter.wordBeingTyped(in: ns, caret: 0) == nil)
     }
 
     @Test func keepingSentenceEnd() {
-        let keep = CheckPipeline.keepingSentenceEnd
+        let keep = SentenceSplitter.keepingSentenceEnd
         // Dropped period, next sentence as written: put back.
         #expect(keep("Reply with your product.", "Reply with your product", "Like it.", "Like it.") == "Reply with your product.")
         #expect(keep("Is it yours?", "Is it yours", "Send it.", "Send it.") == "Is it yours?")
@@ -417,7 +417,7 @@ final class ConcurrencyProbe: Corrector, @unchecked Sendable {
 
     init(_ inner: FakeCorrector) { self.inner = inner }
 
-    func correct(_ text: String, system: String) async throws -> LLMClient.Reply {
+    func correct(_ text: String, system: String) async throws -> ModelReply {
         lock.withLock { now += 1; peak = max(peak, now) }
         defer { lock.withLock { now -= 1 } }
         try await Task.sleep(for: .milliseconds(20))
@@ -551,13 +551,13 @@ final class PartialLog: @unchecked Sendable {
         #expect(fake.calls.isEmpty && r.edits.isEmpty && r.protectedChunks == r.totalChunks && r.totalChunks == 8)
     }
 
-    @Test func engineProtectsBlocksToo() async throws {
+    @Test func proseAroundABlockIsStillChecked() async throws {
         let fake = FakeCorrector(fixes)
-        let r = try await ProofreadEngine(client: fake).check(Self.text)
+        let r = try await CheckPipeline(client: fake).check(Self.text)
         #expect(fake.calls == [Self.prose, "We was late tomorow."])
         let codeRange = (Self.text as NSString).range(of: Self.code)
         #expect(r.edits.allSatisfy { NSIntersectionRange($0.range, codeRange).length == 0 })
-        let sel = try await ProofreadEngine(client: FakeCorrector(fixes)).check(Self.code, protectBlocks: false)
+        let sel = try await CheckPipeline(client: FakeCorrector(fixes)).check(Self.code, scope: .init(maxLength: .max, protectBlocks: false))
         #expect(sel.skippedChunks == 0)
     }
 

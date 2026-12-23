@@ -1,11 +1,10 @@
 import Foundation
 
-/// Checking as you type (Milestone B, PLAN.md §2 "Check Pipeline"): the same check as `ProofreadEngine`,
-/// but with a sentence cache, so after a typing pause only the sentences that changed go to the model.
+/// The base check of a text with a model: what is sent, in which order, and what comes back as edits. A sentence cache
+/// keeps checking as you type cheap: after a typing pause only the sentences that changed go to the model.
 ///
 /// - The request unit is a run of sentences next to each other that aren't in the cache. With an empty
-///   cache that's the whole paragraph, so the first check sends exactly what `ProofreadEngine.check` sends
-///   and returns the same edits. After an edit inside one sentence, only that sentence is sent.
+///   cache that's the whole paragraph. After an edit inside one sentence, only that sentence is sent.
 /// - The cache maps sentence text (plus the English variant, which picks the prompt) to the model's
 ///   corrected text after `PostFilter.judge`. The settings' edit filters (`EditFilter`: level, casual,
 ///   protect) run on every check, so changing them needs no new request.
@@ -14,14 +13,15 @@ import Foundation
 /// - The cursor's paragraph goes first, then the others by distance from the cursor; `Scope.visible`
 ///   and `Scope.maxLength` limit what one pass looks at.
 /// - Text that isn't English (`CheckOptions.skips`) is never sent: such a paragraph is skipped, and such a
-///   sentence inside another paragraph splits the request around it, as in `ProofreadEngine`.
+///   sentence inside another paragraph splits the request around it.
 ///
 /// One pipeline per model: `setClient(_:)` clears the cache. The cache holds the user's text in memory
 /// only; it is never written anywhere.
 public actor CheckPipeline {
     public private(set) var client: any Corrector
     public private(set) var options: CheckOptions
-    /// Paragraphs longer than this (UTF-16 units) are skipped, as in `ProofreadEngine`.
+    /// Paragraphs longer than this (UTF-16 units) are skipped. With the output cap (`LLMClient.maxTokens`) and the
+    /// ~200-token prompt this stays inside an 8192-token context.
     public var maxChunkLength = 3000
     /// Most sentence results kept; the least recently used quarter goes when it's full.
     public var cacheCapacity = 4000
@@ -38,10 +38,6 @@ public actor CheckPipeline {
     /// Worst-case token budget across concurrent in-flight requests (`tokenCost`). A single request always runs.
     public private(set) var tokenBudget = 8192
 
-    /// Worst-case tokens of one request: the ~200-token prompt and wrapper, the text, and a reply as long as
-    /// `LLMClient.maxTokens` allows, counting one token per UTF-16 unit (dense scripts come close: 1.08 per
-    /// character measured for Chinese).
-    static func tokenCost(_ span: String) -> Int { 2 * span.utf16.count + 300 }
 
     private var cache = Cache()
     /// Blanked sentence or paragraph text → English, foreign or unsure. Same cost as the gate's recognizer call.
@@ -97,60 +93,11 @@ public actor CheckPipeline {
         return found
     }
 
+    public typealias Scope = CheckScope
+    public typealias Result = CheckResult
+
     /// Sentence results in the cache (for tests and the debug menu).
     public var cachedCount: Int { cache.count }
-
-    public struct Scope: Sendable, Equatable {
-        /// The caret (UTF-16). Its paragraph is checked first, and within it the run of changed sentences
-        /// around the caret.
-        public var cursor: Int?
-        /// Only paragraphs touching this range (plus the cursor's) are checked; nil checks all of them.
-        public var visible: NSRange?
-        /// Most text (UTF-16) one pass looks at, counted by whole paragraphs in check order. The cursor's
-        /// paragraph is always included.
-        public var maxLength: Int
-        /// The check follows typing: a word the caret sits right after may still be half typed ("Li" on the
-        /// way to "Like"), so no fix touches it (`wordBeingTyped`). Off for ⌃⌥G and focus checks.
-        public var typing: Bool
-        /// Runs of code lines in the text are protected (`CodeDetector.blocks`). Off for a selection: what the
-        /// user selected is checked as it is.
-        public var protectBlocks: Bool
-
-        public init(cursor: Int? = nil, visible: NSRange? = nil, maxLength: Int = 20_000, typing: Bool = false,
-                    protectBlocks: Bool = true) {
-            self.protectBlocks = protectBlocks
-            self.cursor = cursor
-            self.visible = visible
-            self.maxLength = maxLength
-            self.typing = typing
-        }
-    }
-
-    public struct Result: Sendable, Equatable {
-        /// Edits relative to the checked text, in text order.
-        public var edits: [Edit]
-        /// Paragraphs with a part whose model reply was unusable: too different, cut off, or a server error.
-        /// Includes rejections remembered from earlier passes. That part gets no fixes; the rest still does.
-        public var rejectedChunks: Int
-        /// Paragraphs too long to check.
-        public var skippedChunks: Int
-        /// Paragraphs not sent because their language isn't checked (`CheckOptions.skips`). Such a sentence inside an
-        /// English paragraph isn't counted.
-        public var foreignChunks: Int = 0
-        /// Paragraphs not sent because protected text (code, links) covers all of them.
-        public var protectedChunks: Int = 0
-        /// Paragraphs left out by `Scope.visible` or `Scope.maxLength`.
-        public var deferredChunks: Int
-        /// Model requests made in this pass (0 when everything came from the cache).
-        public var requests: Int
-        /// False for the partial results passed to `partial` while the pass is still running.
-        public var complete: Bool
-        /// The paragraphs (trimmed, as `ProofreadEngine.chunks`) this result speaks for, so far: inside them
-        /// `edits` is the whole answer; outside them the result says nothing (`FixList.reconcile`).
-        public var covered: [NSRange]
-        /// Paragraphs the pass will check in all (for "Checking paragraph n of N").
-        public var totalChunks: Int
-    }
 
     /// Checks `text`. `control` lets a `CheckScheduler` stop the pass between requests (it throws
     /// `CancellationError` then). `partial` gets the edits found so far after each paragraph.
@@ -159,266 +106,187 @@ public actor CheckPipeline {
                       client overrideClient: (any Corrector)? = nil, control: PassControl? = nil,
                       partial: (@Sendable (Result) -> Void)? = nil) async throws -> Result {
         // Settings for the whole pass, even if they change while it waits on the model.
-        let options = overrideOptions ?? self.options, client = overrideClient ?? self.client
-        let system = Prompt.system(for: options)
-        let ns = text as NSString
-        let paragraphs = ProofreadEngine.chunks(of: text)
-        // Code blocks come from the whole text, graded once (this runs off the main thread: no scan cap).
-        let blocks = options.protectTokens && scope.protectBlocks ? CodeDetector.blocks(in: text) : []
-        // One scan for both: the protected ranges, and the same without non-Latin words for blanking.
-        let tokens = ProtectedTokens.rangesWithAndWithoutWords(in: text, extra: blocks)
-        let protected = options.protectTokens ? tokens.all : []
-        let blanked = LanguageGate.blanked(text, ranges: tokens.withoutWords)
-        // The field's main language, for paragraphs too short to tell (`LanguageDetector.fieldLanguage`); found once
-        // per pass, only when a paragraph needs it.
-        var field: TextLanguage?
-        func fieldLanguage() -> TextLanguage {
-            if let f = field { return f }
-            let f = LanguageDetector.fieldLanguage(paragraphs: paragraphs, sentences: { Self.sentences(in: ns, range: $0) },
-                                                   blanked: blanked, detect: { detect($0) })
-            field = f
-            return f
-        }
-        let selected = Self.order(paragraphs, scope: scope)
-
-        var found: [Int: [Edit]] = [:]  // paragraph index → edits (absolute)
-        var rejected = 0, skipped = 0, foreignChunks = 0, protectedChunks = 0, requests = 0
-        var covered: [NSRange] = []
-        func result(complete: Bool) -> Result {
-            let edits = found.keys.sorted().flatMap { found[$0]! }
-            return Result(edits: edits, rejectedChunks: rejected, skippedChunks: skipped, foreignChunks: foreignChunks,
-                          protectedChunks: protectedChunks, deferredChunks: paragraphs.count - selected.count,
-                          requests: requests, complete: complete,
-                          covered: covered.sorted { $0.location < $1.location }, totalChunks: selected.count)
-        }
-
-        /// What paragraph `p` sends to the model now (nil when it sends nothing: too long, code, not English).
-        struct Plan {
-            var sentences: [NSRange]
-            var foreign: Set<Int>
-        }
-        var planCache: [Int: Plan?] = [:]
-        func plan(_ p: Int) -> Plan? {
-            if let cached = planCache[p] { return cached }
-            let pr = paragraphs[p]
-            guard pr.length <= maxChunkLength, !ProtectedTokens.covers(protected, pr) else {
-                planCache[p] = .some(nil)
-                return nil
-            }
-            let sentences = Self.sentences(in: ns, range: pr)
-            let languages = LanguageDetector.sentenceLanguages(paragraph: pr, sentences: sentences, blanked: blanked,
-                                                               detect: { detect($0) }, field: fieldLanguage,
-                                                               leansEnglish: { leansEnglish($0) })
-            // Clearly non-English sentences — and pure/mostly-Chinese translation-only sentences that have no
-            // English to proofread — are never sent to the base English corrector and get no local edits.
-            let foreign = Set(languages.indices.filter { i in
-                if options.skips(languages[i]) { return true }
-                let s = ns.substring(with: sentences[i])
-                return ScriptChecks.isTranslationCandidate(s) && !ScriptChecks.isEnglish(s)
-            })
-            let computed: Plan? = foreign.count == sentences.count ? nil : Plan(sentences: sentences, foreign: foreign)
-            planCache[p] = .some(computed)
-            return computed
-        }
-        func units(_ plan: Plan) -> [Unit] {
-            resolve(plan.sentences, ns: ns, prompt: options.prompt).map { u in
-                guard u.entry == nil, plan.foreign.contains(u.sentences.lowerBound) else { return u }
-                return Unit(sentences: u.sentences, entry: .corrected(ns.substring(with: plan.sentences[u.sentences.lowerBound])))
-            }
-        }
-        // Requests started ahead, by paragraph: each is used (its reply cached) when its paragraph's turn comes.
-        struct Ahead {
-            var span: String
-            var spanRange: NSRange
-            var run: ClosedRange<Int>
-            var task: Task<LLMClient.Reply, Error>
-        }
-        var ahead: [Int: [Ahead]] = [:]
-        var aheadCount = 0
-        var aheadCost = 0
-        let budget = tokenBudget
-        var nextAhead = 0  // position in `selected` to look ahead from
-        let lanes = maxConcurrentRequests
-        defer { for list in ahead.values { for a in list { a.task.cancel() } } }
-        /// Starts the requests of the paragraphs after position `pos`, planned against the cache as it is now,
-        /// until `lanes` are busy (the request awaited counts as one).
-        /// `awaiting`: the token cost of the request being awaited.
-        func fillAhead(from pos: Int, awaiting: Int) {
-            guard lanes > 1, control?.isStopped != true else { return }
-            var k = max(nextAhead, pos + 1)
-            var full = false
-            while !full, k < selected.count, aheadCount < lanes - 1 {
-                let p = selected[k]
-                guard ahead[p] == nil, let pl = plan(p) else { k += 1; continue }
-                let runs = Self.missingRuns(units(pl), sentences: pl.sentences, cursor: scope.cursor)
-                var list: [Ahead] = []
-                for run in runs {
-                    let r = NSUnionRange(pl.sentences[run.lowerBound], pl.sentences[run.upperBound])
-                    let span = ns.substring(with: r)
-                    let cost = Self.tokenCost(span)
-                    guard aheadCount + list.count < lanes - 1, awaiting + aheadCost + cost <= budget else { full = true; break }
-                    aheadCost += cost
-                    list.append(Ahead(span: span, spanRange: r, run: run,
-                                      task: Task { try await client.correct(span, system: system) }))
-                }
-                // A paragraph that got none of its requests is looked at again next time.
-                if list.isEmpty, full { break }
-                aheadCount += list.count
-                ahead[p] = list
-                k += 1
-            }
-            nextAhead = k
-        }
-        /// Awaits `task` for `span`; nil when the request failed for this text only (not cached, no fixes).
-        func reply(_ span: String, _ task: Task<LLMClient.Reply, Error>) async throws -> LLMClient.Reply? {
-            control?.setInFlight(span)
-            defer { control?.setInFlight(nil) }
-            requests += 1
-            do {
-                let r = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
-                return r.truncated ? nil : r
-            } catch let e as LLMClient.Failure {
-                if e.fatal { throw e }
-                return nil
-            }
-        }
-
-        for (pos, p) in selected.enumerated() {
-            let pr = paragraphs[p]
-            if pr.length > maxChunkLength { skipped += 1; covered.append(pr); continue }
-            // A paragraph inside a code block: nothing the model may change.
-            if ProtectedTokens.covers(protected, pr) { protectedChunks += 1; covered.append(pr); continue }
-            // Sentences that aren't English: never sent, never cached, and no edits inside them.
-            guard let pl = plan(p) else {
-                foreignChunks += 1
-                covered.append(pr)
+        let pass = CheckPass(text, options: overrideOptions ?? options, client: overrideClient ?? client, scope: scope,
+                             control: control, lanes: maxConcurrentRequests, tokenBudget: tokenBudget)
+        defer { pass.ahead.cancelAll() }
+        for position in pass.selected.indices {
+            let p = pass.selected[position], paragraph = pass.paragraphs[p]
+            if paragraph.length > maxChunkLength {
+                pass.skipped += 1
+            } else if ProtectedTokens.covers(pass.protected, paragraph) {
+                // A paragraph inside a code block: nothing the model may change.
+                pass.protectedChunks += 1
+            } else if let plan = plan(p, in: pass) {
+                let failed = try await request(p, plan, at: position, in: pass)
+                collectEdits(p, plan, failed: failed, in: pass)
+                // Only mark a paragraph covered when no sentence request failed transiently; otherwise a transient
+                // error would wipe previously valid pending fixes in this paragraph during `FixList.reconcile`.
+                if failed.isEmpty { pass.covered.append(paragraph) }
+                partial?(pass.result(complete: false))
                 continue
+            } else {
+                pass.foreignChunks += 1
             }
-            let sentences = pl.sentences, foreign = pl.foreign
-            func resolveUnits() -> [Unit] { units(pl) }
-            var failed = Set<Int>()  // sentence indices whose request failed in this pass (not cached)
-
-            var asked = false
-            // Taken one at a time, so a stop or a fatal error leaves the rest in `ahead` for the defer to cancel.
-            while let a = ahead[p]?.first {
-                ahead[p]!.removeFirst()
-                aheadCount -= 1
-                aheadCost -= Self.tokenCost(a.span)
-                if control?.isStopped == true { a.task.cancel(); throw CancellationError() }
-                fillAhead(from: pos, awaiting: Self.tokenCost(a.span))
-                asked = true
-                guard let r = try await reply(a.span, a.task) else { failed.formUnion(a.run); continue }
-                store(PostFilter.judge(input: a.span, rawOutput: r.text),
-                      span: a.spanRange, run: a.run,
-                      sentences: sentences, ns: ns, prompt: options.prompt)
-            }
-            var units = resolveUnits()
-            for run in Self.missingRuns(units, sentences: sentences, cursor: scope.cursor)
-            where failed.isDisjoint(with: run) {
-                if control?.isStopped == true { throw CancellationError() }
-                try Task.checkCancellation()
-                let spanRange = NSUnionRange(sentences[run.lowerBound], sentences[run.upperBound])
-                let span = ns.substring(with: spanRange)
-                let task = Task { try await client.correct(span, system: system) }
-                fillAhead(from: pos, awaiting: Self.tokenCost(span))
-                asked = true
-                guard let r = try await reply(span, task) else { failed.formUnion(run); continue }
-                store(PostFilter.judge(input: span, rawOutput: r.text),
-                      span: spanRange, run: run,
-                      sentences: sentences, ns: ns, prompt: options.prompt)
-            }
-            if asked { units = resolveUnits() }
-
-            // The paragraph as the model would have it: cached corrections, everything else as written.
-            var corrected = ""
-            var pos = pr.location
-            var unusable = false
-            // Each unit's text as written and as it goes into `corrected` (as written unless corrected).
-            let unitRanges = units.map { NSUnionRange(sentences[$0.sentences.lowerBound], sentences[$0.sentences.upperBound]) }
-            let written = unitRanges.map { ns.substring(with: $0) }
-            let fixed = units.indices.map { i -> String in
-                if case .corrected(let t)? = units[i].entry { return t }
-                return written[i]
-            }
-            for (i, u) in units.enumerated() {
-                let r = unitRanges[i]
-                corrected += ns.substring(with: NSRange(location: pos, length: r.location - pos))
-                switch u.entry {
-                case .corrected(let t)?:
-                    corrected += i + 1 < units.count
-                        ? Self.keepingSentenceEnd(written[i], t, nextWritten: written[i + 1], nextFixed: fixed[i + 1])
-                        : t
-                case .rejected?: unusable = true; corrected += ns.substring(with: r)
-                case nil:
-                    if !failed.isDisjoint(with: u.sentences) { unusable = true }
-                    corrected += ns.substring(with: r)
-                }
-                pos = NSMaxRange(r)
-            }
-            corrected += ns.substring(with: NSRange(location: pos, length: NSMaxRange(pr) - pos))
-            if unusable { rejected += 1 }
-            let chunk = ns.substring(with: pr)
-            // The model's answer is cached before these rules; apply them to the assembled paragraph so they
-            // still catch an obvious error when the model returned the text unchanged or failed for this chunk.
-            let ruled = GrammarRules.apply(to: corrected)
-            if ruled != chunk {
-                let foreignRanges = foreign.sorted().map {
-                    NSRange(location: sentences[$0].location - pr.location, length: sentences[$0].length)
-                }
-                let typed = scope.typing ? scope.cursor.flatMap { Self.wordBeingTyped(in: ns, caret: $0) } : nil
-                found[p] = ProofreadEngine.edits(chunk: chunk, corrected: ruled, options: options,
-                                                 protected: ProtectedTokens.clip(protected, to: pr),
-                                                 foreign: foreignRanges, applyRules: false)
-                    .map { var e = $0; e.range.location += pr.location; return e }
-                    .filter { e in typed.map { !Self.touchesWord(e.range, $0) } ?? true }
-            }
-            // Only mark a paragraph covered when no sentence request failed transiently; otherwise a transient error
-            // would wipe previously valid pending fixes in this paragraph during `FixList.reconcile`.
-            if failed.isEmpty { covered.append(pr) }
-            partial?(result(complete: false))
+            pass.covered.append(paragraph)
         }
-        return result(complete: true)
+        return pass.result(complete: true)
+    }
+
+    // MARK: One pass
+
+    /// What paragraph `p` sends to the model; nil when it sends nothing: too long, code, not English.
+    private func plan(_ p: Int, in pass: CheckPass) -> CheckPass.Plan? {
+        if let known = pass.plans[p] { return known }
+        let plan = makePlan(pass.paragraphs[p], in: pass)
+        pass.plans[p] = .some(plan)
+        return plan
+    }
+
+    private func makePlan(_ paragraph: NSRange, in pass: CheckPass) -> CheckPass.Plan? {
+        guard paragraph.length <= maxChunkLength, !ProtectedTokens.covers(pass.protected, paragraph) else { return nil }
+        let sentences = SentenceSplitter.sentences(in: pass.ns, range: paragraph)
+        let languages = LanguageDetector.sentenceLanguages(
+            paragraph: paragraph, sentences: sentences, blanked: pass.blanked, detect: { detect($0) },
+            field: { fieldLanguage(in: pass) }, leansEnglish: { leansEnglish($0) })
+        // Clearly non-English sentences — and pure/mostly-Chinese translation-only sentences that have no
+        // English to proofread — are never sent to the base English corrector and get no local edits.
+        let foreign = Set(languages.indices.filter { i in
+            if pass.options.skips(languages[i]) { return true }
+            let s = pass.ns.substring(with: sentences[i])
+            return ScriptChecks.isTranslationCandidate(s) && !ScriptChecks.isEnglish(s)
+        })
+        return foreign.count == sentences.count ? nil : CheckPass.Plan(sentences: sentences, foreign: foreign)
+    }
+
+    /// The field's main language, for paragraphs too short to tell (`LanguageDetector.fieldLanguage`); found once per
+    /// pass, only when a paragraph needs it.
+    private func fieldLanguage(in pass: CheckPass) -> TextLanguage {
+        if let known = pass.fieldLanguage { return known }
+        let found = LanguageDetector.fieldLanguage(
+            paragraphs: pass.paragraphs, sentences: { SentenceSplitter.sentences(in: pass.ns, range: $0) },
+            blanked: pass.blanked, detect: { detect($0) })
+        pass.fieldLanguage = found
+        return found
+    }
+
+    /// The paragraph's units against the cache as it is now; sentences that aren't English stand as written.
+    private func units(_ plan: CheckPass.Plan, in pass: CheckPass) -> [Unit] {
+        resolve(plan.sentences, ns: pass.ns, prompt: pass.options.prompt).map { u in
+            guard u.entry == nil, plan.foreign.contains(u.sentences.lowerBound) else { return u }
+            return Unit(sentences: u.sentences,
+                        entry: .corrected(pass.ns.substring(with: plan.sentences[u.sentences.lowerBound])))
+        }
+    }
+
+    /// Sends what the cache doesn't have for paragraph `p` (first the requests started ahead) and caches the replies.
+    /// Returns the sentences whose request failed for this text only: not cached, no fixes.
+    private func request(_ p: Int, _ plan: CheckPass.Plan, at position: Int, in pass: CheckPass) async throws -> Set<Int> {
+        var failed = Set<Int>()
+        func take(_ r: CheckPass.Request) async throws {
+            fillAhead(from: position, awaiting: r.cost, in: pass)
+            guard let reply = try await pass.reply(to: r) else { failed.formUnion(r.run); return }
+            store(PostFilter.judge(input: r.span, rawOutput: reply.text), span: r.range, run: r.run,
+                  sentences: plan.sentences, ns: pass.ns, prompt: pass.options.prompt)
+        }
+        // Taken one at a time, so a stop or a fatal error leaves the rest in `ahead`, which the end of the pass cancels.
+        while let r = pass.ahead.next(for: p) {
+            if pass.isStopped { r.task.cancel(); throw CancellationError() }
+            try await take(r)
+        }
+        for run in Self.missingRuns(units(plan, in: pass), sentences: plan.sentences, cursor: pass.scope.cursor)
+        where failed.isDisjoint(with: run) {
+            if pass.isStopped { throw CancellationError() }
+            try Task.checkCancellation()
+            try await take(pass.start(run, of: plan))
+        }
+        return failed
+    }
+
+    /// Starts the requests of the paragraphs after `position`, planned against the cache as it is now, until the lanes
+    /// are busy (the request awaited counts as one). `awaiting`: the token cost of the request being awaited.
+    private func fillAhead(from position: Int, awaiting: Int, in pass: CheckPass) {
+        guard pass.ahead.lanes > 1, !pass.isStopped else { return }
+        var k = max(pass.ahead.position, position + 1)
+        var full = false
+        while !full, k < pass.selected.count, pass.ahead.count < pass.ahead.lanes - 1 {
+            let p = pass.selected[k]
+            guard !pass.ahead.has(p), let plan = plan(p, in: pass) else { k += 1; continue }
+            var list: [CheckPass.Request] = []
+            for run in Self.missingRuns(units(plan, in: pass), sentences: plan.sentences, cursor: pass.scope.cursor) {
+                let cost = CheckPass.tokenCost(pass.span(run, of: plan).text)
+                guard pass.ahead.count + list.count < pass.ahead.lanes - 1,
+                      awaiting + pass.ahead.cost + list.map(\.cost).reduce(0, +) + cost <= pass.ahead.tokenBudget
+                else { full = true; break }
+                list.append(pass.start(run, of: plan))
+            }
+            // A paragraph that got none of its requests is looked at again next time.
+            if list.isEmpty, full { break }
+            pass.ahead.add(list, for: p)
+            k += 1
+        }
+        pass.ahead.position = k
+    }
+
+    /// Puts paragraph `p` together from the cached replies and keeps its edits in `pass`.
+    private func collectEdits(_ p: Int, _ plan: CheckPass.Plan, failed: Set<Int>, in pass: CheckPass) {
+        let ns = pass.ns, paragraph = pass.paragraphs[p]
+        let (corrected, unusable) = Self.assemble(paragraph, units: units(plan, in: pass), sentences: plan.sentences,
+                                                  failed: failed, ns: ns)
+        if unusable { pass.rejected += 1 }
+        let chunk = ns.substring(with: paragraph)
+        // The model's answer is cached before these rules; apply them to the assembled paragraph so they
+        // still catch an obvious error when the model returned the text unchanged or failed for this chunk.
+        let ruled = GrammarRules.apply(to: corrected)
+        guard ruled != chunk else { return }
+        let foreign = plan.foreign.sorted().map {
+            NSRange(location: plan.sentences[$0].location - paragraph.location, length: plan.sentences[$0].length)
+        }
+        let typed = pass.scope.typing ? pass.scope.cursor.flatMap { SentenceSplitter.wordBeingTyped(in: ns, caret: $0) } : nil
+        pass.found[p] = ProofreadEngine.edits(chunk: chunk, corrected: ruled, options: pass.options,
+                                              protected: ProtectedTokens.clip(pass.protected, to: paragraph),
+                                              foreign: foreign, applyRules: false)
+            .map { var e = $0; e.range.location += paragraph.location; return e }
+            .filter { e in typed.map { !SentenceSplitter.touchesWord(e.range, $0) } ?? true }
+    }
+
+    /// The paragraph as the model would have it: cached corrections, everything else as written. `unusable`: a part's
+    /// reply was rejected or its request failed.
+    private static func assemble(_ paragraph: NSRange, units: [Unit], sentences: [NSRange], failed: Set<Int>,
+                                 ns: NSString) -> (text: String, unusable: Bool) {
+        var corrected = ""
+        var pos = paragraph.location
+        var unusable = false
+        // Each unit's text as written and as it goes into `corrected` (as written unless corrected).
+        let unitRanges = units.map { NSUnionRange(sentences[$0.sentences.lowerBound], sentences[$0.sentences.upperBound]) }
+        let written = unitRanges.map { ns.substring(with: $0) }
+        let fixed = units.indices.map { i -> String in
+            if case .corrected(let t)? = units[i].entry { return t }
+            return written[i]
+        }
+        for (i, u) in units.enumerated() {
+            let r = unitRanges[i]
+            corrected += ns.substring(with: NSRange(location: pos, length: r.location - pos))
+            switch u.entry {
+            case .corrected(let t)?:
+                corrected += i + 1 < units.count
+                    ? SentenceSplitter.keepingSentenceEnd(written[i], t, nextWritten: written[i + 1], nextFixed: fixed[i + 1])
+                    : t
+            case .rejected?:
+                unusable = true
+                corrected += written[i]
+            case nil:
+                if !failed.isDisjoint(with: u.sentences) { unusable = true }
+                corrected += written[i]
+            }
+            pos = NSMaxRange(r)
+        }
+        corrected += ns.substring(with: NSRange(location: pos, length: NSMaxRange(paragraph) - pos))
+        return (corrected, unusable)
     }
 
     // MARK: Paragraph order and scope
 
-    /// Paragraph indices to check, in order: the cursor's paragraph first, then by distance from the cursor
-    /// (text order without a cursor), limited by `scope.visible` and `scope.maxLength`.
-    static func order(_ paragraphs: [NSRange], scope: Scope) -> [Int] {
-        func distance(_ r: NSRange, _ c: Int) -> Int {
-            c < r.location ? r.location - c : max(0, c - NSMaxRange(r))
-        }
-        var idx = Array(paragraphs.indices)
-        if let c = scope.cursor {
-            idx.sort { (distance(paragraphs[$0], c), $0) < (distance(paragraphs[$1], c), $1) }
-        }
-        let cursorPara = scope.cursor.flatMap { c in idx.first.flatMap { distance(paragraphs[$0], c) == 0 ? $0 : nil } }
-        if let v = scope.visible {
-            idx = idx.filter { i in
-                let r = paragraphs[i]
-                return i == cursorPara || (r.location <= NSMaxRange(v) && v.location <= NSMaxRange(r))
-            }
-        }
-        var out: [Int] = [], total = 0
-        for i in idx {
-            let len = paragraphs[i].length
-            if !out.isEmpty, i != cursorPara, len > scope.maxLength - total { break }
-            out.append(i)
-            total += len
-        }
-        return out
-    }
-
     // MARK: Sentences and units
-
-    /// Trimmed sentence ranges (absolute UTF-16) inside paragraph `range`. Forwarding alias to `SentenceSplitter`.
-    public static func sentences(in ns: NSString, range: NSRange) -> [NSRange] {
-        SentenceSplitter.sentences(in: ns, range: range)
-    }
-
-    static func trimmed(_ ns: NSString, _ r: NSRange) -> NSRange? {
-        SentenceSplitter.trimmed(ns, r)
-    }
 
     struct Unit: Equatable {
         /// Sentence indices (inclusive).
@@ -444,22 +312,6 @@ public actor CheckPipeline {
             i = units.last!.sentences.upperBound + 1
         }
         return units
-    }
-
-    static func wordBeingTyped(in ns: NSString, caret: Int) -> NSRange? {
-        SentenceSplitter.wordBeingTyped(in: ns, caret: caret)
-    }
-
-    static func touchesWord(_ range: NSRange, _ word: NSRange) -> Bool {
-        SentenceSplitter.touchesWord(range, word)
-    }
-
-    static func keepingSentenceEnd(_ written: String, _ fixed: String, nextWritten: String, nextFixed: String) -> String {
-        SentenceSplitter.keepingSentenceEnd(written, fixed, nextWritten: nextWritten, nextFixed: nextFixed)
-    }
-
-    static func restoringEnd(_ written: String, _ fixed: String) -> String {
-        SentenceSplitter.restoringEnd(written, fixed)
     }
 
     /// Runs of uncached sentences next to each other: one request each. The run at (or nearest) the cursor goes first.
@@ -536,7 +388,7 @@ public actor CheckPipeline {
                     .map { var e = edits[$0]; e.range.location -= unit.location; return e }
                 let original = (spanText as NSString).substring(with: unit)
                 let abs = NSRange(location: unit.location + span.location, length: unit.length)
-                put(abs, .corrected(Self.restoringEnd(original, Diff.apply(inside, to: original))))
+                put(abs, .corrected(SentenceSplitter.restoringEnd(original, Diff.apply(inside, to: original))))
                 k = m + 1
             }
         }

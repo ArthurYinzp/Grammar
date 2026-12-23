@@ -17,6 +17,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         var whatsNew: () -> Void
         var update: () -> Void
         var grantAccess: () -> Void
+        #if DEBUG
+        var showGallery: () -> Void = {}
+        #endif
     }
 
     private let settings: AppSettings
@@ -40,7 +43,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         self.updates = updates
         self.workspace = workspace
         self.actions = actions
-        popover = PopoverPanel(settings: settings)
+        popover = PopoverPanel(settings: settings, updates: updates)
         permissionItem = NSMenuItem(title: String(localized: "Grant Accessibility Permission…"), action: #selector(grantAccess), keyEquivalent: "")
         checkItem = NSMenuItem(title: String(localized: "Proofread Focused Field"), action: #selector(check), keyEquivalent: "")
         icon = StatusItem(menu: NSMenu())
@@ -151,7 +154,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     @objc private func grantAccess() { actions.grantAccess() }
 
     #if DEBUG
-    @objc private func showGallery() { DesignGallery.show(activate: true) }
+    @objc private func showGallery() { actions.showGallery() }
     #endif
 
     @objc private func showLog() {
@@ -187,7 +190,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     /// The menu's status line, the popover and the icon, from what the models and the front app are now.
     func refresh() {
-        permissionItem.isHidden = AX.isTrusted(prompt: false)
+        permissionItem.isHidden = AccessibilityAccess.isTrusted(prompt: false)
         let hotkey = settings.hotkey.display
         let deepSeekActive = models.hasDeepSeek && settings.onlineChecksEnabled
         if models.usingApple {
@@ -239,7 +242,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         if p.appBundleID != app?.bundleIdentifier { p.appBundleID = app?.bundleIdentifier }
         if p.appName != app?.localizedName { p.appName = app?.localizedName }
         if p.hotkey != settings.hotkey.display { p.hotkey = settings.hotkey.display }
-        if !AX.isTrusted(prompt: false) {
+        if !AccessibilityAccess.isTrusted(prompt: false) {
             let s = PopoverStatus(kind: .error, text: String(localized: "Needs Accessibility access · right-click the icon"))
             if p.status != s { p.status = s }
         }

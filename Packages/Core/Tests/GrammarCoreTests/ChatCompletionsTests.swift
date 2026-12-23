@@ -75,7 +75,7 @@ import Testing
     }
 
     @Test func errorsThrow() {
-        #expect(throws: LLMClient.Failure.self) {
+        #expect(throws: ModelFailure.self) {
             try run([#"data: {"error":{"message":"Insufficient Balance"}}"#])
         }
     }

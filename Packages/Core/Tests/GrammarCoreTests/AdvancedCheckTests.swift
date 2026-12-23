@@ -131,7 +131,7 @@ final class FakeReviewer: JSONCompleting, @unchecked Sendable {
         self.status = status
     }
 
-    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
+    func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
         let text: String
         if let start = user.range(of: "<text>"), let end = user.range(of: "</text>", options: .backwards),
            start.upperBound <= end.lowerBound {
@@ -145,8 +145,8 @@ final class FakeReviewer: JSONCompleting, @unchecked Sendable {
             return replies[text]
         }
         #expect(json && system == AdvancedCheck.system)
-        if let status { throw LLMClient.Failure(message: "HTTP \(status)", fatal: true) }
-        return LLMClient.Reply(text: reply ?? #"{"fixes":[],"ai_rate":{"score":10,"sentences":[]}}"#, truncated: false)
+        if let status { throw ModelFailure(message: "HTTP \(status)", fatal: true) }
+        return ModelReply(text: reply ?? #"{"fixes":[],"ai_rate":{"score":10,"sentences":[]}}"#, truncated: false)
     }
 }
 
@@ -207,6 +207,10 @@ final class FakeReviewer: JSONCompleting, @unchecked Sendable {
         _ = try await checker.check(second, context: a)
         _ = try await checker.check(second, context: b)
         #expect(fake.calls.count == 2)
+        var leveled = b
+        leveled.level = .b2
+        _ = try await checker.check(second, context: leveled)
+        #expect(fake.calls.count == 3 && fake.users[2].contains("CEFR B2"))
         #expect(fake.users[0].contains("<writing_context>"))
         #expect(fake.users[0].contains("British English"))
         #expect(fake.users[0].contains("e-mail -> email"))
@@ -222,7 +226,7 @@ final class FakeReviewer: JSONCompleting, @unchecked Sendable {
 
     @Test func badKeyStopsTheReview() async {
         let checker = AdvancedChecker(client: FakeReviewer([:], status: 401))
-        await #expect(throws: LLMClient.Failure.self) { _ = try await checker.check(first) }
+        await #expect(throws: ModelFailure.self) { _ = try await checker.check(first) }
     }
 
     @Test func basicAndAdvancedChecksKeepTheirRolesOnOneParagraph() async throws {
@@ -332,8 +336,8 @@ final class FakeReviewer: JSONCompleting, @unchecked Sendable {
     @Test func advancedCheckerDropsUnrequestedKinds() async throws {
         struct StubJSONClient: JSONCompleting {
             let reply: String
-            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
-                LLMClient.Reply(text: reply, truncated: false)
+            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
+                ModelReply(text: reply, truncated: false)
             }
         }
         let client = StubJSONClient(reply: #"{"fixes":[{"original":"He go to school","replacement":"He goes to school","type":"grammar","reason":"Subject-verb agreement."},{"original":"really a big deal","replacement":"very important","type":"clarity","reason":"More concise."}]}"#)

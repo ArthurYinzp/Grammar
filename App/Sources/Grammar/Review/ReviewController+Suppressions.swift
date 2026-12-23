@@ -32,7 +32,7 @@ extension ReviewController {
     func muteCurrentCategoryInApp() {
         if syncLive() { return }
         guard var s = session, let i = s.list.current,
-              let app = NSRunningApplication(processIdentifier: s.snapshot.pid),
+              let app = s.snapshot.app,
               let bundleID = app.bundleIdentifier else { return }
         let category = s.list.fixes[i].category
         checks.muteCategory(category, in: bundleID)

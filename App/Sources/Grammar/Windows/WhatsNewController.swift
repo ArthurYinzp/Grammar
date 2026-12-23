@@ -38,11 +38,7 @@ final class WhatsNewController {
         let all = WhatsNewContent.load()
         var releases = WhatsNew.releases(all, from: nil, to: WhatsNewContent.currentVersion)
         if releases.isEmpty { releases = all.first { !$0.isEmpty }.map { [$0] } ?? [] }
-        guard !releases.isEmpty else {
-            messages.toast(.info, String(localized: "Nothing to show"), detail: String(localized: "This build has no release notes"),
-                           symbol: "info", near: nil, duration: 4)
-            return
-        }
+        guard !releases.isEmpty else { return sayNothingToShow() }
         show(from: nil, releases: releases, activate: true)
     }
 
@@ -52,12 +48,13 @@ final class WhatsNewController {
         let current = WhatsNewContent.currentVersion
         var releases = WhatsNew.history(all, upTo: current)
         if releases.isEmpty { releases = all.filter { !$0.isEmpty } }
-        guard !releases.isEmpty else {
-            messages.toast(.info, String(localized: "Nothing to show"), detail: String(localized: "This build has no release notes"),
-                           symbol: "info", near: nil, duration: 4)
-            return
-        }
+        guard !releases.isEmpty else { return sayNothingToShow() }
         show(from: nil, releases: releases, activate: true, changelog: true)
+    }
+
+    private func sayNothingToShow() {
+        messages.toast(.info, String(localized: "Nothing to show"), detail: String(localized: "This build has no release notes"),
+                       symbol: "info", near: nil, duration: 4)
     }
 
     private func show(from: String?, releases: [WhatsNewRelease], activate: Bool, changelog: Bool = false) {

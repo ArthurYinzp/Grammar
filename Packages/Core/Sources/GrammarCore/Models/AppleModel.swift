@@ -89,8 +89,8 @@ public enum AppleModelError: Error, Equatable, Sendable {
         }
     }
 
-    public var failure: LLMClient.Failure {
-        LLMClient.Failure(message: message, fatal: isFatal)
+    public var failure: ModelFailure {
+        ModelFailure(message: message, fatal: isFatal)
     }
 
     public var message: String {
@@ -155,12 +155,12 @@ public struct AppleModelClient: Corrector {
 
     /// One answer with timings, for the eval runner.
     public struct Timed: Sendable {
-        public var reply: LLMClient.Reply
+        public var reply: ModelReply
         /// Seconds to the first non-empty streamed text (streaming only).
         public var firstToken: TimeInterval?
     }
 
-    public func correct(_ text: String, system: String) async throws -> LLMClient.Reply {
+    public func correct(_ text: String, system: String) async throws -> ModelReply {
         do {
             return try await respond(text, system: system).reply
         } catch let e as AppleModelError {
@@ -188,7 +188,7 @@ public struct AppleModelClient: Corrector {
             } else {
                 output = try await session.respond(to: prompt, options: options).content
             }
-            return Timed(reply: LLMClient.Reply(text: output, truncated: AppleModel.isTruncated(reply: output, input: text)),
+            return Timed(reply: ModelReply(text: output, truncated: AppleModel.isTruncated(reply: output, input: text)),
                          firstToken: firstToken)
         } catch let e as LanguageModelSession.GenerationError {
             throw AppleModelError(e)

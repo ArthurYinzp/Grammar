@@ -30,10 +30,20 @@ public enum ParagraphActionGroup: String, CaseIterable, Sendable {
 public struct ParagraphActionResult: Equatable, Sendable {
     public var insight: Insight?
     public var versions: [String]
+    /// The writer's level the versions were written for; nil: not set.
+    public var level: EnglishLevel?
+    /// Per version: the new words above that level.
+    public var aboveLevel: [[String]]
+    /// Per version of an academic rewrite: the longer words it added, which the user may look up.
+    public var newTerms: [[String]]
 
-    public init(insight: Insight? = nil, versions: [String] = []) {
+    public init(insight: Insight? = nil, versions: [String] = [], level: EnglishLevel? = nil, aboveLevel: [[String]] = [],
+                newTerms: [[String]] = []) {
         self.insight = insight
         self.versions = versions
+        self.level = level
+        self.aboveLevel = aboveLevel
+        self.newTerms = newTerms
     }
 }
 
@@ -47,20 +57,6 @@ public enum ParagraphActionError: Error, Equatable, LocalizedError {
         case .noVersion: String(localized: "No usable version came back. Try again.")
         }
     }
-}
-
-public struct ParagraphActionRegistry: Sendable {
-    public let actions: [any ParagraphAction]
-
-    public init(_ actions: [any ParagraphAction]) { self.actions = actions }
-
-    /// Streamlined quick-action menu: 2 distinct checks + 5 non-overlapping rewrites (no redundant Tone, Fluent,
-    /// Simpler, Longer or Confident entries).
-    public static let standard = ParagraphActionRegistry(
-        [AIRateAction(), ReaderReactionsAction()]
-            + [RewriteAction.Style.improve, .shorter, .formal, .casual, .academic].map { RewriteAction($0) })
-
-    public func actions(in group: ParagraphActionGroup) -> [any ParagraphAction] { actions.filter { $0.group == group } }
 }
 
 extension ParagraphAction {
@@ -77,47 +73,5 @@ extension ParagraphAction {
             throw ParagraphActionError.unreadable
         }
         return ParagraphActionResult(insight: i)
-    }
-}
-
-/// The versions of a paragraph that may be offered as its replacement.
-public enum ParagraphVersions {
-    /// One line each, different from the original and from each other, in English, of a sane length, and still holding
-    /// every link, address, code span, mention, number, citation, proper name and personal-dictionary word of the
-    /// original.
-    public static func usable(_ versions: [String], for original: String,
-                              context: AdvancedPromptContext = AdvancedPromptContext()) -> [String] {
-        let ns = original as NSString
-        let kept = ProtectedTokens.ranges(in: original).map { ns.substring(with: $0) }
-        var out: [String] = []
-        for v in versions {
-            let line = v.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }.joined(separator: " ")
-            guard !line.isEmpty, line != original, !out.contains(line), line.utf16.count <= ns.length * 3 + 200,
-                  !AdvancedCheck.containsChinese(line) || AdvancedCheck.containsChinese(original),
-                  kept.allSatisfy({ line.contains($0) }),
-                  SuggestionValidator.preservesFacts(original: original, replacement: line,
-                                                      protectedWords: context.personalDictionary) else { continue }
-            out.append(line)
-        }
-        return out
-    }
-}
-
-/// The paragraph the caret is in.
-public enum ParagraphLocator {
-    /// Its range in `text` without the whitespace around it and without a list label, or nil when there is nothing to
-    /// work on: no paragraph there, hardly any words, not English, or inside `code` (`CodeDetector.blocks`).
-    public static func paragraph(at caret: Int, in text: String, code: [NSRange] = []) -> NSRange? {
-        let ns = text as NSString
-        guard caret >= 0, caret <= ns.length else { return nil }
-        let whole = ns.paragraphRange(for: NSRange(location: caret, length: 0))
-        guard let chunk = ProofreadEngine.chunks(of: ns.substring(with: whole)).first else { return nil }
-        var r = NSRange(location: whole.location + chunk.location, length: chunk.length)
-        let label = ParagraphLabels.length(in: ns.substring(with: r))
-        r = NSRange(location: r.location + label, length: r.length - label)
-        guard r.length >= 20, AdvancedCheck.isEnglish(ns.substring(with: r)),
-              !code.contains(where: { NSIntersectionRange($0, r).length > 0 }) else { return nil }
-        return r
     }
 }

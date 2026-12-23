@@ -110,10 +110,13 @@ public struct CheckContext: Hashable, Sendable {
     public var personalDictionary: PersonalDictionary
     /// Detected writing domain (`.email`, `.academic`, `.chat`, etc.) passed into `<writing_context>`.
     public var domain: WritingDomain?
+    /// The writer's own English level (Settings › Writing); nil: not set.
+    public var level: EnglishLevel?
 
     public init(variant: EnglishVariant = .us, targetTone: Tone? = nil, citationStyle: CitationStyle? = nil,
                 styleGuide: StyleGuide = StyleGuide(), audience: String = "", rubric: String = "",
-                personalDictionary: PersonalDictionary = PersonalDictionary(), domain: WritingDomain? = nil) {
+                personalDictionary: PersonalDictionary = PersonalDictionary(), domain: WritingDomain? = nil,
+                level: EnglishLevel? = nil) {
         self.variant = variant
         self.targetTone = targetTone
         self.citationStyle = citationStyle
@@ -122,6 +125,7 @@ public struct CheckContext: Hashable, Sendable {
         self.rubric = rubric
         self.personalDictionary = personalDictionary
         self.domain = domain
+        self.level = level
     }
 
     /// The core-only context passed to `AdvancedChecker`. Dynamic values go in the user message and cache key;
@@ -131,7 +135,7 @@ public struct CheckContext: Hashable, Sendable {
         return AdvancedPromptContext(variant: variant, audience: audience, targetTone: targetTone?.rawValue,
                                      citationStyle: citationStyle?.rawValue, styleRules: rules,
                                      personalDictionary: personalDictionary.words.sorted(),
-                                     domain: domain)
+                                     domain: domain, level: level)
     }
 }
 
@@ -205,6 +209,12 @@ public struct Finding: Equatable, Sendable {
 
     /// As the review's `FixList` takes it (`FixList.mergeReview`).
     public var reviewFix: ReviewFix { ReviewFix(edit: edit, meta: meta) }
+}
+
+extension PersonalDictionary {
+    public func filter(_ findings: [Finding]) -> [Finding] {
+        words.isEmpty ? findings : findings.filter { !protects($0.edit.original) }
+    }
 }
 
 /// What a check says about the text as a whole: the document panel shows it.
@@ -351,10 +361,10 @@ extension CheckOutput {
     }
 }
 
-/// The paragraphs a check sees: `ProofreadEngine.chunks`, so they line up with the pipeline's `covered`.
+/// The paragraphs a check sees: `ParagraphSplitter.paragraphs`, so they line up with the pipeline's `covered`.
 public enum Paragraphs {
     public static func ranges(in text: String, within: NSRange? = nil) -> [NSRange] {
-        ProofreadEngine.chunks(of: text).filter { p in
+        ParagraphSplitter.paragraphs(in: text).filter { p in
             guard let within else { return true }
             if within.length == 0 { return within.location >= p.location && within.location <= NSMaxRange(p) }
             return NSIntersectionRange(p, within).length > 0

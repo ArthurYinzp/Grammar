@@ -10,9 +10,9 @@ import Testing
 struct ParagraphActionsTests {
     final class Client: JSONCompleting, @unchecked Sendable {
         var sent = 0
-        func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
+        func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
             sent += 1
-            return LLMClient.Reply(text: #"{"versions": ["They went home early.", "They left early for home."]}"#, truncated: false)
+            return ModelReply(text: #"{"versions": ["They went home early.", "They left early for home."]}"#, truncated: false)
         }
     }
 

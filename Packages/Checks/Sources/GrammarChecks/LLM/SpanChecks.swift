@@ -1,13 +1,6 @@
 import Foundation
 import GrammarCore
 
-/// The tones Grammar detects and writes towards (Grammarly's set, trimmed to what a reader can tell apart).
-public enum Tone: String, CaseIterable, Hashable, Sendable, Codable {
-    case formal, academic, confident, friendly, neutral, persuasive, empathetic, direct, optimistic, cautious
-
-    public var title: String { rawValue.capitalized }
-}
-
 /// One kind of span fix an LLM can suggest: a section of the system prompt, the `type` the model writes, and where
 /// its fixes go. Span checks run alone (each its own small fixed prompt) or composed into one request per paragraph
 /// by `ReviewComposer`.
@@ -168,27 +161,31 @@ public struct ReviewComposer: ParagraphCheck {
             && AdvancedCheck.isTranslationCandidate(paragraph)
         guard isEnglish || translates else { return CheckOutput() }
         let user = context.advancedContext.promptBlock + Prompt.user(paragraph)
-        var items: [SpanItem]?
-        for attempt in 0..<2 {
-            let reply = try await client.complete(user: user, system: system, json: true,
-                                                  maxTokens: AdvancedCheck.maxTokens(for: paragraph),
-                                                  outputLimit: AdvancedCheck.outputLimit(for: paragraph))
-            if reply.truncated { return CheckOutput(failed: 1, sent: 1) }
-            if let parsed = SpanReply.parse(reply.text) { items = parsed; break }
-            if attempt == 1 { return CheckOutput(failed: 1, sent: 1) }
-        }
-        guard let items else { return CheckOutput(failed: 1, sent: 1) }
+        guard let raw = try await client.completeJSON(user: user, system: system,
+                                                      maxTokens: AdvancedCheck.maxTokens(for: paragraph),
+                                                      outputLimit: AdvancedCheck.outputLimit(for: paragraph)),
+              let items = SuggestedFix.parse(raw) else { return CheckOutput(failed: 1, sent: 1) }
         let protected = ProtectedTokens.ranges(in: paragraph)
         let findings = locate(items, in: paragraph, protected: protected,
                               protectedWords: context.personalDictionary.words.sorted())
         return CheckOutput(findings: isEnglish ? findings : findings.filter { $0.category == .translation }, sent: 1)
     }
 
-    public func locate(_ items: [SpanItem], in text: String, protected: [NSRange] = [],
+    /// The items as findings in `text`, verified by `SuggestionLocator`; an item of a type not asked for is dropped.
+    public func locate(_ items: [SuggestedFix], in text: String, protected: [NSRange] = [],
                        protectedWords: [String] = []) -> [Finding] {
         let byType = Dictionary(checks.map { ($0.type, $0) }, uniquingKeysWith: { a, _ in a })
-        return SpanLocator.locate(items, in: text, protected: protected, protectedWords: protectedWords) { type in
-            byType[type].map { ($0.id, $0.category, $0.defaultReason) }
+        return SuggestionLocator.locate(items, in: text, protected: protected, protectedWords: protectedWords,
+                                        quote: { ($0.original, $0.replacement) },
+                                        category: { byType[$0.type]?.category }).compactMap { item, edit in
+            guard let check = byType[item.type] else { return nil }
+            return Finding(edit: edit, category: check.category,
+                           reason: SuggestionLocator.reason(item.reason, fallback: check.defaultReason), check: check.id,
+                           ruleID: "span:" + item.type,
+                           severity: item.severity ?? FixSeverity.defaultSeverity(for: check.category),
+                           confidence: item.confidence ?? check.category.defaultLLMConfidence,
+                           alternatives: item.alternatives,
+                           canAutoApply: check.category.defaultCanAutoApply && !item.needsReview)
         }
     }
 }

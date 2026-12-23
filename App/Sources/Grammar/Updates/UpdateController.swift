@@ -16,8 +16,6 @@ import Sparkle
 ///   (`UpdateTiming`): nothing of Grammar's in use and no key or mouse input for two minutes.
 @MainActor
 final class UpdateController: NSObject, ObservableObject {
-    static let shared = UpdateController()
-
     /// False in builds without a feed (from source): there is nothing to show or check.
     let isEnabled: Bool
     /// The version a scheduled check found and the user hasn't acted on yet ("0.2.0").
@@ -56,7 +54,7 @@ final class UpdateController: NSObject, ObservableObject {
     /// The running version the badge compares with (a demo run outside a bundle pretends one).
     private var runningVersion = UpdateController.currentVersion
 
-    private override init() {
+    override init() {
         #if DEBUG
         // Screenshots: `GRAMMAR_DEMO_UPDATE=0.2.0` shows the update rows with that version found; nothing is started.
         if let demo = ProcessInfo.processInfo.environment["GRAMMAR_DEMO_UPDATE"], !demo.isEmpty {
