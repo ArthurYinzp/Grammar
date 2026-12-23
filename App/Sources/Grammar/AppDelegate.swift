@@ -236,18 +236,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         on(settings.$underlineAsYouType) { $0.automatic.update() }
         on(settings.$paragraphBar) { $0.gutter.update() }
         on(settings.$appModes) { $0.appModesChanged() }
-        on(settings.$cloudModelIDs) { $0.refreshStatus() }
-        // Writing/privacy settings: stop stale remote tasks and refresh idle automatic checks immediately.
+        // Writing/privacy/model settings: stop stale remote tasks, sync live reviews & document panel, and refresh idle automatic checks.
         let refreshChecks: (AppDelegate) -> Void = { app in
             app.automatic.stop()
             app.checks.resetForSettingsChange()
+            app.review.settingsChanged()
+            app.insights.resetForSettingsChange(cancelRemote: false)
             app.refreshStatus()
             if app.review.session == nil { app.automatic.resume() }
+        }
+        on(settings.$cloudModelIDs) {
+            $0.insights.resetForSettingsChange(cancelRemote: true)
+            refreshChecks($0)
         }
         // Appearance & popup-key globals stay bound here rather than inside `AppSettings.init`/`didSet`,
         // keeping isolated test `AppSettings(defaults:)` instances free of process-wide UI side effects.
         on(settings.$popupKeys) { $0.settings.applyAppearanceGlobals() }
-        on(settings.$colorTone) { $0.settings.applyAppearanceGlobals() }
+        on(settings.$colorTone) { $0.settings.applyAppearanceGlobals(notifyUnderline: true) }
         on(settings.$popupOpacity) { $0.settings.applyAppearanceGlobals() }
         on(settings.$underlineCurve) { $0.settings.applyAppearanceGlobals(notifyUnderline: true) }
         on(settings.$englishVariant) {
@@ -266,6 +271,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menuBar.refresh()
         onboarding.refresh()
         settingsWindow.refresh()
+        insights.syncLLMInfo()
     }
 
     /// An app's mode changed (Settings › Apps, popover › Pause in {App}, §7.3, or learned).
@@ -280,6 +286,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stopChecking() {
+        automatic.stop()
+        checks.resetForSettingsChange()
+        insights.resetForSettingsChange(cancelRemote: true)
+        paragraphs.close()
         if review.session != nil || coordinator.isRunning { coordinator.cancel() }
     }
 

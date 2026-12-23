@@ -333,6 +333,7 @@ final class BubblePanel {
     private let hosted: HostedPanel<BubbleRoot>
     private var panel: NSPanel { hosted.panel }
     private var lastTip = BubbleTip()
+    private var generation = 0
 
     init() {
         hosted = HostedPanel(BubbleRoot(state: nil, appear: appear), canBecomeKey: true)
@@ -360,6 +361,8 @@ final class BubblePanel {
     /// above it when there's no room; the tip points at the word's center. Pops in when it wasn't visible,
     /// slides when it was. `makeKey: false` only for the DEBUG demo.
     func show(_ state: CardState, word: CGRect, makeKey: Bool = true) {
+        generation += 1
+        let gen = generation
         let wasVisible = panel.isVisible
         if !wasVisible { appear.shown = false }
         let morph = wasVisible && !DS.Motion.reduceMotion
@@ -381,8 +384,11 @@ final class BubblePanel {
             panel.alphaValue = 1
             panel.orderFrontRegardless()
             if makeKey { keys.install { [weak self] in self?.panel.windowNumber ?? -1 } }
+        }
+        if !wasVisible || !appear.shown {
             DispatchQueue.main.async { [weak self] in
-                withAnimation(DS.Motion.popIn) { self?.appear.shown = true }
+                guard let self, self.generation == gen, self.panel.isVisible else { return }
+                withAnimation(DS.Motion.popIn) { self.appear.shown = true }
             }
         }
         if makeKey { panel.makeKey() }
@@ -391,6 +397,7 @@ final class BubblePanel {
     }
 
     func hide() {
+        generation += 1
         keys.remove()
         panel.orderOut(nil)
         appear.shown = false

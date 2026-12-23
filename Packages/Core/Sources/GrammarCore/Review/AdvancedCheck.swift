@@ -275,7 +275,9 @@ public enum AdvancedCheck {
             let validation = SuggestionValidator.validate(candidate, category: item.kind.category, in: text,
                                                            protected: protected, protectedWords: protectedWords)
             guard let verified = validation.edit else { continue }
-            if out.contains(where: { NSIntersectionRange($0.edit.range, range).length > 0 || $0.edit.range.location == range.location }) {
+            if out.contains(where: {
+                NSIntersectionRange($0.edit.range, verified.range).length > 0 || $0.edit.range.location == verified.range.location
+            }) {
                 continue
             }
             let reason = item.reason.isEmpty ? defaultReason(item.kind) : String(item.reason.prefix(160))
@@ -432,9 +434,17 @@ public actor AdvancedChecker {
             }
         }
         let cacheContext = CacheContext(context)
-        let missing = Array(Set(paragraphs.map { ns.substring(with: $0.range) }.filter {
-            cache[Key(paragraph: $0, context: cacheContext, identity: identity)] == nil
-        }))
+        var resolved: [String: Answer] = [:]
+        var missing: [String] = []
+        var missingSet = Set<String>()
+        for p in paragraphs {
+            let s = ns.substring(with: p.range)
+            if let hit = cache[Key(paragraph: s, context: cacheContext, identity: identity)] {
+                resolved[s] = hit
+            } else if missingSet.insert(s).inserted {
+                missing.append(s)
+            }
+        }
         var failed = 0
         var fatal: Error?
         var index = 0
@@ -476,6 +486,7 @@ public actor AdvancedChecker {
                     break
                 }
                 if let answer {
+                    resolved[p] = answer
                     remember(Key(paragraph: p, context: cacheContext, identity: identity), answer)
                 } else {
                     failed += 1
@@ -490,13 +501,12 @@ public actor AdvancedChecker {
         var covered: [NSRange] = []
         for p in paragraphs {
             let s = ns.substring(with: p.range)
-            let key = Key(paragraph: s, context: cacheContext, identity: identity)
-            guard let answer = cache[key] else { continue }
+            guard let answer = resolved[s] else { continue }
             covered.append(p.range)
             let local = ProtectedTokens.clip(protected, to: p.range)
             for var f in AdvancedCheck.locate(answer.reply, in: s, protected: local,
                                               protectedWords: context.personalDictionary)
-            where p.isEnglish || f.kind == .translation {
+            where enabledKinds.contains(f.kind) && (p.isEnglish || f.kind == .translation) {
                 f.edit.range.location += p.range.location
                 fixes.append(f)
             }

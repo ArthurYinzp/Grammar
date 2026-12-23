@@ -20,8 +20,15 @@ public enum LLMJSON {
     }
 
     public static func number(_ any: Any?) -> Double? {
-        if let n = any as? NSNumber { return n.doubleValue }
-        if let s = any as? String { return Double(s.trimmingCharacters(in: CharacterSet(charactersIn: " %"))) }
+        if let n = any as? NSNumber {
+            guard CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+            let d = n.doubleValue
+            return d.isFinite ? d : nil
+        }
+        if let s = any as? String {
+            guard let d = Double(s.trimmingCharacters(in: CharacterSet(charactersIn: " %"))), d.isFinite else { return nil }
+            return d
+        }
         return nil
     }
 

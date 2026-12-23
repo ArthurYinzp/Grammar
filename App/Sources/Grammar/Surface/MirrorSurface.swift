@@ -509,8 +509,21 @@ extension MirrorParts {
     /// One set of parts per editor page, kept while the same page is focused.
     private static let cacheLock = NSLock()
     nonisolated(unsafe) private static var last: (root: AXUIElement, parts: MirrorParts)?
+    nonisolated(unsafe) private static var cleanupRegistered = false
 
     static func cached(root: AXUIElement) -> MirrorParts {
+        let needsRegister = cacheLock.withLock { () -> Bool in
+            if cleanupRegistered { return false }
+            cleanupRegistered = true
+            return true
+        }
+        if needsRegister {
+            SurfaceProcessCleanup.register("MirrorParts") { pid in
+                cacheLock.withLock {
+                    if let current = last, AXElementRingBuffer.pid(of: current.root) == pid { last = nil }
+                }
+            }
+        }
         if let hit = cacheLock.withLock({ last.flatMap { CFEqual($0.root, root) ? $0.parts : nil } }) {
             return hit
         }

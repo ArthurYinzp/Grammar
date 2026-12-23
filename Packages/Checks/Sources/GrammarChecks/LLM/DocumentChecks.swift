@@ -326,18 +326,18 @@ public struct AIJudgeCheck: DocumentLLMCheck {
         let ns = input.text as NSString
         guard ns.length >= AdvancedCheck.minRated, let judge = LLMJSON.number(json["score"]) else { return CheckOutput() }
         let confidence = min(1, max(0, LLMJSON.number(json["confidence"]) ?? 0.5))
-        let judgeScore = Int(judge.rounded())
+        let judgeScore = Int(min(100, max(0, judge)).rounded())
         let score = Self.calibratedBlend(local: local, judge: judgeScore, confidence: confidence, domain: domain)
         let band = Self.bandTitle(for: score)
         var highlights: [Insight.Highlight] = []
         var findings: [Finding] = []
-        let protected = ProtectedTokens.ranges(in: input.text)
+        let protected = input.protected
         let dictWords = input.context.personalDictionary.words.sorted()
         for s in (json["sentences"] as? [[String: Any]] ?? []).prefix(8) {
             guard let q = s["quote"] as? String, let r = AdvancedCheck.uniqueRange(of: q, in: ns) else { continue }
             let patterns = LLMJSON.strings(s["patterns"]).filter { Self.patternIDs.contains($0) }
             let localAssessment = local.assessment(for: r)
-            let explicitRisk = LLMJSON.number(s["risk"]).map { Int($0.rounded()) }
+            let explicitRisk = LLMJSON.number(s["risk"]).map { Int(min(100, max(0, $0)).rounded()) }
             let sentenceScore = Self.calibratedSentenceRisk(
                 local: localAssessment,
                 judgeRisk: explicitRisk,
@@ -357,7 +357,10 @@ public struct AIJudgeCheck: DocumentLLMCheck {
                     protected: protected,
                     protectedWords: dictWords)
                 if let verified = validation.edit,
-                   !findings.contains(where: { NSIntersectionRange($0.edit.range, r).length > 0 }) {
+                   !findings.contains(where: {
+                       NSIntersectionRange($0.edit.range, verified.range).length > 0
+                           || $0.edit.range.location == verified.range.location
+                   }) {
                     findings.append(Finding(edit: verified,
                                             category: .aiStyle, reason: String(localized: "Reads less machine-written."),
                                             check: .aiRate, ruleID: "ai-judge:rewrite",

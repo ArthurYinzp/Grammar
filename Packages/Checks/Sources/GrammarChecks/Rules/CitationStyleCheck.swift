@@ -80,12 +80,16 @@ public struct CitationStyleCheck: Check {
 
     public func run(_ input: CheckInput) async throws -> CheckOutput {
         let ns = input.text as NSString
+        let protected = input.protected
         let (body, list) = Self.split(input.text)
-        let cites = Self.citations(in: input.text, before: body)
+        let cites = Self.citations(in: input.text, before: body).filter { !ProtectedTokens.touches($0.range, protected) }
         let entries = Self.entries(in: input.text, list: list)
         let style = input.context.citationStyle ?? Self.dominantStyle(cites, entries)
         var findings: [Finding] = []
-        if let style { findings = Self.findings(cites, entries, style: style, in: ns, explicit: input.context.citationStyle != nil) }
+        if let style {
+            findings = Self.findings(cites, entries, style: style, in: ns, explicit: input.context.citationStyle != nil)
+                .filter { !ProtectedTokens.touches($0.edit.range, protected) }
+        }
         let insight = input.insights ? Self.insight(cites, entries, style: style) : Insight(check: .citations)
         return CheckOutput(findings: findings, insights: insight.isEmpty ? [] : [insight], covered: Paragraphs.ranges(in: input.text))
     }

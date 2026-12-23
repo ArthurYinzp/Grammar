@@ -143,8 +143,13 @@ public actor CheckScheduler {
         let control = PassControl()
         self.control = control
         pass = Task { [pipeline, onPassStart, onUpdate] in
-            // One pass at a time: a stopped pass ends after its current request.
-            await previous?.value
+            // One pass at a time: a stopped pass ends after its current request, and cancelling the new pass
+            // cancels `previous` too so a superseded task is never orphaned.
+            await withTaskCancellationHandler {
+                await previous?.value
+            } onCancel: {
+                previous?.cancel()
+            }
             guard !control.isStopped, !Task.isCancelled else { return }
             onPassStart?(text)
             do {

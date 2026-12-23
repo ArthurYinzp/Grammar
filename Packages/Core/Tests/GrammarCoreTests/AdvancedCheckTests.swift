@@ -317,6 +317,40 @@ final class FakeReviewer: JSONCompleting, @unchecked Sendable {
         #expect((list.text as NSString).substring(with: pending[0].edit.range) == "really a big deal")
         #expect(pending[0].edit.range.location == fix.edit.range.location + 2)
     }
+
+    @Test func llmJSONNumberRejectsBooleansAndNonFiniteValues() {
+        #expect(LLMJSON.number(NSNumber(value: true)) == nil)
+        #expect(LLMJSON.number(NSNumber(value: false)) == nil)
+        #expect(LLMJSON.number("NaN") == nil)
+        #expect(LLMJSON.number("inf") == nil)
+        #expect(LLMJSON.number(Double.infinity) == nil)
+        #expect(LLMJSON.number(Double.nan) == nil)
+        #expect(LLMJSON.number("82%") == 82)
+        #expect(LLMJSON.number(NSNumber(value: 0.75)) == 0.75)
+    }
+
+    @Test func advancedCheckerDropsUnrequestedKinds() async throws {
+        struct StubJSONClient: JSONCompleting {
+            let reply: String
+            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
+                LLMClient.Reply(text: reply, truncated: false)
+            }
+        }
+        let client = StubJSONClient(reply: #"{"fixes":[{"original":"He go to school","replacement":"He goes to school","type":"grammar","reason":"Subject-verb agreement."},{"original":"really a big deal","replacement":"very important","type":"clarity","reason":"More concise."}]}"#)
+        let checker = AdvancedChecker(client: client, enabledKinds: [.grammar], includeAIRate: false)
+        let res = try await checker.check("He go to school. That is really a big deal.")
+        #expect(res.fixes.count == 1)
+        #expect(res.fixes[0].kind == .grammar)
+    }
+
+    @Test func editFilterSentenceEndRespectsLeadingWhitespace() {
+        let chunk = "   First sentence. Second sentence."
+        let ns = chunk as NSString
+        let range = ns.range(of: "Second")
+        let edit = Edit(range: range, original: "Second", replacement: "second")
+        let end = EditFilter.sentenceEndBeforeLowercasedStart(edit, in: chunk)
+        #expect(end == ns.range(of: ".").location)
+    }
 }
 
 import CryptoKit

@@ -102,8 +102,17 @@ extension AX {
             guard method(probe), proof() else { continue }
             if let collapsed = collapsedSetter[i] { WebKitParagraphBreaks.learnSetter(el, countsBreaksOnce: collapsed) }
             // The probe proved this method's offsets right next to `range` (the read-back can't: Chrome reports
-            // its own shifted offsets).
-            if probe == range || method(range) {
+            // its own shifted offsets). For zero-length insertions (`probe != range`), also wait for the selection
+            // to collapse before writing so async-selection apps don't overwrite the adjacent `probe` character.
+            let ready: Bool
+            if probe == range {
+                ready = true
+            } else if method(range) {
+                ready = collapsedSetter.isEmpty ? selectionShows(el, range, "") : selectedMarkerTextShows(el, "")
+            } else {
+                ready = false
+            }
+            if ready {
                 if !webArea, !markersFirst, i > 0, collapsedSetter.isEmpty {
                     LeafCache.shared.setIndexSelectionOff(el)
                     Log.write("select @\(range.location)+\(range.length): index selection was off; text markers from now on in this field")
@@ -158,7 +167,7 @@ extension AX {
     private static func selectionShows(_ el: AXUIElement, _ probe: NSRange, _ expected: String) -> Bool {
         let deadline = Date().addingTimeInterval(0.3)
         repeat {
-            if let selected = string(el, kAXSelectedTextAttribute), !(selected.isEmpty && !expected.isEmpty) {
+            if let selected = string(el, kAXSelectedTextAttribute) {
                 if selected == expected { return true }
             } else if selection(el) == probe {
                 return true
@@ -523,8 +532,28 @@ private final class LeafCache: @unchecked Sendable {
     /// Leaves (indices into `leaves.elements`) whose text changed since the walk: their element may be stale.
     private var dirty = Set<Int>()
 
+    private init() {
+        SurfaceProcessCleanup.register("LeafCache") { [weak self] pid in
+            self?.evict(pid: pid)
+        }
+    }
+
+    private func evict(pid: pid_t) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let el = element, AXElementRingBuffer.pid(of: el) == pid {
+            element = nil
+            value = nil
+            leaves = nil
+            dirty.removeAll()
+        }
+        if let el = logged, AXElementRingBuffer.pid(of: el) == pid { logged = nil }
+        if let el = indexOff, AXElementRingBuffer.pid(of: el) == pid { indexOff = nil }
+    }
+
     private func touchesDirty(_ map: TextLeafMap, _ range: NSRange?) -> Bool {
-        guard !dirty.isEmpty, let range else { return false }
+        guard !dirty.isEmpty else { return false }
+        guard let range else { return true }
         var hit = map.pieces(of: range).map(\.leaf)
         if let a = map.locate(range.location) { hit.append(a.leaf) }
         if let b = map.locate(NSMaxRange(range)) { hit.append(b.leaf) }

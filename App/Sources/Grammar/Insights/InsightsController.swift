@@ -168,10 +168,25 @@ final class InsightsController {
                               client: corrector, options: settings.checkOptions(for: bundle))
     }
 
-    private func syncLLMInfo() {
+    func syncLLMInfo() {
         model.hasDeepSeek = models.onDemandClient() != nil
         model.llmName = models.remoteModelName
         model.llmProvider = models.onDemandProviderName
+    }
+
+    /// Updates cached clients and displayed model metadata when settings or API keys change.
+    func resetForSettingsChange(cancelRemote: Bool = false) {
+        advancedChecker = nil
+        advancedCheckerKey = ""
+        if cancelRemote {
+            for (job, task) in tasks where job != .offline {
+                task.cancel()
+                tasks[job] = nil
+                jobTokens[job] = nil
+                model.busy.remove(job)
+            }
+        }
+        syncLLMInfo()
     }
 
     private func proofreadCheck(for client: any Corrector) -> ProofreadCheck {
@@ -379,6 +394,7 @@ final class InsightsController {
     private func maybeAutoRunAIRate() {
         guard isVisible, model.tab == .originality,
               model.insights[.aiRate] == nil,
+              model.errors[.aiRate] == nil,
               !model.busy.contains(.aiRate),
               !model.busy.contains(.originality),
               model.text.utf16.count >= AdvancedCheck.minRated,
@@ -441,6 +457,7 @@ final class InsightsController {
             finalReplacement = replacement
         }
         let panelWindow = panel?.windowNumber
+        var hidPanelForPaste = false
         let outcome = SurfaceWriteCoordinator.replace(
             in: snap.surface,
             pid: snap.pid,
@@ -451,6 +468,7 @@ final class InsightsController {
             surfaceHub: surfaceHub,
             hideWindowsForPaste: { [weak self] in
                 guard let self, let win = panelWindow, self.panel?.isVisible == true else { return [] }
+                hidPanelForPaste = true
                 self.panel?.orderOut(nil)
                 return [win]
             }
@@ -458,6 +476,7 @@ final class InsightsController {
         if outcome.isWritten {
             hide()
         } else {
+            if hidPanelForPaste { panel?.orderFrontRegardless() }
             messages.toast(.error, String(localized: "The text couldn't be replaced in this field."), near: nil)
         }
     }

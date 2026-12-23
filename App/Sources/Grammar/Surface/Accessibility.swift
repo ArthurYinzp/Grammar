@@ -79,7 +79,8 @@ enum AX {
     static func selectedRange(_ el: AXUIElement) -> NSRange? {
         guard let v = copy(el, kAXSelectedTextRangeAttribute), CFGetTypeID(v) == AXValueGetTypeID() else { return nil }
         var r = CFRange()
-        guard AXValueGetValue(v as! AXValue, .cfRange, &r) else { return nil }
+        guard AXValueGetValue(v as! AXValue, .cfRange, &r),
+              r.location >= 0, r.length >= 0, r.location != kCFNotFound, r.location != NSNotFound else { return nil }
         let range = NSRange(location: r.location, length: r.length)
         if let shared = SharedTextFields.offset(for: el) { return shared.field(range) }
         return WebKitParagraphBreaks.map(for: el)?.valueRange(range) ?? range
@@ -172,7 +173,8 @@ enum AX {
         var reported: NSRange?
         if let v = copy(el, kAXVisibleCharacterRangeAttribute), CFGetTypeID(v) == AXValueGetTypeID() {
             var r = CFRange()
-            if AXValueGetValue(v as! AXValue, .cfRange, &r), r.length > 0 {
+            if AXValueGetValue(v as! AXValue, .cfRange, &r),
+               r.location >= 0, r.length > 0, r.location != kCFNotFound, r.location != NSNotFound {
                 let range = NSRange(location: r.location, length: r.length)
                 if let shared = SharedTextFields.offset(for: el) {
                     reported = shared.field(range)
@@ -321,8 +323,8 @@ enum AX {
         if isSecureField(el) { throw AXError2.secureField }
         // The focused field may be one paragraph of a bigger document: the surface decides what the text is.
         var surface = SurfaceResolver.surface(for: el, pid: pid)
-        // A woken canvas (`DormantCanvasStrategy`) resolved the element focused after waking: look at that one.
-        if CanvasWake.isDormant(el), !CFEqual(surface.anchor, el) {
+        // A woken canvas (`DormantCanvasStrategy`) resolves a different anchor element after waking: inspect that one.
+        if !CFEqual(surface.anchor, el) {
             el = surface.anchor
             if isSecureField(el) { throw AXError2.secureField }
         }
@@ -335,6 +337,10 @@ enum AX {
                 el = again
                 if isSecureField(el) { throw AXError2.secureField }
                 surface = SurfaceResolver.surface(for: el, pid: pid)
+                if !CFEqual(surface.anchor, el) {
+                    el = surface.anchor
+                    if isSecureField(el) { throw AXError2.secureField }
+                }
                 if surface.isSecure { throw AXError2.secureField }
                 text = surface.text()
             }

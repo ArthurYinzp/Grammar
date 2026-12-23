@@ -253,8 +253,10 @@ final class AutomaticCheck {
         let previous = chain
         chain = Task {
             await previous?.value
+            guard !Task.isCancelled else { return }
             await pipe.setClient(client, sameModel: true)
             await pipe.setOptions(options)
+            guard !Task.isCancelled else { return }
             if immediate {
                 await scheduler.checkNow(text, scope: scope)
             } else {
@@ -287,8 +289,8 @@ final class AutomaticCheck {
         earlyCloud.startIfNeeded(for: text, within: t.surface.visibleCharacterRange(), checks: checks)
     }
 
-    private func takeEarlyCloud(for text: String) -> Task<AdvancedChecker.Result, Error>? {
-        earlyCloud.take(for: text)
+    private func takeEarlyCloud(for text: String, within: NSRange?) -> Task<AdvancedChecker.Result, Error>? {
+        earlyCloud.take(for: text, within: within)
     }
 
     /// Learned Manual: counts this field's verdict for its app (once per field). When the app has just been
@@ -323,7 +325,15 @@ final class AutomaticCheck {
     private func arrived(_ update: CheckScheduler.Update) {
         guard let t = target, let pipe = pipeline, checks.isCurrent(pipe) else { return }
         if let error = update.error {
-            if update.done { Log.write("auto check failed: \(error)") }
+            if update.done {
+                Log.write("auto check failed: \(error)")
+                earlyCloud.cancel()
+                // If an earlier partial paragraph already opened an auto review in non-live mode, promote it
+                // to live so typing still updates it instead of leaving it permanently stuck non-live.
+                if let open = review.session, open.auto, !open.live {
+                    review.startLive()
+                }
+            }
             return
         }
         guard let result = update.result else { return }
@@ -338,7 +348,8 @@ final class AutomaticCheck {
             guard update.done else { return }
             if review.session?.live == false { review.startLive() }
             if let s = review.session {
-                checks.follow(pass, target: .forReview(review, session: s.id), cloud: takeEarlyCloud(for: update.text))
+                checks.follow(pass, target: .forReview(review, session: s.id),
+                              cloud: takeEarlyCloud(for: update.text, within: pass.within))
             }
             return
         }
@@ -350,10 +361,11 @@ final class AutomaticCheck {
                 + (result.foreignChunks > 0 ? ", \(result.foreignChunks) non-English paragraph(s)" : ""))
         }
         if edits.isEmpty {
-            if update.done { lookFurther(pass, pipe: pipe, cloud: takeEarlyCloud(for: update.text)) }
+            if update.done { lookFurther(pass, pipe: pipe, cloud: takeEarlyCloud(for: update.text, within: pass.within)) }
         } else if let id = open(t, text: update.text, list: FixList(text: update.text, edits: edits), pipe: pipe,
                                 live: update.done), update.done {
-            checks.follow(pass, target: .forReview(review, session: id), cloud: takeEarlyCloud(for: update.text))
+            checks.follow(pass, target: .forReview(review, session: id),
+                          cloud: takeEarlyCloud(for: update.text, within: pass.within))
         }
     }
 

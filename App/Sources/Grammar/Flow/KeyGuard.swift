@@ -102,11 +102,12 @@ final class KeyGuard: @unchecked Sendable {
     /// Turns the tap off when the guard has nothing left to hold (a `begin` since then keeps it on).
     private func disableTapIfIdle() {
         lock.withLock {
-            if !policy.holdsKeys(at: Date()), let tap {
+            guard !policy.holdsKeys(at: Date()) else { return }
+            held.removeAll()
+            watchdog?.cancel()
+            watchdog = nil
+            if let tap {
                 CGEvent.tapEnable(tap: tap, enable: false)
-                held.removeAll()
-                watchdog?.cancel()
-                watchdog = nil
                 Log.write("key guard: tap off")
             }
         }

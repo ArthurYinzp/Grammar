@@ -420,6 +420,7 @@ final class PopoverPanel {
     private var keyMonitor: Any?
     private var mouseMonitor: Any?
     private var generation = 0
+    private var fading = false
     private var updateSub: AnyCancellable?
 
     init(settings: AppSettings) {
@@ -436,7 +437,7 @@ final class PopoverPanel {
         if let m = mouseMonitor { NSEvent.removeMonitor(m) }
     }
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool { panel.isVisible && !fading }
     var windowNumber: Int { panel.windowNumber }
     #if DEBUG
     var debugWindow: NSWindow? { panel }
@@ -457,6 +458,13 @@ final class PopoverPanel {
     func show(under item: CGRect, screen: NSScreen?) {
         generation += 1
         let gen = generation
+        if fading {
+            fading = false
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0
+                panel.animator().alphaValue = 1
+            }
+        }
         appear.shown = false
         let size = hosted.setRoot(PopoverRoot(model: model, settings: settings, actions: actions, appear: appear))
         let frame = screen?.frame ?? NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
@@ -474,25 +482,29 @@ final class PopoverPanel {
         }
     }
 
-    /// Fades out over 0.15 s (instant with Reduce Motion, or when `animated` is false). Ordering the key panel
-    /// out gives the keyboard back to the frontmost app.
+    /// Fades out over 0.15 s (instant with Reduce Motion, when `animated` is false, or while key so keystrokes
+    /// return to the frontmost app immediately without a dead window).
     func hide(animated: Bool = true) {
         generation += 1
         let gen = generation
         removeMonitors()
         guard panel.isVisible else { return }
         onHide?()
-        if !animated || DS.Motion.reduceMotion {
+        if !animated || DS.Motion.reduceMotion || panel.isKeyWindow {
+            fading = false
             panel.orderOut(nil)
+            panel.alphaValue = 1
             appear.shown = false
             return
         }
+        fading = true
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.15
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.generation == gen else { return }
+                self.fading = false
                 self.panel.orderOut(nil)
                 self.panel.alphaValue = 1
                 self.appear.shown = false

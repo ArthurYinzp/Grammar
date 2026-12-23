@@ -219,6 +219,54 @@ struct ReviewControllerTests {
         #expect(!review.popup.isVisible)
     }
 
+    @Test func autoFallbackReviewEndsWhenLastFixIsApplied() {
+        surface.noBounds = true
+        open(live: false, auto: true)
+        #expect(review.session?.mode == .fallback)
+        review.applyAll()
+        #expect(review.session == nil)
+        #expect(!review.popup.isVisible)
+    }
+
+    @Test func mergeInFallbackModeKeepsSessionAliveWhenCurrentFixChanges() throws {
+        surface.noBounds = true
+        let id = try #require(open())
+        #expect(review.session?.mode == .fallback)
+        #expect(review.popup.isVisible)
+        review.merge(into: id, why: "late check") { $0.list.skip(at: 0) }
+        #expect(review.session?.id == id)
+        #expect(review.popup.isVisible)
+        #expect(review.session?.list.current == 1)
+        review.cancel()
+    }
+
+    @Test func openReplacesPreviousSessionCleanly() throws {
+        let first = try #require(open())
+        let second = try #require(open())
+        #expect(second != first)
+        #expect(review.session?.id == second)
+        review.cancel()
+    }
+
+    @Test func muteRuleAndAddDictionarySkipAllMatchingPendingFixes() {
+        let text = "The fooo bar and another fooo bar."
+        let ns = text as NSString
+        let r1 = ns.range(of: "fooo")
+        let r2 = ns.range(of: "fooo", options: .backwards)
+        let f1 = ReviewFix(edit: Edit(range: r1, original: "fooo", replacement: "foo"), category: .spelling, reason: "Spelling", ruleID: "test:rule")
+        let f2 = ReviewFix(edit: Edit(range: r2, original: "fooo", replacement: "foo"), category: .spelling, reason: "Spelling", ruleID: "test:rule")
+        surface.value = text
+        var list = FixList(text: text, edits: [])
+        list.mergeReview([f1, f2], source: .checks, checked: text, covered: [NSRange(location: 0, length: ns.length)])
+        let snap = FieldSnapshot(surface: surface, pid: getpid(), text: text, selection: nil, frame: surface.frame())
+        let s = ReviewSession(snapshot: snap, scopeLocation: 0, island: false, fieldText: text, basis: text,
+                              list: list, modelName: "Test", cloudProvider: nil, checkDuration: 0.1,
+                              liveEligible: false, pipeline: CheckPipeline(client: UnusedCorrector()), auto: false)
+        _ = review.open(s, live: false)
+        review.muteCurrentRule()
+        #expect(review.session == nil)
+    }
+
     @Test func islandShowsTheReviewAndEndsWithIt() {
         settings.popupStyle = .island
         open(island: true)

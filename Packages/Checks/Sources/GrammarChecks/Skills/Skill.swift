@@ -339,7 +339,10 @@ struct CompiledSkillRule: @unchecked Sendable {
             }
             var alternatives: [String] = []
             for value in rule.alternatives {
-                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                let raw = rule.type == .regex
+                    ? expression.replacementString(for: m, in: text, offset: 0, template: value)
+                    : value
+                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !trimmed.isEmpty, trimmed != replacement, trimmed != original else { continue }
                 let cased = rule.preserveCase ? PhraseRule.cased(trimmed, like: original) : trimmed
                 if cased != replacement, !alternatives.contains(cased), alternatives.count < 2 { alternatives.append(cased) }

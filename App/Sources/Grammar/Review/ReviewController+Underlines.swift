@@ -143,18 +143,21 @@ extension ReviewController {
     }
 
     /// Draws the large model's high/medium AI-risk sentence highlights over the target field, clipped to `clip`.
-    func refreshAIHighlights(_ s: ReviewSession, clip: CGRect?) {
+    /// Returns true when at least one AI-risk highlight mark is shown on screen.
+    @discardableResult
+    func refreshAIHighlights(_ s: ReviewSession, clip: CGRect?) -> Bool {
         guard let rate = s.aiRate, rate.hasHighlights, let clip else {
             aiOverlay.hide()
-            return
+            return false
         }
         let entries = rate.highlights.map { AIHighlightLayout.Entry(range: $0.range, level: $0.level) }
         guard let result = AIHighlightLayout.marks(entries: entries, in: s.fieldText, offset: s.scopeLocation,
                                                    surface: s.snapshot.surface, clip: clip) else {
             aiOverlay.hide()
-            return
+            return false
         }
         aiOverlay.show(result.marks, clip: result.clip)
+        return true
     }
 
     /// Redraws the underlines once a scroll, move or write has settled. `suspend` hides them until then

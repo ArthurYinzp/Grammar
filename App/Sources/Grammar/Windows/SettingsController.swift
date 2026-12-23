@@ -21,6 +21,12 @@ final class SettingsController {
     private let actions: Actions
     private let model: SettingsModel
     private let window: SettingsWindowController
+    private var testTasks: [CloudProvider: Task<Void, Never>] = [:]
+    private var testTokens: [CloudProvider: UUID] = [:]
+
+    deinit {
+        testTasks.values.forEach { $0.cancel() }
+    }
 
     init(settings: AppSettings, models: ModelController, shortcuts: ShortcutController,
          skills: SkillsStore, actions: Actions) {
@@ -65,26 +71,48 @@ final class SettingsController {
         if model.balance != models.balance { model.balance = models.balance }
         if model.savedKeys != models.savedKeys {
             // A test result belongs to the key it ran with.
-            for p in model.savedKeys.symmetricDifference(models.savedKeys) { model.cloudTest[p] = nil }
+            for p in model.savedKeys.symmetricDifference(models.savedKeys) {
+                cancelTest(for: p)
+                model.cloudTest[p] = nil
+            }
             model.savedKeys = models.savedKeys
         }
     }
 
     private func saveKey(_ key: String, for p: CloudProvider) -> String? {
         if let error = models.saveKey(key, for: p) { return error }
+        cancelTest(for: p)
         model.cloudTest[p] = nil
         model.showToast(.success, String(localized: "\(p.name) key saved in your Keychain"))
         return nil
     }
 
     private func removeKey(_ p: CloudProvider) {
+        cancelTest(for: p)
+        model.cloudTest[p] = nil
         actions.willRemoveKey()
         models.removeKey(p)
         model.showToast(.info, String(localized: "\(p.name) key removed"))
     }
 
+    private func cancelTest(for p: CloudProvider) {
+        testTasks[p]?.cancel()
+        testTasks[p] = nil
+        testTokens[p] = nil
+    }
+
     private func test(_ p: CloudProvider) {
+        cancelTest(for: p)
+        let token = UUID()
+        testTokens[p] = token
         model.cloudTest[p] = .running
-        Task { @MainActor in model.cloudTest[p] = await models.test(p) }
+        testTasks[p] = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let result = await self.models.test(p)
+            guard !Task.isCancelled, self.testTokens[p] == token, self.model.cloudTest[p] == .running else { return }
+            self.testTasks[p] = nil
+            self.testTokens[p] = nil
+            self.model.cloudTest[p] = result
+        }
     }
 }

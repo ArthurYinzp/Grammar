@@ -264,6 +264,11 @@ final class CheckCoordinator {
                            detail: String(localized: "Check it again with \(settings.hotkey.display)"), near: nil)
             return false
         }
+        if AX.secureInputIsOn {
+            Log.write("check: secure input turned on while checking; result dropped")
+            messages.clear()
+            return false
+        }
         guard snap.surface.text() == snap.text else {
             Log.write("check: the field changed while checking; stale result dropped")
             messages.clear()  // island style: nothing is being checked any more

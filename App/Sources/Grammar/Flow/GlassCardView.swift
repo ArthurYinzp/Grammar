@@ -251,6 +251,7 @@ final class CardPanel {
     private let announcer = Announcer()
     private let hosted: HostedPanel<GlassCardRoot>
     private var panel: NSPanel { hosted.panel }
+    private var generation = 0
 
     init() {
         hosted = HostedPanel(GlassCardRoot(state: nil, appear: appear), canBecomeKey: true)
@@ -278,6 +279,8 @@ final class CardPanel {
     /// wasn't visible; when it was, it slides to the new position without popping again.
     /// `makeKey: false` only for the DEBUG `--demo-popups` mode, which must not take the keyboard.
     func show(_ state: CardState, field: CGRect?, word: CGRect? = nil, makeKey: Bool = true) {
+        generation += 1
+        let gen = generation
         let wasVisible = panel.isVisible
         if !wasVisible { appear.shown = false }
         let morph = wasVisible && !DS.Motion.reduceMotion
@@ -290,8 +293,11 @@ final class CardPanel {
             panel.alphaValue = 1
             panel.orderFrontRegardless()
             if makeKey { keys.install { [weak self] in self?.panel.windowNumber ?? -1 } }
+        }
+        if !wasVisible || !appear.shown {
             DispatchQueue.main.async { [weak self] in
-                withAnimation(DS.Motion.popIn) { self?.appear.shown = true }
+                guard let self, self.generation == gen, self.panel.isVisible else { return }
+                withAnimation(DS.Motion.popIn) { self.appear.shown = true }
             }
         }
         if makeKey { panel.makeKey() }
@@ -300,6 +306,7 @@ final class CardPanel {
     }
 
     func hide() {
+        generation += 1
         keys.remove()
         panel.orderOut(nil)
         appear.shown = false

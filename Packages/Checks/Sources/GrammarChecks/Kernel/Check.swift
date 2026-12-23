@@ -338,7 +338,7 @@ extension CheckOutput {
     /// Adds a paragraph's output (ranges in the paragraph) at `p`, dropping findings that touch protected text or
     /// whose original isn't at the range.
     mutating func append(_ local: CheckOutput, at p: NSRange, protected: [NSRange], in text: NSString) {
-        covered.append(p)
+        if local.failed == 0 { covered.append(p) }
         failed += local.failed
         sent += local.sent
         for var f in local.findings {

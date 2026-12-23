@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import GrammarCore
 
 /// Follows the focused element of the frontmost app while checking as you type is on (Milestone B, PLAN.md §2
 /// "FocusTracker"), so a field gets checked after a typing pause without the hotkey.
@@ -31,9 +32,11 @@ final class FocusTracker {
 
     private(set) var pid: pid_t?
     private(set) var element: AXUIElement?
-    /// `element` is also observed for caret moves (an editable web area, or `observesCaret`).
+    /// Child iframe host observed alongside `element` for read-only marker web editors (`MarkerEditor`).
+    private var auxiliaryElement: AXUIElement?
+    /// `element` is also observed for caret moves (an editable web area, marker editor, or `observesCaret`).
     private var caretObserved = false
-    /// `element` is an editable web area whose caret notifications may reflect actual text edits, so callers
+    /// `element` is a web area whose caret notifications may reflect actual text edits, so callers
     /// must re-read text rather than reusing a previous snapshot.
     private var caretMayChangeText = false
     private var observer: AXObserver?
@@ -105,7 +108,7 @@ final class FocusTracker {
         if let element, CFEqual(el, element) {
             return !caretMayChangeText
         }
-        return !AX.isEditableWebArea(el)
+        return !AX.isEditableWebArea(el) && !MarkerEditorStrategy.canRecognize(el)
     }
 
     // MARK: App
@@ -144,6 +147,7 @@ final class FocusTracker {
         if let observer {
             if let appElement { AXObserverRemoveNotification(observer, appElement, kAXFocusedUIElementChangedNotification as CFString) }
             if let element { removeElementNotifications(observer, element) }
+            if let auxiliaryElement { removeElementNotifications(observer, auxiliaryElement) }
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
         }
         observer = nil
@@ -152,6 +156,7 @@ final class FocusTracker {
         stopRefocus()
         appElement = nil
         element = nil
+        auxiliaryElement = nil
         caretObserved = false
         caretMayChangeText = false
         pid = nil
@@ -178,7 +183,8 @@ final class FocusTracker {
             settle = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
         case kAXValueChangedNotification, kAXSelectedTextChangedNotification:
-            guard let element, let pid, CFEqual(el, element) else { return }
+            guard let element, let pid,
+                  CFEqual(el, element) || (auxiliaryElement.map { CFEqual(el, $0) } ?? false) else { return }
             onEdit?(element, pid, name == kAXSelectedTextChangedNotification)
         default:
             break
@@ -216,20 +222,34 @@ final class FocusTracker {
         } else if element.map(SurfaceResolver.isCheckableElement) ?? false {
             startRefocus()
         }
-        if let observer, let element { removeElementNotifications(observer, element) }
+        if let observer {
+            if let element { removeElementNotifications(observer, element) }
+            if let auxiliaryElement { removeElementNotifications(observer, auxiliaryElement) }
+        }
         element = focused
+        auxiliaryElement = nil
         caretObserved = false
         caretMayChangeText = false
         if let focused {
             AXUIElementSetMessagingTimeout(focused, Self.messagingTimeout)
             add(focused, kAXValueChangedNotification)
             // Always evaluate web-area capability (even when `observesCaret` is true) so `caretMayChangeText`
-            // stays accurate without extra AX queries on every caret move.
-            let isWebArea = AX.isEditableWebArea(focused)
+            // stays accurate without extra AX queries on every caret move. Also recognise read-only marker editors
+            // (Proton Docs / Lexical) whose typing arrives via `AXSelectedTextChanged` (sometimes on a child frame).
+            let editableWeb = AX.isEditableWebArea(focused)
+            let markerEditor = !editableWeb && AX.string(focused, kAXRoleAttribute) == MarkerEditorShape.webAreaRole
+                ? MarkerEditor.find(from: focused) : nil
+            let isWebArea = editableWeb || markerEditor != nil
             caretMayChangeText = isWebArea
             if observesCaret || isWebArea {
                 caretObserved = true
                 add(focused, kAXSelectedTextChangedNotification)
+            }
+            if let host = markerEditor?.host, !CFEqual(host, focused) {
+                auxiliaryElement = host
+                AXUIElementSetMessagingTimeout(host, Self.messagingTimeout)
+                add(host, kAXValueChangedNotification)
+                add(host, kAXSelectedTextChangedNotification)
             }
         }
         onFocus?(focused, pid)

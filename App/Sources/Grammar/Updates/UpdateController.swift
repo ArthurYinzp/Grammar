@@ -95,6 +95,7 @@ final class UpdateController: NSObject, ObservableObject {
         do {
             try u.start()
         } catch {
+            controller = nil
             Log.write("updates: not started (\(error.localizedDescription))")
             return
         }

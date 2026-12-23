@@ -65,39 +65,44 @@ public actor CheckRunner {
     /// Runs `checks` on `input`. Non-paragraph checks and paragraph-check cache misses run concurrently
     /// (bounded by `input.lanes`). A fatal LLM error (bad key, no credit) is reported for that check only.
     public func run(_ checks: [any Check], on input: CheckInput) async throws -> Result {
-        var outputs: [(CheckDescriptor, CheckOutput)] = []
+        var outputs: [(index: Int, descriptor: CheckDescriptor, output: CheckOutput)] = []
         var errors: [CheckID: String] = [:]
-        let paragraphChecks = checks.compactMap { $0 as? any ParagraphCheck }
-        let wholeChecks = checks.filter { !($0 is any ParagraphCheck) }
+        var failedFindingParagraphCheck = false
+        let indexed = Array(checks.enumerated())
 
-        try await withThrowingTaskGroup(of: (CheckDescriptor, CheckOutput?, String?).self) { group in
-            for check in wholeChecks {
+        try await withThrowingTaskGroup(of: (Int, CheckDescriptor, CheckOutput?, String?).self) { group in
+            for (idx, check) in indexed {
                 let d = check.descriptor
-                group.addTask {
-                    do { return (d, try await check.run(input), nil) } catch is CancellationError {
-                        throw CancellationError()
-                    } catch {
-                        return (d, nil, error.localizedDescription)
+                if let pc = check as? any ParagraphCheck {
+                    group.addTask {
+                        do { return (idx, d, try await self.runCached(pc, input: input), nil) } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            return (idx, d, nil, error.localizedDescription)
+                        }
+                    }
+                } else {
+                    group.addTask {
+                        do { return (idx, d, try await check.run(input), nil) } catch is CancellationError {
+                            throw CancellationError()
+                        } catch {
+                            return (idx, d, nil, error.localizedDescription)
+                        }
                     }
                 }
             }
-            for pc in paragraphChecks {
-                let d = pc.descriptor
-                group.addTask {
-                    do { return (d, try await self.runCached(pc, input: input), nil) } catch is CancellationError {
-                        throw CancellationError()
-                    } catch {
-                        return (d, nil, error.localizedDescription)
-                    }
+            for try await (idx, d, output, error) in group {
+                if let output { outputs.append((idx, d, output)) }
+                if let error {
+                    errors[d.id] = error
+                    if d.output != .insight && d.scope != .document { failedFindingParagraphCheck = true }
                 }
-            }
-            for try await (d, output, error) in group {
-                if let output { outputs.append((d, output)) }
-                if let error { errors[d.id] = error }
             }
         }
         try Task.checkCancellation()
-        let findings = Self.merge(outputs.map { descriptor, output in
+        // Restore input order so tie-breaking in `merge` and insight order are deterministic across runs.
+        outputs.sort { $0.index < $1.index }
+        let findings = Self.merge(outputs.map { _, descriptor, output in
             let isRemote = descriptor.engine == .cloudLLM
             let isUserRule = descriptor.isUserRule || descriptor.id == .styleGuide
             let tagged = output.findings.map { f -> Finding in
@@ -111,11 +116,13 @@ public actor CheckRunner {
         })
         // Only paragraph/sentence finding checks report paragraph coverage; whole-document checks leave `covered`
         // empty by design and must not wipe out paragraph coverage from healthy paragraph checks.
-        let covered = outputs.filter { $0.0.output != .insight && $0.0.scope != .document }.map(\.1.covered)
-        return Result(findings: findings, insights: outputs.flatMap(\.1.insights),
-                      covered: covered.first.map { first in first.filter { p in covered.allSatisfy { $0.contains(p) } } } ?? [],
-                      errors: errors, sent: outputs.reduce(0) { $0 + $1.1.sent },
-                      failed: outputs.reduce(0) { $0 + $1.1.failed })
+        let coveredLists = outputs.filter { $0.descriptor.output != .insight && $0.descriptor.scope != .document }.map(\.output.covered)
+        let covered: [NSRange] = failedFindingParagraphCheck ? []
+            : (coveredLists.first.map { first in first.filter { p in coveredLists.allSatisfy { $0.contains(p) } } } ?? [])
+        return Result(findings: findings, insights: outputs.flatMap(\.output.insights),
+                      covered: covered,
+                      errors: errors, sent: outputs.reduce(0) { $0 + $1.output.sent },
+                      failed: outputs.reduce(0) { $0 + $1.output.failed })
     }
 
     /// A paragraph check through the cache: only paragraphs not seen with the same context are run,
@@ -125,12 +132,16 @@ public actor CheckRunner {
         let protected = input.protected
         let cacheContext = CacheContext(input.context)
         let ranges = Paragraphs.ranges(in: input.text, within: input.within).filter { !ProtectedTokens.covers(protected, $0) }
+        var cachedHits: [String: CheckOutput] = [:]
         var missingOrder: [String] = []
         var missingSet = Set<String>()
         for p in ranges {
             let s = ns.substring(with: p)
+            if cachedHits[s] != nil { continue }
             let key = Key(check: check.descriptor.id, cacheKey: check.cacheKey, paragraph: s, context: cacheContext)
-            if hit(key, input.context) == nil, missingSet.insert(s).inserted {
+            if let existing = hit(key, input.context) {
+                cachedHits[s] = existing
+            } else if missingSet.insert(s).inserted {
                 missingOrder.append(s)
             }
         }
@@ -192,7 +203,7 @@ public actor CheckRunner {
                     local.sent = 0
                     local.failed = 0
                 }
-            } else if let hit = hit(key, input.context) {
+            } else if let hit = cachedHits[s] ?? hit(key, input.context) {
                 local = hit
                 local.sent = 0
                 local.failed = 0

@@ -43,6 +43,8 @@ public struct LiteratureSimilarityCheck: Check {
                     candidates += try await source.search(pick.query, limit: 5)
                 } catch is CancellationError {
                     throw CancellationError()
+                } catch let error as URLError where error.code == .cancelled {
+                    throw CancellationError()
                 } catch {
                     errors += 1
                 }
@@ -51,7 +53,7 @@ public struct LiteratureSimilarityCheck: Check {
                 matches.append(Match(sentence: pick.range, record: best.record, overlap: best.overlap))
             }
         }
-        if !picks.isEmpty, errors == picks.count * sources.count {
+        if !picks.isEmpty, !sources.isEmpty, errors == picks.count * sources.count {
             throw ServiceError(message: "The literature indexes didn't answer. Try again later.")
         }
         return CheckOutput(insights: [Self.insight(matches, picked: picks.count)], sent: 1 + picks.count * sources.count)

@@ -43,6 +43,7 @@ final class ToastPanel {
     private var mouseMonitor: Any?
     /// Bumped on every show and hide, so a fade or timer from an older toast doesn't hide a newer one.
     private var generation = 0
+    private var fading = false
 
     init() {
         hosted = HostedPanel(ToastRoot(content: nil, appear: appear), canBecomeKey: false)
@@ -55,24 +56,31 @@ final class ToastPanel {
         if let m = mouseMonitor { NSEvent.removeMonitor(m) }
     }
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool { panel.isVisible && !fading }
     var windowNumber: Int { panel.windowNumber }
     var frame: CGRect { panel.frame }
 
     func show(_ content: ToastContent, field: CGRect?) {
         generation += 1
         let gen = generation
-        let wasVisible = panel.isVisible
+        let wasVisible = panel.isVisible && !fading
+        if fading {
+            fading = false
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0
+                panel.animator().alphaValue = 1
+            }
+        }
         if !wasVisible { appear.shown = false }
         let root = ToastRoot(content: content, dismiss: { [weak self] in self?.hide() }, appear: appear)
         let size = hosted.setRoot(root)
         hosted.place(shapeOrigin: PanelGeometry.origin(for: size, field: field, gap: 14))
         hosted.raiseAboveTarget()
         panel.alphaValue = 1
-        if !wasVisible {
-            panel.orderFrontRegardless()
+        if !panel.isVisible { panel.orderFrontRegardless() }
+        if !wasVisible || !appear.shown {
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.generation == gen else { return }
+                guard let self, self.generation == gen, self.panel.isVisible else { return }
                 withAnimation(DS.Motion.popIn) { self.appear.shown = true }
             }
         }
@@ -97,16 +105,20 @@ final class ToastPanel {
         removeMonitors()
         guard panel.isVisible else { return }
         if !animated || DS.Motion.reduceMotion {
+            fading = false
             panel.orderOut(nil)
+            panel.alphaValue = 1
             appear.shown = false
             return
         }
+        fading = true
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.2
             panel.animator().alphaValue = 0
         }, completionHandler: { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.generation == gen else { return }
+                self.fading = false
                 self.panel.orderOut(nil)
                 self.panel.alphaValue = 1
                 self.appear.shown = false

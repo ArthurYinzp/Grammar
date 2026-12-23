@@ -65,7 +65,9 @@ public enum SpanLocator {
             let validation = SuggestionValidator.validate(candidate, category: target.category, in: text,
                                                            protected: protected, protectedWords: protectedWords)
             guard let verified = validation.edit else { continue }
-            if out.contains(where: { NSIntersectionRange($0.edit.range, range).length > 0 || $0.edit.range.location == range.location }) {
+            if out.contains(where: {
+                NSIntersectionRange($0.edit.range, verified.range).length > 0 || $0.edit.range.location == verified.range.location
+            }) {
                 continue
             }
             let reason = item.reason.isEmpty ? target.defaultReason : String(item.reason.prefix(160))

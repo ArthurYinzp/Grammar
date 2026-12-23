@@ -41,6 +41,7 @@ final class ParagraphPopup {
     private let hosted: HostedPanel<ParagraphPopupRoot>
     private var panel: NSPanel { hosted.panel }
     private var monitors: [Any] = []
+    private var generation = 0
 
     init() {
         hosted = HostedPanel(ParagraphPopupRoot(content: nil, appear: appear), canBecomeKey: true)
@@ -56,6 +57,8 @@ final class ParagraphPopup {
 
     /// Below the paragraph, or above it when there is no room. `makeKey: false` only for the DEBUG demo.
     func show(_ content: ParagraphPopupContent, near rect: CGRect?, makeKey: Bool = true) {
+        generation += 1
+        let gen = generation
         let wasVisible = panel.isVisible
         if !wasVisible { appear.shown = false }
         let size = hosted.setRoot(ParagraphPopupRoot(content: content, appear: appear))
@@ -64,12 +67,18 @@ final class ParagraphPopup {
         if !wasVisible {
             panel.orderFrontRegardless()
             if makeKey { install() }
-            DispatchQueue.main.async { [weak self] in withAnimation(DS.Motion.popIn) { self?.appear.shown = true } }
+        }
+        if !wasVisible || !appear.shown {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.generation == gen, self.panel.isVisible else { return }
+                withAnimation(DS.Motion.popIn) { self.appear.shown = true }
+            }
         }
         if makeKey { panel.makeKey() }
     }
 
     func hide() {
+        generation += 1
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors = []
         panel.orderOut(nil)
@@ -77,6 +86,8 @@ final class ParagraphPopup {
     }
 
     private func install() {
+        monitors.forEach { NSEvent.removeMonitor($0) }
+        monitors = []
         let keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let used = MainActor.assumeIsolated { () -> Bool in
                 guard let self, event.windowNumber == self.panel.windowNumber else { return false }

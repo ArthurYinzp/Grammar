@@ -5,15 +5,19 @@ import GrammarCore
 /// Eliminates duplicated `earlyCloud` / `startEarlyTranslationIfNeeded` / `takeEarlyCloud` logic.
 @MainActor
 final class EarlyTranslationTracker {
-    private var inFlight: (text: String, task: Task<AdvancedChecker.Result, Error>)?
+    private var inFlight: (text: String, within: NSRange?, task: Task<AdvancedChecker.Result, Error>)?
+
+    deinit {
+        inFlight?.task.cancel()
+    }
 
     func startIfNeeded(for text: String, within: NSRange?, checks: ChecksController) {
         guard AdvancedCheck.containsHan(text) else { return }
-        if inFlight?.text == text { return }
+        if let existing = inFlight, existing.text == text, existing.within == within { return }
         guard let reviewer = checks.dualReviewer(for: text) else { return }
         inFlight?.task.cancel()
         let context = checks.advancedContext(for: text)
-        inFlight = (text, Task { try await reviewer.check(text, within: within, context: context) })
+        inFlight = (text, within, Task { try await reviewer.check(text, within: within, context: context) })
     }
 
     func invalidateIfMismatch(with text: String) {
@@ -22,10 +26,10 @@ final class EarlyTranslationTracker {
         }
     }
 
-    func take(for text: String) -> Task<AdvancedChecker.Result, Error>? {
+    func take(for text: String, within: NSRange? = nil) -> Task<AdvancedChecker.Result, Error>? {
         guard let existing = inFlight else { return nil }
         inFlight = nil
-        if existing.text == text { return existing.task }
+        if existing.text == text, existing.within == within { return existing.task }
         existing.task.cancel()
         return nil
     }

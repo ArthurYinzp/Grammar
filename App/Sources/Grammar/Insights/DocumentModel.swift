@@ -62,7 +62,6 @@ final class DocumentModel: ObservableObject {
     @Published private(set) var offset = 0
     @Published private(set) var app = ""
     @Published private(set) var isSelection = false
-    @Published private(set) var localAIReport: AIStyleSignals.Report?
     @Published var highlightAIInEditor = true
     @Published var aiHighlightHighOnly = false
     @Published var insights: [CheckID: Insight] = [:]
@@ -97,11 +96,6 @@ final class DocumentModel: ObservableObject {
         let split = EmailContextSplitter.split(text)
         emailDraftText = split.draft
         emailContextText = split.quotedContext
-        if text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 {
-            localAIReport = AIStyleSignals.analyse(text, domain: domain)
-        } else {
-            localAIReport = nil
-        }
     }
 
     /// Sentence-level AI risk list returned directly by DeepSeek.

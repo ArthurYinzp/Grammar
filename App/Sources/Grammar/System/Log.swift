@@ -19,11 +19,14 @@ enum Log {
 
     static func write(_ line: @autoclosure () -> String) {
         guard enabled else { return }
+        // Evaluate `line()` outside `writeLock` so AX IPC or nested logging inside an autoclosure can never
+        // deadlock or block `KeyGuard`'s tap/watchdog threads.
+        let message = line()
         // Several threads log (the key guard's watchdog and tap threads): one writer at a time, or lines overwrite each other.
         writeLock.lock()
         defer { writeLock.unlock() }
         let stamp = formatter.string(from: Date())
-        let data = Data("\(stamp) \(line())\n".utf8)
+        let data = Data("\(stamp) \(message)\n".utf8)
         if let fh = try? FileHandle(forWritingTo: url) {
             fh.seekToEndOfFile()
             fh.write(data)

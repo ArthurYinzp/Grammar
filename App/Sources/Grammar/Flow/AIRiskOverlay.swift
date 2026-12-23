@@ -55,6 +55,7 @@ final class HighlightPanel {
             p.isOpaque = false
             p.backgroundColor = .clear
             p.ignoresMouseEvents = true
+            p.hidesOnDeactivate = false
             p.level = .statusBar
             p.hasShadow = false
             p.collectionBehavior = [.canJoinAllSpaces, .transient]
@@ -134,6 +135,7 @@ final class AIRiskOverlay {
     }
 
     func show(_ marks: [AIRiskMark], clip: CGRect) {
+        panel.level = .grammarUnderlines
         let frame = clip.insetBy(dx: -Self.margin, dy: -Self.margin).integral
         if panel.frame != frame { panel.setFrame(frame, display: false) }
         view.clip = clip.offsetBy(dx: -frame.minX, dy: -frame.minY)

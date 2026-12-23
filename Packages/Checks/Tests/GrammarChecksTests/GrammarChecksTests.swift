@@ -761,4 +761,52 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         #expect(shifted.highlights[0].score == 78)
         #expect(shifted.highlights[0].note == "stock")
     }
+
+    @Test func aiJudgeClampsHugeScoresWithoutTrapping() {
+        struct DummyJSON: JSONCompleting {
+            func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> LLMClient.Reply {
+                LLMClient.Reply(text: "{}", truncated: false)
+            }
+        }
+        let text = String(repeating: "This sentence explains the methodology clearly and thoroughly. ", count: 6)
+        let judge = AIJudgeCheck(client: DummyJSON())
+        let huge: [String: Any] = [
+            "score": 1e30,
+            "confidence": 1.5,
+            "sentences": [["quote": "This sentence explains the methodology clearly and thoroughly.", "risk": 1e30, "patterns": []]]
+        ]
+        let out = judge.parse(huge, input: CheckInput(text: text))
+        #expect(out.insights.count == 1)
+        #expect((out.insights[0].scores.first?.value ?? -1) <= 100)
+        let nanOut = judge.parse(["score": "NaN"], input: CheckInput(text: text))
+        #expect(nanOut.insights.isEmpty)
+    }
+
+    @Test func failedParagraphCheckDoesNotMarkParagraphCovered() async throws {
+        struct FailingParagraphCheck: ParagraphCheck {
+            var descriptor: CheckDescriptor {
+                CheckDescriptor(id: .clarity, output: .findings, scope: .paragraph, trigger: .asYouType,
+                                engine: .rules, privacy: .staysOnMac)
+            }
+            func runParagraph(_ paragraph: String, context: CheckContext) async throws -> CheckOutput {
+                CheckOutput(failed: 1, sent: 1)
+            }
+        }
+        let runner = CheckRunner()
+        let res = try await runner.run([FailingParagraphCheck()], on: CheckInput(text: "First paragraph.\n\nSecond paragraph."))
+        #expect(res.failed == 2)
+        #expect(res.covered.isEmpty)
+    }
+
+    @Test func citationStyleCheckIgnoresProtectedCodeBlocks() async throws {
+        let text = """
+        Regular text cites (Smith, 2020).
+
+        ```
+        let sample = "(Jones 2021)"
+        ```
+        """
+        let res = try await CitationStyleCheck().run(CheckInput(text: text, context: CheckContext(citationStyle: .apa)))
+        #expect(res.findings.isEmpty)
+    }
 }

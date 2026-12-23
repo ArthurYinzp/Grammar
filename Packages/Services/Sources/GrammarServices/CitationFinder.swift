@@ -177,10 +177,15 @@ public struct CitationFinder: Sendable {
         if let planner {
             do {
                 queries = try await planner.queries(for: q)
+            } catch is CancellationError {
+                return Result(records: [], errors: [])
+            } catch let error as URLError where error.code == .cancelled {
+                return Result(records: [], errors: [])
             } catch {
                 errors.append("\(providerName): \(error.localizedDescription)")
             }
         }
+        if Task.isCancelled { return Result(records: [], errors: []) }
         var answers: [Int: [CitationRecord]] = [:]
         await withTaskGroup(of: (Int, [CitationRecord]?, String?).self) { group in
             for (i, s) in sources.enumerated() {
@@ -192,6 +197,10 @@ public struct CitationFinder: Sendable {
                             found += try await s.search(search, limit: limit)
                         }
                         return (i, found, nil)
+                    } catch is CancellationError {
+                        return (i, nil, nil)
+                    } catch let error as URLError where error.code == .cancelled {
+                        return (i, nil, nil)
                     } catch {
                         return (i, nil, "\(s.name): \(error.localizedDescription)")
                     }

@@ -33,13 +33,9 @@ public actor CheckPipeline {
     static let maxUnitSentences = 8
     /// Most model requests in flight at once (Optimization A3). With more than one, the requests of the next
     /// paragraphs in check order start while the current one is awaited; results are still used in check order,
-    /// so the edits and partial updates are the same as one at a time. Match the server's slots
-    /// (`llama-server -np`); 1 for cloud models.
+    /// so the edits and partial updates are the same as one at a time.
     public private(set) var maxConcurrentRequests = 1
-    /// Tokens the server holds for all requests in flight together (`llama-server -c` with `--kv-unified`). A
-    /// request is started ahead only while the worst case of everything in flight fits (`tokenCost`): four dense
-    /// 3000-character paragraphs at once overflow an 8192-token pool and all four fail ("Context size has been
-    /// exceeded", measured 2026-11-16). A request alone always goes, as with one slot.
+    /// Worst-case token budget across concurrent in-flight requests (`tokenCost`). A single request always runs.
     public private(set) var tokenBudget = 8192
 
     /// Worst-case tokens of one request: the ~200-token prompt and wrapper, the text, and a reply as long as
@@ -376,7 +372,9 @@ public actor CheckPipeline {
                     .map { var e = $0; e.range.location += pr.location; return e }
                     .filter { e in typed.map { !Self.touchesWord(e.range, $0) } ?? true }
             }
-            covered.append(pr)
+            // Only mark a paragraph covered when no sentence request failed transiently; otherwise a transient error
+            // would wipe previously valid pending fixes in this paragraph during `FixList.reconcile`.
+            if failed.isEmpty { covered.append(pr) }
             partial?(result(complete: false))
         }
         return result(complete: true)

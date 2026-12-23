@@ -167,12 +167,18 @@ public enum EditFilter {
         let ns = chunk as NSString
         let before = ns.substring(to: e.range.location)
         guard before.last?.isWhitespace == true else { return nil }
-        let lead = before.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let end = lead.last, ".!?".contains(end) else { return nil }
-        let word = lead.split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? ""
+        // Trim trailing whitespace only so leading whitespace in `chunk` doesn't shift the UTF-16 offset.
+        var trimmedEnd = before.endIndex
+        while trimmedEnd > before.startIndex {
+            let prev = before.index(before: trimmedEnd)
+            if before[prev].isWhitespace { trimmedEnd = prev } else { break }
+        }
+        let prefix = String(before[..<trimmedEnd])
+        guard let end = prefix.last, ".!?".contains(end) else { return nil }
+        let word = prefix.split(whereSeparator: { $0.isWhitespace }).last.map(String.init) ?? ""
         let stem = word.trimmingCharacters(in: CharacterSet(charactersIn: ".!?")).lowercased()
         if end == ".", abbreviations.contains(stem) || stem.contains(".") || stem.count == 1 { return nil }
-        return (lead as NSString).length - 1
+        return (prefix as NSString).length - 1
     }
 
     /// Chat digits used as words: a lone "2" → "to"/"too" or "4" → "for", with a word after it and a word or

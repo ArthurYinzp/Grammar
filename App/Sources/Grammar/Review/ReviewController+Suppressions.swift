@@ -19,7 +19,10 @@ extension ReviewController {
         if syncLive() { return }
         guard var s = session, let i = s.list.current, let ruleID = s.list.fixes[i].ruleID, !ruleID.isEmpty else { return }
         checks.muteRule(ruleID)
-        s.list.skip(at: i)
+        // Skip every pending fix from the same rule in this open session immediately.
+        for j in s.list.fixes.indices where s.list.fixes[j].status == .pending && s.list.fixes[j].ruleID == ruleID {
+            s.list.skip(at: j)
+        }
         session = s
         messages.toast(.info, String(localized: "Turned off this rule."),
                        detail: String(localized: "Restore it anytime in Settings › Writing"), near: s.snapshot.frame)
@@ -55,7 +58,13 @@ extension ReviewController {
             lines.append(word)
             settings.dictionaryText = lines.joined(separator: "\n")
         }
-        s.list.skip(at: i)
+        // Skip every pending fix targeting the newly added dictionary word in this open session immediately.
+        for j in s.list.fixes.indices where s.list.fixes[j].status == .pending {
+            let candidate = s.list.fixes[j].edit.original.trimmingCharacters(in: .whitespacesAndNewlines)
+            if j == i || candidate.caseInsensitiveCompare(word) == .orderedSame {
+                s.list.skip(at: j)
+            }
+        }
         session = s
         messages.toast(.success, String(localized: "Added “\(word)” to dictionary."), near: s.snapshot.frame)
         finishAfterSuppress(s)

@@ -182,6 +182,7 @@ final class AppSettings: ObservableObject {
             $onlineChecksEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             $enabledChecks.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             $targetTone.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            $citationStyle.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             $dictionaryText.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             $styleGuideText.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             $skillToggles.dropFirst().map { _ in () }.eraseToAnyPublisher(),

@@ -157,6 +157,11 @@ final class ReviewController: ReviewPresenting {
 
     @discardableResult
     func open(_ s: ReviewSession, live: Bool) -> Int? {
+        if session != nil {
+            popup.hide()
+            island.hide()
+            endSession(placeCaret: false, notifyAutomaticEnded: false)
+        }
         lastID += 1
         var s = s
         s.id = lastID
@@ -173,8 +178,10 @@ final class ReviewController: ReviewPresenting {
         change(&s)
         session = s
         guard s.list != before || s.aiRate != beforeRate else { return }
-        if let open, s.list.currentFix?.edit != open { closeCard(why) }
-        if s.mode == .underlines, relayout == nil { refreshUnderlines() }
+        if s.mode == .underlines {
+            if let open, s.list.currentFix?.edit != open { closeCard(why) }
+            if relayout == nil { refreshUnderlines() }
+        }
         if s.list != before {
             if s.live {
                 showLiveIsland()
@@ -192,8 +199,12 @@ final class ReviewController: ReviewPresenting {
         let before = s.list
         s.list.reconcile(edits: edits, covered: covered)
         session = s
-        if let open, s.list.currentFix?.edit != open { closeCard("the automatic check changed its fix") }
-        if s.list != before, relayout == nil { refreshUnderlines() }
+        if s.mode == .underlines {
+            if let open, s.list.currentFix?.edit != open { closeCard("the automatic check changed its fix") }
+            if s.list != before, relayout == nil { refreshUnderlines() }
+        } else if s.mode == .fallback, s.list != before, popup.isVisible {
+            showCard()
+        }
         showLiveIsland()
     }
 
@@ -229,10 +240,15 @@ final class ReviewController: ReviewPresenting {
         let app = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier ?? "pid \(s.snapshot.pid)"
         if s.list.isEmpty, s.aiRate?.hasHighlights == true {
             // Large model found high-risk AI sentences with no spelling/grammar errors: highlight them directly.
+            let clip = (s.snapshot.surface.visibleFrame() ?? s.snapshot.frame).map(Self.onOneDisplay)
+            guard refreshAIHighlights(s, clip: clip) else {
+                if s.island { island.hide() }
+                endSession(placeCaret: false, notifyAutomaticEnded: false)
+                return
+            }
+            if s.island { island.hide() }
             s.mode = .underlines
             session = s
-            let clip = (s.snapshot.surface.visibleFrame() ?? s.snapshot.frame).map(Self.onOneDisplay)
-            refreshAIHighlights(s, clip: clip)
             watch(s, observeField: true)
             Log.write("review: \(s.aiRate?.highlights.count ?? 0) AI-risk sentence(s) highlighted in \(app)")
             if live { startLive() }
@@ -477,11 +493,12 @@ final class ReviewController: ReviewPresenting {
         if s.list.appliedCount > 0, !s.auto { finish(placeCaret: false) } else { cancel() }
     }
 
-    /// No fix is pending. A hotkey review ends quietly; an automatic one stays up quietly (no underlines, no
-    /// popup) and waits for the next check, until focus leaves the field.
+    /// No fix is pending. A hotkey review (or a fallback auto review with no underlines/live updates) ends
+    /// quietly; an automatic underline review stays up quietly (no underlines, no popup) and waits for the next
+    /// check, until focus leaves the field.
     func reviewDone() {
         guard let s = session else { return }
-        guard s.auto else {
+        guard s.auto, s.mode == .underlines else {
             finish()
             return
         }
@@ -502,16 +519,22 @@ final class ReviewController: ReviewPresenting {
     }
 
     /// Ends the review, and optionally puts the caret after the checked text.
-    func endSession(placeCaret: Bool) {
+    func endSession(placeCaret: Bool, notifyAutomaticEnded: Bool = true) {
         checks.stopRuns()
         cardGone("the review ended")
+        let pendingLiveChain = runtime.liveChain
         runtime.reset()
         overlay.hide()
         aiOverlay.hide()
         stopStrayKeysTimer()
         guard let s = session else { return }
         session = nil
-        if let scheduler = s.scheduler { Task { await scheduler.cancel() } }
+        if let scheduler = s.scheduler {
+            Task {
+                await pendingLiveChain?.value
+                await scheduler.cancel()
+            }
+        }
         if placeCaret, s.snapshot.surface.placesCaretAfterReview, s.list.appliedCount > 0,
            let now = s.snapshot.surface.text() {
             let end = s.scopeLocation + (s.list.text as NSString).length
@@ -522,6 +545,6 @@ final class ReviewController: ReviewPresenting {
         // An automatic review that ended while its field still has focus (a failed write, secure input): the
         // automatic check takes over again. Asynchronous, so a hotkey check that ended it has started first. A
         // finished hotkey review doesn't start a pass by itself; the next edit does.
-        if s.auto { DispatchQueue.main.async { [weak self] in self?.onAutomaticEnded?() } }
+        if notifyAutomaticEnded, s.auto { DispatchQueue.main.async { [weak self] in self?.onAutomaticEnded?() } }
     }
 }

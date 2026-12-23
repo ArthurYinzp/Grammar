@@ -300,7 +300,7 @@ final class ChecksController {
         guard let rate else { return nil }
         let ns = checked as NSString
         let llmScore = min(100, max(0, rate.score))
-        let ranges = rate.sentences.filter { $0.length > 0 && NSMaxRange($0) <= ns.length }
+        let ranges = rate.sentences.filter { $0.location >= 0 && $0.length > 0 && NSMaxRange($0) <= ns.length }
         guard llmScore >= 50, !ranges.isEmpty else {
             return AIRateNote(score: llmScore, sentences: [], highlights: [])
         }
@@ -317,18 +317,24 @@ final class ChecksController {
     func reviewStarts() { reviewErrorShown = false }
 
     /// After a pass of the open review `target`: DeepSeek's review and the writing checks of the same text, merged in
-    /// when they answer. `cloud` is the review when it is already running, `skipCloud` when it already answered.
-    func follow(_ pass: Pass, target: ReviewFollowTarget, onDemand: Bool = false,
-                cloud: Task<AdvancedChecker.Result, Error>? = nil, skipCloud: Bool = false) {
-        if !skipCloud, let run = cloud ?? dualReviewer(for: pass.text).map({ r in
-            let context = advancedContext(for: pass.text)
-            return Task { try await r.check(pass.text, within: pass.within, context: context) }
-        }) {
+    /// when they answer. `cloud` is the review when it is already running.
+    func follow(_ pass: Pass, target: ReviewFollowTarget,
+                cloud: Task<AdvancedChecker.Result, Error>? = nil) {
+        if policy(for: pass.text).remoteMode == .cloud,
+           let run = cloud ?? dualReviewer(for: pass.text).map({ r in
+               let context = advancedContext(for: pass.text)
+               return Task { try await r.check(pass.text, within: pass.within, context: context) }
+           }) {
             followCloud(run, pass: pass, target: target)
+        } else {
+            cloud?.cancel()
+            reviewTask?.cancel()
+            reviewTask = nil
         }
-        let checks = enabledChecks(onDemand: onDemand)
-        guard !checks.isEmpty else { return }
         checksTask?.cancel()
+        checksTask = nil
+        let checks = enabledChecks(onDemand: false)
+        guard !checks.isEmpty else { return }
         checksTask = Task { @MainActor in
             guard let (fixes, result) = try? await self.run(checks, on: pass, protectBlocks: pass.within == nil || pass.scopeLocation == 0),
                   !Task.isCancelled else { return }
@@ -368,13 +374,17 @@ final class ChecksController {
         }
     }
 
-    /// Stops running remote/check tasks when privacy or engine settings change.
+    /// Stops running remote/check tasks when privacy, model, or engine settings change.
     func resetForSettingsChange() {
         stopRuns()
         reviewer = nil
         reviewerKey = ""
         composer = nil
         composerKey = ""
+        if pipelineKey != models.backend()?.key {
+            pipeline = nil
+            pipelineKey = ""
+        }
     }
 
     /// Stops what `follow` started (the review ended, or its text is gone).

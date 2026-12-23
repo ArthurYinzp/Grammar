@@ -27,8 +27,23 @@ extension ReviewController {
         liveEarlyCloud.startIfNeeded(for: text, within: within, checks: checks)
     }
 
-    private func takeLiveEarlyCloud(for text: String) -> Task<AdvancedChecker.Result, Error>? {
-        liveEarlyCloud.take(for: text)
+    private func takeLiveEarlyCloud(for text: String, within: NSRange?) -> Task<AdvancedChecker.Result, Error>? {
+        liveEarlyCloud.take(for: text, within: within)
+    }
+
+    /// Writing, model, or privacy settings changed while a review may be open: stop stale early-cloud work,
+    /// end the session if its underlying pipeline/backend is no longer active (e.g. online checks turned off or
+    /// cloud model changed), or trigger a fresh live pass with updated options.
+    func settingsChanged() {
+        liveEarlyCloud.cancel()
+        guard let s = session else { return }
+        guard checks.canCheck, checks.isCurrent(s.pipeline) else {
+            cancel()
+            return
+        }
+        if s.live {
+            requestLiveCheck(s, now: true)
+        }
     }
 
     /// Live review: carries the fixes over to what the field holds now (`FixList.textEdited`) and asks for a
@@ -189,10 +204,13 @@ extension ReviewController {
             showLiveIsland()
             return
         }
-        // The model went away during the review: the fixes shown stay, nothing more is checked.
-        guard checks.canCheck else { return }
+        // The model went away or switched during the review: stop sending live checks on the stale pipeline.
+        guard checks.canCheck, checks.isCurrent(s.pipeline) else { return }
         let surface = s.snapshot.surface
         let caret = surface.selection()?.location
+        let bundle = NSRunningApplication(processIdentifier: s.snapshot.pid)?.bundleIdentifier
+        let options = settings.checkOptions(for: bundle)
+        let pipeline = s.pipeline
         // A hotkey review covers the whole field; an automatic one, what's on screen around the caret.
         let power = PowerPolicy.resolve(lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
         let scope: CheckPipeline.Scope = s.auto
@@ -201,6 +219,9 @@ extension ReviewController {
         let previous = liveChain
         liveChain = Task {
             await previous?.value
+            guard !Task.isCancelled else { return }
+            await pipeline.setOptions(options)
+            guard !Task.isCancelled else { return }
             if now {
                 await scheduler.checkNow(text, scope: scope)
             } else {
@@ -237,9 +258,10 @@ extension ReviewController {
         // Dual mode's review and the writing checks follow each finished pass; their caches send only the paragraphs
         // that changed.
         if update.done {
-            checks.follow(ChecksController.Pass(text: update.text, within: s.auto ? s.snapshot.surface.visibleCharacterRange() : nil,
+            let within = s.auto ? s.snapshot.surface.visibleCharacterRange() : nil
+            checks.follow(ChecksController.Pass(text: update.text, within: within,
                                                 field: update.text, scopeLocation: 0, surface: s.snapshot.surface),
-                          target: .forReview(self, session: id), cloud: takeLiveEarlyCloud(for: update.text))
+                          target: .forReview(self, session: id), cloud: takeLiveEarlyCloud(for: update.text, within: within))
         }
         // Nothing changed and the underlines are up: no redraw (a hide-and-show here was the flicker after a scroll).
         if s.list == unchanged, overlay.alphaValueIsShown, relayout == nil {

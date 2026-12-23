@@ -2,8 +2,7 @@ import AppKit
 import ApplicationServices
 import GrammarCore
 
-/// Outcome of a verified replacement in a field or surface (`AX.replace` / `TextSurface.replace`), eliminating
-/// out-of-band boolean flags (`lastWriteLeftFieldUntouched`, `AX.lastPasteBlocked`).
+/// Typed outcome of a verified replacement in a field or surface (`AX.replace` / `TextSurface.replace`).
 enum WriteOutcome: Equatable, Sendable {
     /// The edit was written and verified in the field.
     case written
