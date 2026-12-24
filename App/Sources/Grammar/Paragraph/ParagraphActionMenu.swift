@@ -8,7 +8,6 @@ struct ParagraphActionMenu: View {
     let selected: Int
     let enabled: Bool
     var paragraph = ""
-    var provider: String = "DeepSeek"
     var run: (any ParagraphAction) -> Void = { _ in }
     var configureModel: () -> Void = {}
 
@@ -33,9 +32,10 @@ struct ParagraphActionMenu: View {
                     }
                 }
             }
-            DSSeparator().padding(.vertical, 6)
-            DestinationLine(destination: enabled ? .sends(DestinationLine.whenRun(provider)) : .needsKey, openModels: configureModel)
-                .padding(.horizontal, 10)
+            if !enabled {
+                DSSeparator().padding(.vertical, 6)
+                NeedsKeyLine(openModels: configureModel).padding(.horizontal, 10)
+            }
         }
         .padding(EdgeInsets(top: 10, leading: 8, bottom: 10, trailing: 8))
         .frame(width: 280, alignment: .leading)

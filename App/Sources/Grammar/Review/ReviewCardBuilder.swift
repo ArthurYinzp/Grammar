@@ -17,7 +17,6 @@ enum ReviewCardBuilder {
             case .skipped: return .skipped
             }
         }
-        let (footer, isCloudFix) = footerLine(for: fix, in: session, settings: settings)
         let app = session.snapshot.app
         let muteAppName = app?.bundleIdentifier != nil ? (app?.localizedName ?? app?.bundleIdentifier) : nil
         let rawOriginal = fix.edit.original.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -27,8 +26,8 @@ enum ReviewCardBuilder {
             && rawOriginal.rangeOfCharacter(from: .letters) != nil) ? rawOriginal : nil
         return CardState(category: fix.category, swap: swap, reason: fix.reason, dots: dots,
                          position: position.n, pending: position.total,
-                         applyAll: session.list.applyAllCount, footer: footer,
-                         cloud: isCloudFix,
+                         applyAll: session.list.applyAllCount,
+                         footer: footerLine(for: fix, in: session, settings: settings),
                          update: updateBadge,
                          canMuteRule: !(fix.ruleID ?? "").isEmpty,
                          muteAppName: muteAppName,
@@ -48,29 +47,18 @@ enum ReviewCardBuilder {
                             applyAll: session.list.applyAllCount, update: updateBadge)
     }
 
-    private static func footerLine(for fix: Fix, in s: ReviewSession, settings: AppSettings) -> (String, Bool) {
-        let fromReview = fix.source == .advanced || (fix.source == .checks && fix.isRemote)
-        let isLocalOfflineCheck = fix.source == .checks && !fix.isRemote
-        let localLabel = String(localized: "On this Mac")
+    private static func footerLine(for fix: Fix, in s: ReviewSession, settings: AppSettings) -> String {
         var footer: String
-        let isCloudFix: Bool
-        if isLocalOfflineCheck {
-            footer = localLabel
-            isCloudFix = false
-        } else if fromReview {
-            let provider = s.reviewProvider ?? CloudProvider.deepSeek.name
-            let model = s.reviewModel ?? settings.dualModel.name
-            footer = "\(provider) · \(model)"
-            isCloudFix = true
+        if fix.source == .checks, !fix.isRemote {
+            footer = String(localized: "Rules")
+        } else if fix.source == .advanced || fix.source == .checks {
+            footer = "\(s.reviewProvider ?? CloudProvider.deepSeek.name) · \(s.reviewModel ?? settings.dualModel.name)"
+        } else if let provider = s.cloudProvider?.name, !s.modelName.hasPrefix(provider + " "), !s.modelName.hasPrefix(provider + " (") {
+            footer = "\(provider) · \(s.modelName)"
         } else {
-            let place = s.cloudProvider?.name ?? localLabel
-            let head = s.modelName.hasPrefix(place + " ") || s.modelName.hasPrefix(place + " (")
-                ? s.modelName
-                : "\(place) · \(s.modelName)"
-            footer = head
-            isCloudFix = s.cloudProvider != nil
+            footer = s.modelName
         }
         if let rate = s.aiRate { footer += " · " + String(localized: "AI rate about \(rate.score)%") }
-        return (footer, isCloudFix)
+        return footer
     }
 }

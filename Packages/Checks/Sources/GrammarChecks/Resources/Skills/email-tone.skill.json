@@ -9,22 +9,151 @@
   "priority": 18,
   "enabled": true,
   "rules": [
-    {"id":"hope-email-finds-well","type":"phrase","find":"I hope this email finds you well","replace":"I hope you're well","reason":"A shorter opening is easier to read.","alternatives":["I hope you are well","I hope you're doing well"],"canAutoApply":false},
-    {"id":"kindly-note","type":"phrase","find":"kindly note","replace":"please note","reason":"“Please note” is clearer and more natural.","before":"^(?![\\s\\S]*\\b(?:please|a|the|his|her|this|that|your|their)\\s+$)","canAutoApply":false},
-    {"id":"would-appreciate","type":"phrase","find":"I would appreciate it if you could","replace":"please","reason":"A direct request is easier to act on.","canAutoApply":false},
-    {"id":"would-be-appreciated","type":"phrase","find":"it would be greatly appreciated if you could","replace":"please","reason":"A direct request is easier to act on.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","canAutoApply":false},
-    {"id":"awaiting-prompt","type":"phrase","find":"awaiting your prompt response","replace":"I look forward to your response","reason":"A neutral closing avoids pressure.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","canAutoApply":false},
-    {"id":"awaiting-response","type":"phrase","find":"awaiting your response","replace":"I look forward to your response","reason":"A neutral closing is usually more professional.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","canAutoApply":false},
-    {"id":"please-be-aware","type":"phrase","find":"please be aware that","replace":"please note that","reason":"“Please note that” is more neutral.","canAutoApply":false},
-    {"id":"regret-to-inform","type":"phrase","find":"I regret to inform you that","replace":"unfortunately,","reason":"“Unfortunately” is direct without sounding ceremonial.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","canAutoApply":false},
-    {"id":"sorry-to-say","type":"phrase","find":"I am sorry to say that","replace":"unfortunately,","reason":"“Unfortunately” is direct without over-apologizing.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","canAutoApply":false},
-    {"id":"just-wanted-say","type":"phrase","find":"I just wanted to say","replace":"I want to say","reason":"Remove unnecessary hedging.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","canAutoApply":false},
-    {"id":"just-wanted-mention","type":"phrase","find":"I just wanted to mention","replace":"I want to mention","reason":"Remove unnecessary hedging.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","canAutoApply":false},
-    {"id":"just-wanted-clarify","type":"phrase","find":"I just wanted to clarify","replace":"I want to clarify","reason":"State the purpose directly.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","canAutoApply":false},
-    {"id":"wanted-to-reach-out","type":"phrase","find":"I wanted to reach out","replace":"I'm reaching out","reason":"Use a direct present-tense opening.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","after":"^(?!\\s*,|\\s+(?:but|and)\\b)","canAutoApply":false},
-    {"id":"sorry-for-delayed-response","type":"phrase","find":"sorry for the delayed response","replace":"sorry for the delay","reason":"Shorter and equally polite.","canAutoApply":false},
-    {"id":"apologies-inconvenience","type":"phrase","find":"apologies for any inconvenience","replace":"sorry for the inconvenience","reason":"A direct apology is usually clearer.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","canAutoApply":false},
-    {"id":"asap","type":"phrase","find":"ASAP","replace":"as soon as possible","reason":"Spell out informal acronyms in formal email.","preserveCase":false,"canAutoApply":false},
-    {"id":"fyi","type":"phrase","find":"FYI","replace":"For your information","reason":"Spell out informal acronyms in formal email.","before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$","after":"^(?:,|:)","preserveCase":false,"canAutoApply":false}
+    {
+      "id": "hope-email-finds-well",
+      "type": "phrase",
+      "find": "I hope this email finds you well",
+      "replace": "I hope you're well",
+      "reason": "A shorter opening is easier to read.",
+      "alternatives": ["I hope you are well", "I hope you're doing well"],
+      "canAutoApply": false
+    },
+    {
+      "id": "kindly-note",
+      "type": "phrase",
+      "find": "kindly note",
+      "replace": "please note",
+      "reason": "“Please note” is clearer and more natural.",
+      "before": "^(?![\\s\\S]*\\b(?:please|a|the|his|her|this|that|your|their)\\s+$)",
+      "canAutoApply": false
+    },
+    {
+      "id": "would-appreciate",
+      "type": "phrase",
+      "find": "I would appreciate it if you could",
+      "replace": "please",
+      "reason": "A direct request is easier to act on.",
+      "canAutoApply": false
+    },
+    {
+      "id": "would-be-appreciated",
+      "type": "phrase",
+      "find": "it would be greatly appreciated if you could",
+      "replace": "please",
+      "reason": "A direct request is easier to act on.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "canAutoApply": false
+    },
+    {
+      "id": "awaiting-prompt",
+      "type": "phrase",
+      "find": "awaiting your prompt response",
+      "replace": "I look forward to your response",
+      "reason": "A neutral closing avoids pressure.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "canAutoApply": false
+    },
+    {
+      "id": "awaiting-response",
+      "type": "phrase",
+      "find": "awaiting your response",
+      "replace": "I look forward to your response",
+      "reason": "A neutral closing is usually more professional.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "canAutoApply": false
+    },
+    {
+      "id": "please-be-aware",
+      "type": "phrase",
+      "find": "please be aware that",
+      "replace": "please note that",
+      "reason": "“Please note that” is more neutral.",
+      "canAutoApply": false
+    },
+    {
+      "id": "regret-to-inform",
+      "type": "phrase",
+      "find": "I regret to inform you that",
+      "replace": "unfortunately,",
+      "reason": "“Unfortunately” is direct without sounding ceremonial.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "canAutoApply": false
+    },
+    {
+      "id": "sorry-to-say",
+      "type": "phrase",
+      "find": "I am sorry to say that",
+      "replace": "unfortunately,",
+      "reason": "“Unfortunately” is direct without over-apologizing.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "canAutoApply": false
+    },
+    {
+      "id": "just-wanted",
+      "type": "words",
+      "reason": "Remove unnecessary hedging.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "canAutoApply": false,
+      "formerIDs": ["just-wanted-say", "just-wanted-mention"],
+      "words": {
+        "I just wanted to say": "I want to say", "I just wanted to mention": "I want to mention"
+      }
+    },
+    {
+      "id": "just-wanted-clarify",
+      "type": "phrase",
+      "find": "I just wanted to clarify",
+      "replace": "I want to clarify",
+      "reason": "State the purpose directly.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "canAutoApply": false
+    },
+    {
+      "id": "wanted-to-reach-out",
+      "type": "phrase",
+      "find": "I wanted to reach out",
+      "replace": "I'm reaching out",
+      "reason": "Use a direct present-tense opening.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "after": "^(?!\\s*,|\\s+(?:but|and)\\b)",
+      "canAutoApply": false
+    },
+    {
+      "id": "sorry-for-delayed-response",
+      "type": "phrase",
+      "find": "sorry for the delayed response",
+      "replace": "sorry for the delay",
+      "reason": "Shorter and equally polite.",
+      "canAutoApply": false
+    },
+    {
+      "id": "apologies-inconvenience",
+      "type": "phrase",
+      "find": "apologies for any inconvenience",
+      "replace": "sorry for the inconvenience",
+      "reason": "A direct apology is usually clearer.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "canAutoApply": false
+    },
+    {
+      "id": "asap",
+      "type": "phrase",
+      "find": "ASAP",
+      "replace": "as soon as possible",
+      "reason": "Spell out informal acronyms in formal email.",
+      "preserveCase": false,
+      "canAutoApply": false
+    },
+    {
+      "id": "fyi",
+      "type": "phrase",
+      "find": "FYI",
+      "replace": "For your information",
+      "reason": "Spell out informal acronyms in formal email.",
+      "before": "(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$",
+      "after": "^(?:,|:)",
+      "preserveCase": false,
+      "canAutoApply": false
+    }
   ]
 }

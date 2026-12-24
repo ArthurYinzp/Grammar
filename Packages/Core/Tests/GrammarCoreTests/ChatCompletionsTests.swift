@@ -6,7 +6,7 @@ import Testing
     @Test func providerAndModels() {
         #expect(CloudCatalog.recommended(for: .deepSeek).id == "deepseek-flash")
         #expect(CloudCatalog.models(for: .deepSeek).map(\.id) == ["deepseek-flash", "deepseek-v4-pro"])
-        #expect(CloudProvider.allCases == [.deepSeek] && CloudProvider.deepSeek.retainsData)
+        #expect(CloudProvider.allCases == [.deepSeek])
         #expect(CloudClient.make(model: CloudCatalog.recommended(for: .deepSeek), apiKey: "k") is ChatCompletionsClient)
     }
 

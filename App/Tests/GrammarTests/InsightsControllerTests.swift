@@ -26,7 +26,7 @@ struct InsightsControllerTests {
     let client = Client()
     let insights: InsightsController
     static let long = Array(repeating: "The team met on Monday to talk about the garden.", count: 10).joined(separator: " ")
-    static let short = "The team met on Monday to talk about the garden."
+    static let short = "Agenda"
 
     init() {
         _ = NSApplication.shared
@@ -127,12 +127,12 @@ struct InsightsControllerTests {
         insights.hide()
     }
 
-    @Test func theAIRateIsSentOnlyWhenTheTextIsLongEnough() async {
+    @Test func theAIRateIsSentOnlyWhenThereIsATextToRate() async {
         open(Self.short, tab: .originality)
         insights.run(.aiRate)
         await insights.tasks[.aiRate]?.value
         #expect(client.sent == 0)
-        #expect(insights.model.errors[.aiRate] == AIRateScale.tooShort && !insights.model.busy.contains(.aiRate))
+        #expect(insights.model.errors[.aiRate] == AIRateScale.nothingToRate && !insights.model.busy.contains(.aiRate))
 
         open(Self.long, tab: .originality)
         insights.run(.aiRate)
@@ -141,7 +141,7 @@ struct InsightsControllerTests {
         #expect(insights.model.insights[.aiRate] != nil && insights.model.errors.isEmpty)
     }
 
-    @Test func similarityOfAShortTextLeavesTheJudgeOut() {
+    @Test func similarityWithNothingToRateLeavesTheJudgeOut() {
         func ids(_ text: String) -> [CheckID] {
             InsightsController.originalityChecks(for: text, client: client, sources: [], provider: "deepseek").map(\.descriptor.id)
         }

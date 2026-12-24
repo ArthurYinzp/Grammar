@@ -31,18 +31,6 @@ import Testing
         #expect(!UpdateTiming.canInstallNow(busy: true, secondsSinceInput: 3600))
     }
 
-    @Test func lastCheckedWords() {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = TimeZone(identifier: "UTC")!
-        let locale = Locale(identifier: "en_GB")
-        let now = cal.date(from: DateComponents(year: 2026, month: 11, day: 19, hour: 18))!
-        let today = cal.date(from: DateComponents(year: 2026, month: 11, day: 19, hour: 14, minute: 5))!
-        let earlier = cal.date(from: DateComponents(year: 2026, month: 11, day: 12, hour: 9))!
-        #expect(UpdateText.lastChecked(nil, now: now, calendar: cal, locale: locale) == nil)
-        #expect(UpdateText.lastChecked(today, now: now, calendar: cal, locale: locale) == "Checked today at 14:05")
-        #expect(UpdateText.lastChecked(earlier, now: now, calendar: cal, locale: locale) == "Checked 12 Nov 2026")
-    }
-
     // MARK: Popup badge
 
     var utc: Calendar {

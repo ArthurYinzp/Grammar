@@ -83,6 +83,15 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
         mutedRules.remove(ruleID)
     }
 
+    /// Rules that were merged or renamed: muted under the old ID, the rule stays muted under the new one.
+    public mutating func renameMutedRules(_ renamed: [String: String]) {
+        for old in mutedRules {
+            guard let new = renamed[old] else { continue }
+            mutedRules.remove(old)
+            mutedRules.insert(new)
+        }
+    }
+
     public func isRuleMuted(_ ruleID: String?) -> Bool {
         guard let ruleID, !mutedRules.isEmpty else { return false }
         return mutedRules.contains(ruleID)
@@ -110,14 +119,6 @@ public struct SuppressionStore: Codable, Equatable, Sendable {
     public func mutedCategories(in bundleID: String) -> Set<FixCategory> {
         guard let set = mutedCategoriesByApp[bundleID] else { return [] }
         return Set(set.compactMap(FixCategory.init(rawValue:)))
-    }
-
-    public mutating func resetAll() {
-        ignored.removeAll()
-        ignoredOrder.removeAll()
-        ignoredSet.removeAll()
-        mutedRules.removeAll()
-        mutedCategoriesByApp.removeAll()
     }
 
     // MARK: - Unified check

@@ -6,9 +6,6 @@ import Foundation
 public enum CloudProvider: String, CaseIterable, Sendable {
     case deepSeek = "deepseek"
 
-    /// DeepSeek has no zero-data-retention option: Settings says so.
-    public var retainsData: Bool { true }
-
     public var name: String { "DeepSeek" }
 
     /// The API root; `ChatCompletionsClient` appends `chat/completions`, `DeepSeekBalance` `user/balance`.

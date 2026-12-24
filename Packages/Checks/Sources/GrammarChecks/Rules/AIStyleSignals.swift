@@ -135,8 +135,8 @@ public enum AIStyleSignals {
         /// Concrete human-authorship anchors (specific numbers/times/metrics, citations, contractions, direct quotes).
         public var humanGroundings = 0
         public var hits: [Hit] = []
-        /// The measurements of `AIStyleFeatures`, in the order of its `names`.
-        public var features: [Double] = []
+        /// What the fitted model reads; nil without running prose (a list, a CV, one word).
+        public var measured: AIStyleFeatures.Measured?
         /// What raised the fitted model's score, in words; empty below “some”.
         public var reasons: [String] = []
         /// 0…100, the calibrated local estimate.
@@ -436,15 +436,16 @@ public enum AIStyleSignals {
             }
         }
         r.hits.sort { $0.range.location < $1.range.location }
-        r.features = AIStyleFeatures.values(of: prose, hits: r.hits) ?? []
+        r.measured = AIStyleFeatures.measure(prose)
         r.kinds = Set(r.hits.map { weight(of: $0.pattern).kind })
         let (scored, perKind) = score(r, in: ns, domain: domain)
-        // The patterns and the fitted model back each other up; the model needs enough text to measure.
+        // The patterns explain; the fitted model rates, being right far more often. Only chat leftovers speak for themselves.
         r.score = scored
-        if !r.features.isEmpty, let model = AIStyleModel.bundled {
-            r.score = max(scored, model.score(r.features))
-            if r.score >= AIRateScale.someFrom { r.reasons = model.reasons(r.features) }
+        if let measured = r.measured, let model = AIStyleModel.bundled {
+            r.score = r.kinds.contains(.residue) ? max(scored, model.score(measured)) : model.score(measured)
+            if r.score >= AIRateScale.someFrom { r.reasons = model.reasons(measured) }
         }
+        r.score = AIRateScale.capped(r.score, words: r.words, residue: r.kinds.contains(.residue))
         r.kindScores = perKind
         r.sentenceAssessments = assessSentences(r, prose: prose, in: ns, domain: domain)
         return r
@@ -495,6 +496,9 @@ public enum AIStyleSignals {
         default: patternID.replacingOccurrences(of: "-", with: " ")
         }
     }
+
+    /// The rate from the patterns alone (evaluation).
+    public static func patternScore(_ r: Report) -> Int { score(r, in: "").0 }
 
     static func score(_ r: Report, in ns: NSString, domain: WritingDomain = .general) -> (Int, [Kind: Int]) {
         var byKind: [Kind: Double] = [:]

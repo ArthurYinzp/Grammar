@@ -17,10 +17,9 @@ import Testing
         #expect(miss(line) == nil)
     }
 
-    @Test func theAIRateNeedsFiftyWords() {
-        let line = "The team met on Monday to talk about the garden. "
-        #expect(AIRateAction().unavailable(for: line) == AIRateScale.tooShort)
-        #expect(AIRateAction().unavailable(for: String(repeating: line, count: 6)) == nil)
+    @Test func everySentenceCanBeRated() {
+        #expect(AIRateAction().unavailable(for: "The team met on Monday.") == nil)
+        #expect(AIRateAction().unavailable(for: "Agenda") == AIRateScale.nothingToRate)
     }
 
     @Test func findsTheParagraphOfTheCaret() {
@@ -218,9 +217,9 @@ import Testing
         }
         let unused = FakeClient { _, _ in "{}" }
         await #expect(throws: ParagraphActionError.tooShort) {
-            try await AIRateAction().run(text, context: CheckContext(), client: unused)
+            try await AIRateAction().run("Agenda", context: CheckContext(), client: unused)
         }
-        #expect(unused.calls.isEmpty, "nothing is sent for a paragraph that is too short")
+        #expect(unused.calls.isEmpty, "nothing is sent when there is nothing to rate")
     }
 
     @Test func aiRateOffersThePlainerParagraph() async throws {

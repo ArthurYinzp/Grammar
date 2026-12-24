@@ -72,7 +72,7 @@ struct GlassCard: View {
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     DSSeparator()
-                    PrivacyLine(text: state.footer, symbol: state.cloud ? "cloud" : "lock")
+                    ModelLine(text: state.footer)
                 }
             }
         }

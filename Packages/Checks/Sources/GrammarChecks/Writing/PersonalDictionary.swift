@@ -17,7 +17,6 @@ public struct PersonalDictionary: Hashable, Sendable, Codable {
     public var isEmpty: Bool { words.isEmpty }
 
     /// True when `text` holds a dictionary word or phrase on its own.
-    public func protects(_ text: String) -> Bool { !isEmpty && !PersonalPhrases(words).ranges(in: text).isEmpty }
 
     /// The items whose edit leaves every dictionary word and phrase of `text` alone. The edits' ranges are in `text`.
     public func filter<Item>(_ items: [Item], in text: String, edit: (Item) -> Edit) -> [Item] {

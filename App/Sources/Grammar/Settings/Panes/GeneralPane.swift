@@ -1,7 +1,7 @@
 import GrammarCore
 import SwiftUI
 
-/// Settings › General (design_code.md §8.1): popup style picker, Return key, App group, updates.
+/// Settings › General (design_code.md §8.1): popup style picker, Return key, App group, updates, logs.
 struct GeneralPane: View {
     @ObservedObject var model: SettingsModel
     @ObservedObject var settings: AppSettings
@@ -71,6 +71,23 @@ struct GeneralPane: View {
                             .disabled(!updates.canCheck)
                     }
                 }
+            }
+
+            SettingsGroupHeader("Logs")
+            SettingsGroup {
+                SettingsRow("Logs") {
+                    HStack(spacing: 12) {
+                        Button("Show in Finder", action: model.actions.showLogs).buttonStyle(.ds(.secondary, small: true))
+                        SettingsSwitch(isOn: $settings.logEnabled, label: String(localized: "Logs"))
+                    }
+                }
+                .explained(String(localized: "Kept for \(LogFile.keptDays) days"))
+                SettingsDivider()
+                SettingsRow("Short text snippets in logs") {
+                    SettingsSwitch(isOn: $settings.logSnippets, label: String(localized: "Short text snippets in logs"))
+                        .disabled(!settings.logEnabled)
+                }
+                .opacity(settings.logEnabled ? 1 : 0.5)
             }
         }
     }

@@ -2,12 +2,14 @@ import CryptoKit
 import Foundation
 import GrammarCore
 
-/// How one rule in a skill finds text. These are the three local detection classes of schema version 1:
-/// literal phrases, canonical terms, and ICU regular expressions.
+/// How one rule in a skill finds text: a literal phrase, a canonical term, an ICU regular expression, a list of words
+/// with their corrections, or “a” / “an” by the sound of the next word.
 public enum SkillRuleKind: String, Codable, CaseIterable, Sendable {
     case phrase
     case term
     case regex
+    case words
+    case article
 }
 
 /// One editable skill file (`*.skill.json`). The app owns the engines; a skill owns only data.
@@ -21,11 +23,13 @@ public struct SkillDocument: Codable, Equatable, Sendable {
     public var trigger: String
     public var priority: Int
     public var enabled: Bool
+    /// Named pieces of regular expressions: `{{NAME}}` in a rule's `find`, `before` or `after` stands for the text here.
+    public var define: [String: String]
     public var rules: [SkillRule]
 
     public init(schemaVersion: Int = 1, id: String, name: String, description: String = "",
                 category: String, severity: FixSeverity? = nil, trigger: String = "asYouType",
-                priority: Int = 20, enabled: Bool = true, rules: [SkillRule]) {
+                priority: Int = 20, enabled: Bool = true, define: [String: String] = [:], rules: [SkillRule]) {
         self.schemaVersion = schemaVersion
         self.id = id
         self.name = name
@@ -35,11 +39,12 @@ public struct SkillDocument: Codable, Equatable, Sendable {
         self.trigger = trigger
         self.priority = priority
         self.enabled = enabled
+        self.define = define
         self.rules = rules
     }
 
     enum CodingKeys: String, CodingKey {
-        case schemaVersion, id, name, description, category, severity, trigger, priority, enabled, rules
+        case schemaVersion, id, name, description, category, severity, trigger, priority, enabled, define, rules
     }
 
     public init(from decoder: Decoder) throws {
@@ -53,6 +58,7 @@ public struct SkillDocument: Codable, Equatable, Sendable {
         trigger = try c.decodeIfPresent(String.self, forKey: .trigger) ?? "asYouType"
         priority = try c.decodeIfPresent(Int.self, forKey: .priority) ?? 20
         enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        define = try c.decodeIfPresent([String: String].self, forKey: .define) ?? [:]
         rules = try c.decode([SkillRule].self, forKey: .rules)
     }
 }
@@ -61,6 +67,10 @@ public struct SkillDocument: Codable, Equatable, Sendable {
 /// - `phrase`: case-insensitive, whole words, replacement keeps the original casing.
 /// - `term`: case-insensitive, whole words, replacement uses the exact canonical spelling.
 /// - `regex`: ICU pattern, case-sensitive unless `caseSensitive` is false.
+/// - `words`: many phrases with their corrections (`words`) that share the reason and the context guards. In a list
+///   without guards every entry has its own rule ID (`skill/entry`), so it can be turned off alone. `%@` in the reason
+///   is the correction.
+/// - `article`: “a” or “an” that doesn't fit the sound of the next word; `find` is a regex for that word.
 ///
 /// Optional `before` and `after` ICU regexes are context guards. They do not change the marked range: a match is
 /// kept only when `before` occurs in the preceding 160 characters and `after` occurs in the following 160
@@ -83,12 +93,18 @@ public struct SkillRule: Codable, Equatable, Sendable {
     public var before: String?
     public var after: String?
     public var alternatives: [String]
+    public var words: [String: String]
+    /// IDs of earlier rules this one took over ("pack/rule" for one of another pack): a user who turned one off keeps it off.
+    public var formerIDs: [String]
+    /// Lower-case words, one of which is always in a match: the rule is skipped for a text without any of them.
+    public var needs: [String]
 
-    public init(id: String, type: SkillRuleKind, find: String, replace: String, reason: String,
+    public init(id: String, type: SkillRuleKind, find: String = "", replace: String = "", reason: String,
                 enabled: Bool = true, caseSensitive: Bool? = nil, preserveCase: Bool? = nil,
                 wholeWord: Bool? = nil, canAutoApply: Bool = true, dotMatchesNewlines: Bool = false,
                 anchorsMatchLines: Bool = false, severity: FixSeverity? = nil,
-                before: String? = nil, after: String? = nil, alternatives: [String] = []) {
+                before: String? = nil, after: String? = nil, alternatives: [String] = [],
+                words: [String: String] = [:], formerIDs: [String] = [], needs: [String] = []) {
         self.id = id
         self.type = type
         self.find = find
@@ -96,7 +112,7 @@ public struct SkillRule: Codable, Equatable, Sendable {
         self.reason = reason
         self.enabled = enabled
         self.caseSensitive = caseSensitive ?? (type == .regex)
-        self.preserveCase = preserveCase ?? (type == .phrase)
+        self.preserveCase = preserveCase ?? (type == .phrase || type == .words)
         self.wholeWord = wholeWord ?? (type != .regex)
         self.canAutoApply = canAutoApply
         self.dotMatchesNewlines = dotMatchesNewlines
@@ -105,11 +121,20 @@ public struct SkillRule: Codable, Equatable, Sendable {
         self.before = before
         self.after = after
         self.alternatives = alternatives
+        self.words = words
+        self.formerIDs = formerIDs
+        self.needs = needs
     }
+
+    /// Whether the rule's entries are listed as rules of their own.
+    var isPlainWordList: Bool { type == .words && before == nil && after == nil }
+
+    /// The ID of one entry of a plain word list.
+    static func wordID(_ word: String) -> String { word.lowercased().replacingOccurrences(of: " ", with: "-") }
 
     enum CodingKeys: String, CodingKey {
         case id, type, find, replace, reason, enabled, caseSensitive, preserveCase, wholeWord
-        case canAutoApply, dotMatchesNewlines, anchorsMatchLines, severity, before, after, alternatives
+        case canAutoApply, dotMatchesNewlines, anchorsMatchLines, severity, before, after, alternatives, words, formerIDs, needs
     }
 
     public init(from decoder: Decoder) throws {
@@ -118,8 +143,8 @@ public struct SkillRule: Codable, Equatable, Sendable {
         let type = try c.decode(SkillRuleKind.self, forKey: .type)
         self.init(
             id: id, type: type,
-            find: try c.decode(String.self, forKey: .find),
-            replace: try c.decode(String.self, forKey: .replace),
+            find: type == .words ? "" : try c.decode(String.self, forKey: .find),
+            replace: type == .words || type == .article ? "" : try c.decode(String.self, forKey: .replace),
             reason: try c.decode(String.self, forKey: .reason),
             enabled: try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true,
             caseSensitive: try c.decodeIfPresent(Bool.self, forKey: .caseSensitive),
@@ -131,7 +156,10 @@ public struct SkillRule: Codable, Equatable, Sendable {
             severity: try c.decodeIfPresent(FixSeverity.self, forKey: .severity),
             before: try c.decodeIfPresent(String.self, forKey: .before),
             after: try c.decodeIfPresent(String.self, forKey: .after),
-            alternatives: try c.decodeIfPresent([String].self, forKey: .alternatives) ?? [])
+            alternatives: try c.decodeIfPresent([String].self, forKey: .alternatives) ?? [],
+            words: type == .words ? try c.decode([String: String].self, forKey: .words) : [:],
+            formerIDs: try c.decodeIfPresent([String].self, forKey: .formerIDs) ?? [],
+            needs: try c.decodeIfPresent([String].self, forKey: .needs) ?? [])
     }
 }
 
@@ -190,19 +218,22 @@ public struct SkillDefinition: Equatable, Sendable {
                 throw SkillValidationError("\(label) uses a duplicate rule id.")
             }
             let find = rule.find.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !find.isEmpty else { throw SkillValidationError("\(label): find cannot be empty.") }
+            guard rule.type == .words || !find.isEmpty else { throw SkillValidationError("\(label): find cannot be empty.") }
+            if rule.type == .words, rule.words.isEmpty || rule.words.contains(where: { $0.key.isEmpty || $0.key == $0.value }) {
+                throw SkillValidationError("\(label): words needs entries that change something.")
+            }
             guard !rule.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw SkillValidationError("\(label): reason cannot be empty.")
             }
             do {
-                compiled.append(try CompiledSkillRule(rule: rule))
+                compiled.append(try CompiledSkillRule(rule: rule, define: document.define))
             } catch {
-                if rule.type == .regex {
+                if rule.type == .regex || rule.type == .article {
                     throw SkillValidationError("\(label): invalid regex: \(error.localizedDescription)")
                 }
                 throw SkillValidationError("\(label): could not compile matcher: \(error.localizedDescription)")
             }
-            if rule.type != .regex, find == rule.replace, rule.caseSensitive {
+            if rule.type == .phrase || rule.type == .term, find == rule.replace, rule.caseSensitive {
                 throw SkillValidationError("\(label): find and replace are identical.")
             }
         }
@@ -214,6 +245,22 @@ public struct SkillDefinition: Equatable, Sendable {
         self.trigger = trigger
         self.fingerprint = Self.fingerprint(of: document)
         self.compiledRules = compiled
+    }
+
+    /// Earlier rule IDs with the ID of the rule that took each over.
+    public var formerRuleIDs: [String: String] {
+        Dictionary(document.rules.flatMap { rule in
+            rule.formerIDs.map { former -> (String, String) in
+                let entry = former.split(separator: "/").last.map(String.init) ?? former
+                let isEntry = rule.isPlainWordList && rule.words.keys.contains { SkillRule.wordID($0) == entry }
+                return (former.contains("/") ? former : document.id + "/" + former, document.id + "/" + (isEntry ? entry : rule.id))
+            }
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The IDs findings can carry, without those of rules that are off.
+    public var ruleIDs: Set<String> {
+        document.rules.filter(\.enabled).reduce(into: []) { $0.formUnion(check.findingIDs(ofRule: document.id + "/" + $1.id)) }
     }
 
     public var checkID: CheckID { CheckID(rawValue: "skill." + document.id) }
@@ -250,18 +297,26 @@ public struct SkillCheck: ParagraphCheck, Sendable {
         CheckOutput(findings: ruleFindings(in: paragraph))
     }
 
+    /// The rule IDs findings of `rule` ("pack/rule") carry: its own, or one per entry of a plain word list.
+    public func findingIDs(ofRule rule: String) -> Set<String> {
+        let pack = definition.document.id
+        guard let r = definition.document.rules.first(where: { pack + "/" + $0.id == rule }), r.isPlainWordList else { return [rule] }
+        return Set(r.words.keys.map { pack + "/" + SkillRule.wordID($0) })
+    }
+
     /// Synchronous matching used by the paragraph runner and offline evaluation.
     public func ruleFindings(in paragraph: String) -> [Finding] {
         var findings: [Finding] = []
+        let words = SkillWords.of(paragraph)
         for compiled in definition.compiledRules where compiled.rule.enabled {
             let rule = compiled.rule
-            for match in compiled.matches(in: paragraph) where match.original != match.replacement {
+            for match in compiled.matches(in: paragraph, words: words) where match.original != match.replacement {
                 findings.append(Finding(
                     edit: Edit(range: match.range, original: match.original, replacement: match.replacement),
                     category: definition.category,
-                    reason: rule.reason,
+                    reason: rule.type == .words ? rule.reason.replacingOccurrences(of: "%@", with: match.replacement) : rule.reason,
                     check: descriptor.id,
-                    ruleID: definition.document.id + "/" + rule.id,
+                    ruleID: definition.document.id + "/" + (match.wordID ?? rule.id),
                     severity: rule.severity ?? definition.severity,
                     confidence: 1,
                     alternatives: match.alternatives,
@@ -278,85 +333,240 @@ struct SkillMatch: Equatable {
     var original: String
     var replacement: String
     var alternatives: [String] = []
+    /// The entry of a plain word list that matched.
+    var wordID: String?
+}
+
+/// The words of a paragraph, split once for all rules of a skill: word lists are looked up here, and a phrase is searched
+/// for only when its first word is in the text.
+final class SkillWords: Sendable {
+    struct Word: Sendable {
+        let range: NSRange
+        /// As written, but with a straight apostrophe.
+        let text: String
+        /// Lower case, with a straight apostrophe.
+        let key: String
+        /// Not part of a longer token such as `pre-word`, `word_2` or `word1`.
+        let standsAlone: Bool
+    }
+    let all: [Word]
+    /// Every run of letters in lower case, and the parts of words with an apostrophe.
+    let present: Set<String>
+
+    /// All skills look at the same paragraph one after the other.
+    static func of(_ text: String) -> SkillWords {
+        if let known = recent.object(forKey: text as NSString) { return known }
+        let words = SkillWords(text)
+        recent.setObject(words, forKey: text as NSString)
+        return words
+    }
+
+    nonisolated(unsafe) private static let recent: NSCache<NSString, SkillWords> = {
+        let cache = NSCache<NSString, SkillWords>()
+        cache.countLimit = 32
+        return cache
+    }()
+
+    private init(_ text: String) {
+        let u = Array(text.utf16)
+        func isLetter(_ c: UInt16) -> Bool {
+            if c < 128 { return (c | 32) >= 97 && (c | 32) <= 122 }
+            return Unicode.Scalar(c)?.properties.isAlphabetic ?? false
+        }
+        func isMark(_ c: UInt16) -> Bool { c == 39 || c == 0x2019 }
+        func joins(_ i: Int) -> Bool {
+            guard u.indices.contains(i) else { return false }
+            return isLetter(u[i]) || (48...57).contains(u[i]) || u[i] == 95 || u[i] == 45
+        }
+        var all: [Word] = [], present = Set<String>()
+        var i = 0
+        while i < u.count {
+            guard isLetter(u[i]) else { i += 1; continue }
+            let start = i
+            var hasMark = false
+            while i < u.count, isLetter(u[i]) || (isMark(u[i]) && i + 1 < u.count && isLetter(u[i + 1])) {
+                if isMark(u[i]) { hasMark = true }
+                i += 1
+            }
+            var word = String(decoding: u[start..<i], as: UTF16.self)
+            if hasMark { word = word.replacingOccurrences(of: "’", with: "'") }
+            let key = word.lowercased()
+            if hasMark {
+                key.split(separator: "'").forEach { present.insert(String($0)) }
+            } else {
+                present.insert(key)
+            }
+            all.append(Word(range: NSRange(location: start, length: i - start), text: word, key: key,
+                            standsAlone: !joins(start - 1) && !joins(i)))
+        }
+        self.all = all
+        self.present = present
+    }
 }
 
 /// An immutable rule plus its compiled expression. `NSRegularExpression` is thread-safe after construction,
 /// so this can cross actor boundaries with the rest of `SkillCheck`.
 struct CompiledSkillRule: @unchecked Sendable {
     let rule: SkillRule
-    private let expression: NSRegularExpression
+    /// Nil for a `words` rule, which is looked up word by word.
+    private let expression: NSRegularExpression?
     private let before: NSRegularExpression?
     private let after: NSRegularExpression?
 
-    init(rule: SkillRule) throws {
+    /// The corrections of a `words` rule by `key(_:)` of the wrong form.
+    private let words: [String: String]
+    /// The entries of several words by their first word in lower case, the longest first.
+    private let phrases: [String: [[String]]]
+    /// The first word of a phrase, in lower case: without it in the text the phrase can't be there.
+    private let firstWord: String?
+
+    init(rule: SkillRule, define: [String: String] = [:]) throws {
         self.rule = rule
-        switch rule.type {
-        case .phrase, .term:
-            let escaped = NSRegularExpression.escapedPattern(for: rule.find)
+        func expanded(_ pattern: String) -> String {
+            define.reduce(pattern) { $0.replacingOccurrences(of: "{{\($1.key)}}", with: $1.value) }
+        }
+        func literal(_ s: String) -> String {
+            NSRegularExpression.escapedPattern(for: s)
                 .replacingOccurrences(of: " ", with: "\\s+")
                 .replacingOccurrences(of: "'", with: "['’]")
-            let pattern = rule.wholeWord
-                ? "(?<![\\p{L}\\p{N}_\\-])\(escaped)(?![\\p{L}\\p{N}_\\-])"
-                : escaped
-            let options: NSRegularExpression.Options = rule.caseSensitive ? [] : [.caseInsensitive]
-            expression = try NSRegularExpression(pattern: pattern, options: options)
+        }
+        func whole(_ pattern: String) -> String { "(?<![\\p{L}\\p{N}_\\-])(?:\(pattern))(?![\\p{L}\\p{N}_\\-])" }
+        let caseless: NSRegularExpression.Options = rule.caseSensitive ? [] : [.caseInsensitive]
+        switch rule.type {
+        case .phrase, .term:
+            expression = try NSRegularExpression(pattern: rule.wholeWord ? whole(literal(rule.find)) : literal(rule.find),
+                                                 options: caseless)
+        case .words:
+            expression = nil
+        case .article:
+            expression = try NSRegularExpression(
+                pattern: "(?<![\\p{L}\\p{N}'’\\-.])(?:[Aa]n?|AN)\\s+(?:\(expanded(rule.find)))(?![\\p{L}'’]*[_(])", options: [])
         case .regex:
-            var options: NSRegularExpression.Options = []
-            if !rule.caseSensitive { options.insert(.caseInsensitive) }
+            var options = caseless
             if rule.dotMatchesNewlines { options.insert(.dotMatchesLineSeparators) }
             if rule.anchorsMatchLines { options.insert(.anchorsMatchLines) }
-            expression = try NSRegularExpression(pattern: rule.find, options: options)
+            expression = try NSRegularExpression(pattern: expanded(rule.find), options: options)
         }
-        before = try rule.before.map { try NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
-        after = try rule.after.map { try NSRegularExpression(pattern: $0, options: [.caseInsensitive]) }
+        words = Dictionary(rule.words.map { (Self.key($0.key, caseSensitive: rule.caseSensitive), $0.value) },
+                           uniquingKeysWith: { first, _ in first })
+        phrases = Dictionary(grouping: words.keys.filter { $0.contains(" ") }
+            .sorted { ($0.count, $0) > ($1.count, $1) }.map { $0.split(separator: " ").map(String.init) }) { $0[0].lowercased() }
+        firstWord = (rule.type == .phrase || rule.type == .term) && rule.wholeWord && rule.find.first?.isLetter == true
+            ? String(rule.find.prefix { $0.isLetter }).lowercased() : nil
+        before = try rule.before.map { try NSRegularExpression(pattern: expanded($0), options: [.caseInsensitive]) }
+        after = try rule.after.map { try NSRegularExpression(pattern: expanded($0), options: [.caseInsensitive]) }
     }
 
-    func matches(in text: String) -> [SkillMatch] {
+    private static func key(_ s: String, caseSensitive: Bool) -> String {
+        let folded = s.replacingOccurrences(of: "’", with: "'").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return caseSensitive ? folded : folded.lowercased()
+    }
+
+    func matches(in text: String, words split: SkillWords) -> [SkillMatch] {
+        if let firstWord, !split.present.contains(firstWord) { return [] }
+        if !rule.needs.isEmpty, !rule.needs.contains(where: split.present.contains) { return [] }
         let ns = text as NSString
-        return expression.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { m in
-            if let before {
-                let start = max(0, m.range.location - 160)
-                let context = ns.substring(with: NSRange(location: start, length: m.range.location - start))
-                guard before.firstMatch(in: context, range: NSRange(location: 0, length: (context as NSString).length)) != nil
-                else { return nil }
-            }
-            if let after {
-                let start = NSMaxRange(m.range)
-                let length = min(160, ns.length - start)
-                let context = ns.substring(with: NSRange(location: start, length: length))
-                guard after.firstMatch(in: context, range: NSRange(location: 0, length: (context as NSString).length)) != nil
-                else { return nil }
-            }
-            if rule.type != .regex, Self.isQuoted(m.range, in: ns) { return nil }
-            let original = ns.substring(with: m.range)
-            var replacement: String
-            switch rule.type {
-            case .phrase, .term:
-                replacement = rule.preserveCase ? PhraseRule.cased(rule.replace, like: original) : rule.replace
-            case .regex:
-                replacement = expression.replacementString(for: m, in: text, offset: 0, template: rule.replace)
-            }
-            if rule.type == .regex, rule.preserveCase {
-                replacement = PhraseRule.cased(replacement, like: original)
-            }
-            var alternatives: [String] = []
-            for value in rule.alternatives {
-                let raw = rule.type == .regex
-                    ? expression.replacementString(for: m, in: text, offset: 0, template: value)
-                    : value
-                let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !trimmed.isEmpty, trimmed != replacement, trimmed != original else { continue }
-                let cased = rule.preserveCase ? PhraseRule.cased(trimmed, like: original) : trimmed
-                if cased != replacement, !alternatives.contains(cased), alternatives.count < 2 { alternatives.append(cased) }
-            }
-            guard rule.type != .regex else {
-                return SkillMatch(range: m.range, original: original, replacement: replacement, alternatives: alternatives)
-            }
-            replacement = Self.apostrophes(replacement, like: original, in: text)
-            alternatives = alternatives.map { Self.apostrophes($0, like: original, in: text) }
-            return Self.withArticle(SkillMatch(range: m.range, original: original, replacement: replacement,
-                                               alternatives: alternatives), in: ns)
+        guard let expression else {
+            return entries(in: split, of: ns).compactMap { match(at: $0.range, entry: ($0.key, $0.value), nil, in: text, ns) }
         }
+        return expression.matches(in: text, range: NSRange(location: 0, length: ns.length))
+            .compactMap { match(at: $0.range, entry: nil, $0, in: text, ns) }
+    }
+
+    private func match(at range: NSRange, entry: (key: String, value: String)?, _ m: NSTextCheckingResult?,
+                       in text: String, _ ns: NSString) -> SkillMatch? {
+        func expand(_ template: String) -> String {
+            guard let m, let expression else { return template }
+            return expression.replacementString(for: m, in: text, offset: 0, template: template)
+        }
+        if let before {
+            let start = max(0, range.location - 160)
+            let context = ns.substring(with: NSRange(location: start, length: range.location - start))
+            guard before.firstMatch(in: context, range: NSRange(location: 0, length: (context as NSString).length)) != nil
+            else { return nil }
+        }
+        if let after {
+            let start = NSMaxRange(range)
+            let length = min(160, ns.length - start)
+            let context = ns.substring(with: NSRange(location: start, length: length))
+            guard after.firstMatch(in: context, range: NSRange(location: 0, length: (context as NSString).length)) != nil
+            else { return nil }
+        }
+        if rule.type != .regex, Self.isQuoted(range, in: ns) { return nil }
+        let original = ns.substring(with: range)
+        if rule.type == .article { return Self.fittedArticle(original, at: range) }
+        var replacement: String
+        switch rule.type {
+        case .phrase, .term:
+            replacement = rule.preserveCase ? PhraseRule.cased(rule.replace, like: original) : rule.replace
+        case .words:
+            let right = entry?.value ?? original
+            replacement = rule.preserveCase ? PhraseRule.cased(right, like: original) : right
+        case .regex, .article:
+            replacement = expand(rule.replace)
+        }
+        if rule.type == .regex, rule.preserveCase {
+            replacement = PhraseRule.cased(replacement, like: original)
+        }
+        var alternatives: [String] = []
+        for value in rule.alternatives {
+            let raw = rule.type == .regex ? expand(value) : value
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed != replacement, trimmed != original else { continue }
+            let cased = rule.preserveCase ? PhraseRule.cased(trimmed, like: original) : trimmed
+            if cased != replacement, !alternatives.contains(cased), alternatives.count < 2 { alternatives.append(cased) }
+        }
+        guard rule.type != .regex else {
+            return SkillMatch(range: range, original: original, replacement: replacement, alternatives: alternatives)
+        }
+        replacement = Self.apostrophes(replacement, like: original, in: text)
+        alternatives = alternatives.map { Self.apostrophes($0, like: original, in: text) }
+        return Self.withArticle(SkillMatch(range: range, original: original, replacement: replacement,
+                                           alternatives: alternatives,
+                                           wordID: rule.isPlainWordList ? entry.map { SkillRule.wordID($0.key) } : nil),
+                                in: ns)
+    }
+
+    /// The entries of a `words` rule in the text: whole words, the word before an “'s”, and phrases. A short word in
+    /// capitals is an abbreviation (HES), unless the whole text is in capitals.
+    private func entries(in split: SkillWords, of text: NSString) -> [(range: NSRange, key: String, value: String)] {
+        var found: [(range: NSRange, key: String, value: String)] = []
+        var next = 0
+        func key(_ w: SkillWords.Word) -> String {
+            rule.caseSensitive ? w.text : w.key
+        }
+        for (i, word) in split.all.enumerated() where i >= next && word.standsAlone {
+            if !phrases.isEmpty, let phrase = phrases[word.key]?.first(where: { p in
+                i + p.count <= split.all.count && p.indices.allSatisfy { k in
+                    let w = split.all[i + k]
+                    guard key(w) == p[k], w.standsAlone else { return false }
+                    guard k > 0 else { return true }
+                    let from = NSMaxRange(split.all[i + k - 1].range)
+                    return text.substring(with: NSRange(location: from, length: w.range.location - from)).allSatisfy(\.isWhitespace)
+                }
+            }), let value = words[phrase.joined(separator: " ")] {
+                let end = NSMaxRange(split.all[i + phrase.count - 1].range)
+                found.append((NSRange(location: word.range.location, length: end - word.range.location),
+                              phrase.joined(separator: " "), value))
+                next = i + phrase.count
+                continue
+            }
+            var k = key(word), length = word.range.length
+            if words[k] == nil {
+                guard let mark = k.lastIndex(of: "'") else { continue }
+                k = String(k[..<mark])
+                length = k.utf16.count
+            }
+            guard let value = words[k] else { continue }
+            let written = word.text.utf16.prefix(length)
+            if (2...5).contains(length), written.allSatisfy({ (65...90).contains($0) }), hasLowercase(text) { continue }
+            found.append((NSRange(location: word.range.location, length: length), k, value))
+        }
+        return found
+    }
+
+    private func hasLowercase(_ text: NSString) -> Bool {
+        text.rangeOfCharacter(from: .lowercaseLetters).location != NSNotFound
     }
 
     /// A phrase alone between quotation marks is being talked about (“could of” is wrong), not used.
@@ -427,6 +637,40 @@ struct CompiledSkillRule: @unchecked Sendable {
         guard ([m.replacement] + m.alternatives).contains(where: { startsWithVowelSound($0) != (article.count == 2) }) else { return m }
         let range = NSRange(location: a.range.location, length: NSMaxRange(m.range) - a.range.location)
         return SkillMatch(range: range, original: ns.substring(with: range), replacement: fitted(m.replacement),
-                          alternatives: m.alternatives.map(fitted))
+                          alternatives: m.alternatives.map(fitted), wordID: m.wordID)
     }
+
+    /// “a apple” → “an apple”, “an user” → “a user”; nil when the article fits, or the sound isn't certain.
+    private static func fittedArticle(_ original: String, at range: NSRange) -> SkillMatch? {
+        let article = original.prefix { $0.isLetter }, rest = original.dropFirst(article.count)
+        guard let vowel = certainVowelSound(String(rest)), vowel != (article.count == 2) else { return nil }
+        let first = String(article.prefix(1))
+        return SkillMatch(range: range, original: original,
+                          replacement: first + (vowel ? (rest.contains(where: \.isLowercase) ? "n" : first == "a" ? "n" : "N") : "") + rest)
+    }
+
+    /// `startsWithVowelSound`, or nil where speakers differ (an historic / a historic, a herb) or the spelling doesn't
+    /// tell: a word in capitals may be read or spelled out (a NATO, an FAQ), so may one without a vowel (an ssh key). Nor does a letter of another alphabet.
+    static func certainVowelSound(_ s: String) -> Bool? {
+        let start = s.drop { !$0.isLetter && !$0.isNumber }
+        guard let first = start.first, first.isASCII else { return nil }
+        if first.isNumber {
+            let digits = start.prefix { $0.isNumber }
+            return digits.count > 2 && (digits.hasPrefix("11") || digits.hasPrefix("18")) ? nil : startsWithVowelSound(s)
+        }
+        let word = String(start.prefix { $0.isLetter }), l = word.lowercased()
+        // X-ray, U-turn. Any other single letter is a name or a variable.
+        if word.count == 1 { return first.isUppercase && start.dropFirst().first == "-" ? startsWithVowelSound(s) : nil }
+        if isSpelledOut(word) { return startsWithVowelSound(s) }
+        let shape = word.drop { $0.isUppercase }
+        // Capitals inside the word: MiB, mRNA, iPhone, FAQs.
+        if word.count - shape.count > 1 || shape.contains(where: \.isUppercase) { return nil }
+        guard !spelledOut.contains(word.uppercased()), l != "faq", l != "sql",
+              uncertainSoundRE.firstMatch(in: l, range: NSRange(location: 0, length: (l as NSString).length)) == nil else { return nil }
+        return startsWithVowelSound(s)
+    }
+
+    /// No vowel, x or y before a consonant, or an h some leave silent.
+    private static let uncertainSoundRE = try! NSRegularExpression(
+        pattern: "^(?:[^aeiouy]+$|[xy][^aeiou]|x|h(?:erb|istor|otel|ero|abitu|ereditary|allucin|orrific|ysteric|undred|alf|um))")
 }

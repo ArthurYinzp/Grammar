@@ -89,7 +89,6 @@ import Testing
         t = Self.text
         try Self.type(&l, t, u)
         #expect(!l.fixes.contains { $0.edit.original == "tomorow" })
-        #expect(l.skippedCount == 1)  // still counted for the done line
     }
 
     @Test func insertionFixIsTouchedByAnythingAtItsPoint() throws {
@@ -143,7 +142,7 @@ import Testing
         l.reconcile(edits: [Self.edit(after, "teh", "the"), Self.edit(after, "teh team", "the team"),
                             Self.edit(after, "tomorow", "tomorrow")], covered: paras)
         #expect(l.fixes.map(\.status) == [.skipped, .pending])
-        #expect(l.appliedCount == 1 && l.skippedCount == 1)
+        #expect(l.appliedCount == 1)
         #expect(l.currentFix?.edit.original == "tomorow")
     }
 }

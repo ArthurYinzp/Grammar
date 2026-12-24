@@ -51,15 +51,9 @@ struct ParagraphActionsTests {
         #expect(!actions.isOpen)
     }
 
-    @Test func theAIRateOfAShortParagraphIsOff() {
+    @Test func theAIRateIsThereForOneShortSentence() {
         open()
-        #expect(actions.face != .menu(selected: 0), "the AI rate comes first and needs 50 words")
-        actions.run(AIRateAction())
-        #expect(actions.action == nil && client.sent == 0)
-        for _ in 0..<10 {
-            _ = actions.key(kVK_DownArrow)
-            #expect(actions.face != .menu(selected: 0))
-        }
+        #expect(actions.face == .menu(selected: 0), "the AI rate comes first")
         actions.close()
     }
 

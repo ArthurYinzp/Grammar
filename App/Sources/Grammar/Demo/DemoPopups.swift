@@ -19,7 +19,7 @@ enum DemoPopups {
         card.show(CardState(category: .spelling, swap: FixSwap(old: "tomorow", new: "tomorrow"),
                             reason: "“tomorrow” is the correct spelling.",
                             dots: [.applied, .skipped, .current, .pending, .pending, .pending],
-                            position: 1, pending: 4, applyAll: 4, footer: "On this Mac · Apple Intelligence",
+                            position: 1, pending: 4, applyAll: 4, footer: "Apple Intelligence",
                             update: badge),
                   field: field, makeKey: false)
         let toastField = CGRect(x: field.minX, y: screen.minY + 160, width: 600, height: 40)

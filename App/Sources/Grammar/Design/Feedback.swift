@@ -82,30 +82,14 @@ struct StatusLine: View {
     }
 }
 
-/// The last line of a popup or panel: where the text is handled. A lock on this Mac, a cloud when it is sent away, a
-/// key with a button when DeepSeek is needed and has none.
-struct DestinationLine: View {
-    enum Destination: Equatable {
-        case thisMac
-        case sends(String)
-        case needsKey
-    }
-
-    let destination: Destination
-    var openModels: () -> Void = {}
+/// The last line of a popup or panel whose buttons need DeepSeek, while no key is saved.
+struct NeedsKeyLine: View {
+    let openModels: () -> Void
 
     var body: some View {
-        switch destination {
-        case .thisMac: PrivacyLine(text: String(localized: "On this Mac"))
-        case .sends(let text): PrivacyLine(text: text, symbol: "cloud")
-        case .needsKey:
-            StatusLine(kind: .setup, text: String(localized: "Needs a DeepSeek key"), font: DS.Font.caption,
-                       actionTitle: String(localized: "Open Models"), action: openModels)
-        }
+        StatusLine(kind: .setup, text: String(localized: "Needs a DeepSeek key"), font: DS.Font.caption,
+                   actionTitle: String(localized: "Open Models"), action: openModels)
     }
-
-    /// For what the user starts with a click.
-    static func whenRun(_ provider: String) -> String { String(localized: "Sends text to \(provider) when run") }
 }
 
 extension View {

@@ -99,7 +99,7 @@ final class AppSettings: ObservableObject {
         set { defaults.set(newValue, forKey: Key.whatsNewLastVersion) }
     }
 
-    /// Single coalesced publisher firing whenever any writing, check, or privacy setting changes (replaces 13+
+    /// Single coalesced publisher firing whenever any writing or check setting changes (replaces 13+
     /// manual per-property Combine subscriptions in `AppDelegate`).
     var writingConfigDidChange: AnyPublisher<Void, Never> {
         let streams: [AnyPublisher<Void, Never>] = [
@@ -258,6 +258,12 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(try? JSONEncoder().encode(suppressions), forKey: Key.suppressions) }
     }
 
+    /// A rule turned off under an ID it no longer has stays off.
+    func keepRulesMuted(renamed: [String: String]) {
+        guard suppressions.mutedRules.contains(where: { renamed[$0] != nil }) else { return }
+        suppressions.renameMutedRules(renamed)
+    }
+
     /// Apps the user has checked in at least once (bundle ID → name), listed in Settings › Apps.
     @Published var checkedApps: [String: String] {
         didSet { defaults.set(checkedApps, forKey: Key.checkedApps) }
@@ -275,13 +281,13 @@ final class AppSettings: ObservableObject {
         }
     }
 
-    /// Write the diagnostics logs at all (Settings › Privacy). Default off: nothing goes to
+    /// Write the diagnostics logs at all (Settings › General). Default off: nothing goes to
     /// ~/Library/Logs/Grammar/ until the user turns it on.
     @Published var logEnabled: Bool {
         didSet { defaults.set(logEnabled, forKey: Key.logEnabled) }
     }
 
-    /// Short text snippets in the log (Settings › Privacy). Off logs lengths only. Default off.
+    /// Short text snippets in the log (Settings › General). Off logs lengths only. Default off.
     @Published var logSnippets: Bool {
         didSet { defaults.set(logSnippets, forKey: Key.logSnippets) }
     }
@@ -344,7 +350,7 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(cloudModelIDs, forKey: Key.cloudModelIDs) }
     }
 
-    /// The privacy switch for online checks. Off: automatic and hotkey checks stay on this Mac; explicit document
+    /// “Use DeepSeek for checks”. Off: automatic and hotkey checks use Apple's model only; explicit document
     /// panel and paragraph-action buttons still require a key and remain user-initiated network requests.
     @Published var onlineChecksEnabled: Bool {
         didSet { defaults.set(onlineChecksEnabled, forKey: Key.onlineChecksEnabled) }

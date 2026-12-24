@@ -642,7 +642,7 @@ struct AppSettingsTests {
         #expect(!c.isMovingOn && !c.isWaitingToReturn)
     }
 
-    @Test func aiRateNoteUsesDirectLLMScoreAndTracksLiveEdits() {
+    @Test func aiRateNoteBlendsAndTracksLiveEdits() throws {
         let machine = " Moreover, it serves as a testament to human ingenuity, highlighting our ability to adapt. It is not just a tool, "
             + "but a catalyst for change. Furthermore, it fosters a vibrant landscape of innovation, underscoring its pivotal role in "
             + "every field of work today and tomorrow."
@@ -651,39 +651,27 @@ struct AppSettingsTests {
         let s2 = ns.range(of: "Second sentence reads robotic.")
         let s3 = ns.range(of: "Third sentence also reads robotic.")
 
-        // Direct LLM score >= 65 -> high-risk highlights with exact ranges.
-        let high = ChecksController.aiRateNote(AIRate(score: 82, sentences: [s2, s3], weight: ns.length), in: text)
-        #expect(high?.score == 82)
-        #expect(high?.highlights.count == 2)
-        #expect(high?.highlights.allSatisfy { $0.level == .high } == true)
+        // The local model rates; DeepSeek moves the rate a little and names the sentences.
+        let local = AIStyleSignals.analyse(text)
+        try #require(local.score >= AIRateScale.strongFrom)
+        let high = try #require(ChecksController.aiRateNote(AIRate(score: 82, sentences: [s2, s3], weight: ns.length), in: text))
+        #expect(high.score == AIRateScale.blend(local: local, judge: 82, quoted: true))
+        #expect(high.highlights.map(\.range) == [s2, s3] && high.highlights.allSatisfy { $0.level == .high })
 
-        // The model's word alone is never "strong", and short text gets no rate.
+        // Its word alone marks nothing, and raises nothing without a sentence that is in the text.
         let plain = "First sentence is fine. Second sentence reads robotic. " + String(repeating: "We met Sam at the station and walked home. ", count: 6)
-        let alone = ChecksController.aiRateNote(AIRate(score: 95, sentences: [s2], weight: 200), in: plain)
-        #expect(alone?.score == 64 && alone?.highlights.first?.level == .medium)
-        #expect(ChecksController.aiRateNote(AIRate(score: 95, sentences: [s2], weight: 50), in: "First sentence is fine. Second sentence reads robotic.") == nil)
-
-        // Without a sentence that is in the text, the model's score can't raise the rate above the local one.
-        let local = AIStyleSignals.analyse(plain).score
-        #expect(local < 50)
+        let own = AIStyleSignals.analyse(plain).score
+        let alone = try #require(ChecksController.aiRateNote(AIRate(score: 95, sentences: [s2], weight: 200), in: plain))
+        #expect(alone.score < AIRateScale.highlightFrom && !alone.hasHighlights)
         for sentences in [[], [NSRange(location: 9_000, length: 5)]] {
             let unquoted = ChecksController.aiRateNote(AIRate(score: 95, sentences: sentences, weight: 200), in: plain)
-            #expect(unquoted?.score == local && unquoted?.hasHighlights == false)
+            #expect(unquoted?.score == own && unquoted?.hasHighlights == false)
         }
-        #expect(ChecksController.aiRateNote(AIRate(score: 0, sentences: [], weight: 200), in: text)?.score == 0, "it may still lower it")
-
-        // Direct LLM score 50...64 -> medium-risk highlights.
-        let med = ChecksController.aiRateNote(AIRate(score: 58, sentences: [s2], weight: ns.length), in: text)
-        #expect(med?.score == 58)
-        #expect(med?.highlights.first?.level == .medium)
-
-        // Direct LLM score < 50 -> no highlights even if local text has signals.
-        let low = ChecksController.aiRateNote(AIRate(score: 25, sentences: [s2], weight: ns.length), in: text)
-        #expect(low?.score == 25)
-        #expect(low?.hasHighlights == false)
+        #expect(ChecksController.aiRateNote(AIRate(score: 5, sentences: [], weight: 50), in: "The second sentence reads fine.") != nil,
+                "one sentence gets a rate too")
 
         // Editing inside s2 drops s2 and shifts s3 accurately.
-        var editable = high!
+        var editable = high
         editable.textEdited(TextChange(range: NSRange(location: s2.location + 2, length: 4), replacement: "XX"))
         #expect(editable.highlights.count == 1)
         #expect(editable.highlights[0].range == NSRange(location: s3.location - 2, length: s3.length))

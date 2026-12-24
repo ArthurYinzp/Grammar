@@ -1,128 +1,210 @@
 import Foundation
 import GrammarCore
 
-/// The measurements behind the local AI-style estimate, all independent of length: rates per 100 words, shares, and word
-/// variety in windows of 50 words. The research they follow: chat models write more participial tails and paired phrases,
-/// vary words more and sentence length less, than people do in the same genre. Nominalizations, passives, triads,
-/// contractions, dashes and “that” clauses were tried too and added nothing on held-out text.
+/// What the local AI-style model reads from a text: its words, word pairs and punctuation (`tokens`), and a few
+/// measurements of word variety, sentence length and word choice (`values`). Every measurement is corrected for length, so
+/// a sentence and an essay can be compared.
 public enum AIStyleFeatures {
     public static let names = [
-        "variety", "sentenceVariation", "ingTails", "pairs", "stockWords", "commonAIWords", "commas", "functionWords",
+        "wordLength", "longWords", "variety", "singleWords", "sentenceLength", "sentenceVariation", "shortestSentence",
+        "longestSentence", "functionWords", "commas", "ingTails", "pairs",
     ]
 
-    /// Words that chat models of 2025 and 2026 use more than people do. Only their density counts.
-    private static let commonAIWords: Set<String> = [
-        "across", "additionally", "comprehensive", "crucial", "enhancing", "enhance", "enhances", "exhibited", "insights",
-        "notably", "particularly", "within", "underscore", "underscores", "underscoring", "emphasize", "emphasizes",
-        "emphasizing", "emphasise", "emphasises", "emphasising", "establish", "establishes", "establishing", "rigor", "rigour",
-        "underexplored", "ensuring", "ensures", "nuanced", "broader", "framework", "meaningful", "shaped", "shaping", "reflects",
-        "reflecting", "highlights", "highlighting", "significant", "significantly", "ongoing", "enduring", "distinct",
-    ]
+    public struct Measured: Equatable, Sendable {
+        /// Lower-case words and punctuation marks. Names inside a sentence are "A" and numbers "0", so a topic can't decide.
+        public var tokens: [String]
+        /// In the order of `names`.
+        public var values: [Double]
+        public var words: Int
+    }
+
+    private static let token = try! NSRegularExpression(pattern: #"\p{L}+(?:'\p{L}+)*|\d+(?:[.,]\d+)*|\n+|[^\w\s]"#)
     private static let ingTail = try! NSRegularExpression(pattern: #",\s+(?:\p{Ll}+ly\s+)?\p{Ll}{3,}ing\b"#)
-    private static let pair = try! NSRegularExpression(pattern: #"\b(\p{L}{4,}) and (\p{L}{4,})\b"#)
+    private static let pair = try! NSRegularExpression(pattern: #"\b\p{Ll}{4,} and \p{Ll}{4,}\b"#)
+    private static let smallWords = Set("""
+        the of and a to in is was it for on with as that at by this be from are or an not but his her he she they we you i \
+        their its which have has had were been will would can could should do does did if when who what there them my your \
+        our me him us so than then no all any some just about into over also more most out up only
+        """.split(separator: " ").map(String.init))
 
     /// The paragraphs that are running prose. CVs, reference lists, notes and headings have few small words, so they would
-    /// measure as dense, even and machine-like, whoever wrote them.
-    static func runningProse(_ text: String) -> [NSRange] {
+    /// measure as dense, even and machine-like, whoever wrote them: a text that is mostly that holds none. One short line
+    /// counts when it reads as prose.
+    static func runningProse(_ text: String) -> String {
         let ns = text as NSString
-        var out: [NSRange] = []
-        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byParagraphs) { paragraph, range, _, _ in
-            let words = TextUnits.words(in: paragraph ?? "").map { (paragraph! as NSString).substring(with: $0).lowercased() }
+        var kept: [String] = [], short: [String] = []
+        var all = 0, long = 0
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byParagraphs) { paragraph, _, _, _ in
+            guard let paragraph else { return }
+            let units = paragraph as NSString
+            let words = TextUnits.words(in: paragraph).map { units.substring(with: $0).lowercased() }
+            all += words.count
             let small = words.reduce(0) { $0 + (WritingReportsCheck.glueWords.contains($1) ? 1 : 0) }
-            if words.count >= 8, Double(small) >= 0.22 * Double(words.count) { out.append(range) }
+            guard Double(small) >= 0.22 * Double(words.count), words.count >= AIRateScale.minWords else { return }
+            if words.count >= 8 {
+                kept.append(paragraph)
+                long += words.count
+            } else {
+                short.append(paragraph)
+            }
+        }
+        if kept.isEmpty { return short.joined(separator: "\n") }
+        return long >= 50 || 2 * long >= all ? kept.joined(separator: "\n") : ""
+    }
+
+    static func tokens(in prose: String) -> [String] {
+        // How a mark is typed says which editor wrote it, not who: every quote, dash and ellipsis has one form.
+        var text = prose.replacingOccurrences(of: " ?(—|–{2,}|-{2,}| [–-] ) ?", with: " — ", options: .regularExpression)
+        for (typed, plain) in [("’", "'"), ("‘", "'"), ("“", "\""), ("”", "\""), ("–", "-"), ("\u{2011}", "-"), ("…", "..."), ("''", "\""), ("``", "\"")] {
+            text = text.replacingOccurrences(of: typed, with: plain)
+        }
+        let ns = text as NSString
+        var out: [String] = []
+        var sentenceStart = true
+        token.enumerateMatches(in: text, range: NSRange(location: 0, length: ns.length)) { match, _, _ in
+            guard let match else { return }
+            let word = ns.substring(with: match.range)
+            guard let first = word.first, first != "\n" else { return sentenceStart = true }
+            if first.isLetter {
+                let lower = word.lowercased()
+                let name = first.isUppercase && !sentenceStart && lower != "i" && !lower.hasPrefix("i'")
+                out.append(name ? "A" : lower)
+                sentenceStart = false
+            } else if first.isNumber {
+                out.append("0")
+                sentenceStart = false
+            } else {
+                out.append(word)
+                if [".", "!", "?"].contains(word) { sentenceStart = true }
+            }
         }
         return out
     }
 
-    /// Values in the order of `names`, for the running prose of `text`; nil when that is too short to measure.
-    public static func values(of text: String, hits: [AIStyleSignals.Hit]) -> [Double]? {
-        let kept = runningProse(text)
-        let hits = hits.filter { h in kept.contains { NSLocationInRange(h.range.location, $0) } }
-        let prose = kept.map { (text as NSString).substring(with: $0) }.joined(separator: "\n")
+    /// nil when the text holds no running prose.
+    public static func measure(_ text: String) -> Measured? {
+        let prose = runningProse(text)
         let ns = prose as NSString
         let all = NSRange(location: 0, length: ns.length)
-        let words = TextUnits.words(in: prose).map { ns.substring(with: $0).lowercased() }
-        guard words.count >= AIRateScale.minWords else { return nil }
-        let per100 = 100 / Double(words.count)
-        func share(_ test: (String) -> Bool) -> Double { Double(words.reduce(0) { $0 + (test($1) ? 1 : 0) }) * per100 }
+        let tokens = tokens(in: prose)
+        let words = tokens.filter { $0.first!.isLetter || $0 == "0" }
+        let spelled = words.filter { $0 != "A" && $0 != "0" }
+        guard words.count >= AIRateScale.minWords, !spelled.isEmpty else { return nil }
+        let n = Double(words.count)
 
-        let window = min(50, words.count)
-        var variety = 0.0, windows = 0.0
-        for start in stride(from: 0, through: words.count - window, by: 10) {
-            variety += Double(Set(words[start..<(start + window)]).count) / Double(window)
-            windows += 1
+        // Word variety in windows of 25 words; a shorter text is compared with what its length lets expect.
+        let window = 25
+        var variety: Double
+        if words.count >= window {
+            var sum = 0.0, windows = 0.0
+            for start in stride(from: 0, through: words.count - window, by: 5) {
+                sum += Double(Set(words[start..<(start + window)]).count)
+                windows += 1
+            }
+            variety = sum / windows / Double(window) - 0.88
+        } else {
+            variety = Double(Set(words).count) / n - (1 - 0.0048 * n)
         }
+        variety *= min(1, n / 150).squareRoot()
+        let head = words.prefix(100)
+        let once = Dictionary(head.map { ($0, 1) }, uniquingKeysWith: +).values.reduce(0) { $0 + ($1 == 1 ? 1 : 0) }
+
         let lengths = TextUnits.sentences(in: prose).map { Double(TextUnits.words(in: ns.substring(with: $0)).count) }.filter { $0 > 0 }
-        let mean = lengths.reduce(0, +) / Double(max(1, lengths.count))
-        let deviation = (lengths.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(max(1, lengths.count))).squareRoot()
-        let stock = hits.reduce(0.0) { sum, h in
-            let w = AIStyleSignals.weight(of: h.pattern)
-            return sum + (w.kind == .lexical ? w.weight : 0)
-        }
-        let pairs = pair.matches(in: prose, range: all).filter { m in
-            !WritingReportsCheck.glueWords.contains(ns.substring(with: m.range(at: 1)).lowercased())
-                && !WritingReportsCheck.glueWords.contains(ns.substring(with: m.range(at: 2)).lowercased())
-        }
-        return [
-            variety / max(1, windows),
-            mean > 0 ? deviation / mean : 0,
-            Double(ingTail.numberOfMatches(in: prose, range: all)) * per100,
-            Double(pairs.count) * per100,
-            stock * per100,
-            share(commonAIWords.contains),
-            Double(prose.reduce(0) { $0 + ($1 == "," ? 1 : 0) }) * per100,
-            share(WritingReportsCheck.glueWords.contains),
-        ]
+        let count = Double(max(1, lengths.count))
+        let mean = max(1, lengths.reduce(0, +) / count)
+        let deviation = (lengths.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / count).squareRoot()
+        // Two sentences say nothing about variation; the more there are, the more it counts.
+        let trust = lengths.count > 2 ? count / (count + 4) : 0
+
+        return Measured(tokens: tokens, values: [
+            Double(spelled.reduce(0) { $0 + $1.count }) / Double(spelled.count),
+            Double(spelled.reduce(0) { $0 + ($1.count >= 8 ? 1 : 0) }) / Double(spelled.count),
+            variety,
+            Double(once) / Double(head.count) + 0.13 * log(Double(head.count) / 50),
+            log(mean),
+            (deviation / mean - 0.45) * trust,
+            ((lengths.min() ?? mean) / mean - 0.4) * trust,
+            ((lengths.max() ?? mean) / mean - 1.8) * trust,
+            Double(words.reduce(0) { $0 + (smallWords.contains($1) ? 1 : 0) }) / n,
+            Double(tokens.reduce(0) { $0 + ($1 == "," ? 1 : 0) }) / count,
+            Double(ingTail.numberOfMatches(in: prose, range: all)) / count,
+            Double(pair.numberOfMatches(in: prose, range: all)) / n * 100,
+        ], words: words.count)
     }
 }
 
-/// A small logistic model over `AIStyleFeatures`, fitted offline (`eval/ai_style_fit.py`, which also prints how it does on
-/// held-out genres and model families). The numbers are in `Resources/AIStyle/model.json`.
+/// A logistic model over `AIStyleFeatures`: a weight for each of a few thousand words and word pairs, and one for each
+/// measurement. Fitted offline by `eval/ai_style_fit.py`, which also measures it on genres, writers and model families it
+/// never saw. The numbers are in `Resources/AIStyle/model.json`.
 struct AIStyleModel: Decodable {
     struct Feature: Decodable {
         var weight, mean, sd: Double
-        /// Larger values count as this one, so a single odd measurement can't decide.
-        var cap: Double
+    }
+    /// The raw value a text of `words` words needs: `base + slope / √words`. Short texts vary more, so they need more.
+    struct Threshold: Decodable {
+        var base, slope: Double
+        func value(words: Int) -> Double { base + slope / Double(max(AIRateScale.minWords, words)).squareRoot() }
     }
     var features: [String: Feature]
+    /// Words, punctuation and pairs of them ("not just"), in thousandths.
+    var terms: [String: Int]
     var bias: Double
-    /// Raw values that become 30 (“some”) and 65 (“strong”) on the 0…100 scale.
-    var some, strong: Double
+    /// Set so that at most about 3 and 0.3 in 100 human texts reach them; they become 30 (“some”) and 65 (“strong”).
+    var some, strong: Threshold
 
     static let bundled: AIStyleModel? = BundledResources.directory("AIStyle")
         .flatMap { try? Data(contentsOf: $0.appendingPathComponent("model.json")) }
         .flatMap { try? JSONDecoder().decode(AIStyleModel.self, from: $0) }
 
-    private func contributions(_ values: [Double]) -> [(name: String, value: Double)] {
-        zip(AIStyleFeatures.names, values).compactMap { name, v in
-            features[name].map { (name, (min(v, $0.cap) - $0.mean) / $0.sd * $0.weight) }
+    private func values(_ m: AIStyleFeatures.Measured) -> [(name: String, value: Double)] {
+        zip(AIStyleFeatures.names, m.values).compactMap { name, v in
+            features[name].map { (name, min(3, max(-3, (v - $0.mean) / $0.sd)) * $0.weight) }
         }
     }
 
+    private func words(_ m: AIStyleFeatures.Measured) -> [(term: String, value: Double)] {
+        var counts: [String: Int] = [:]
+        var last = "^"
+        for t in m.tokens {
+            counts[t, default: 0] += 1
+            counts[last + " " + t, default: 0] += 1
+            last = t
+        }
+        let scale = 1 / Double(max(1, m.tokens.count)).squareRoot() / 1000
+        return counts.compactMap { term, n in terms[term].map { (term, Double($0) * log1p(Double(n)) * scale) } }
+    }
+
+    func raw(_ m: AIStyleFeatures.Measured) -> Double {
+        values(m).reduce(bias) { $0 + $1.value } + words(m).reduce(0) { $0 + $1.value }
+    }
+
     /// 0…100 on the scale of `AIRateScale`.
-    func score(_ values: [Double]) -> Int {
-        let raw = contributions(values).reduce(bias) { $0 + $1.value }
-        let step = raw < some ? 30 * (raw + 2) / (some + 2)
-            : raw < strong ? 30 + 35 * (raw - some) / (strong - some) : 65 + 35 * (raw - strong) / 3
+    func score(_ m: AIStyleFeatures.Measured) -> Int {
+        let raw = raw(m), some = some.value(words: m.words), strong = strong.value(words: m.words)
+        let step = raw < some ? 30 * (raw - some + 5) / 5
+            : raw < strong ? 30 + 35 * (raw - some) / (strong - some) : 65 + 35 * (raw - strong) / 4
         return Int(min(100, max(0, step)).rounded(.down))
     }
 
-    /// What raised the score most, in words: three at most, each once (two measurements share a wording).
-    func reasons(_ values: [Double]) -> [String] {
+    /// What raised the score most, in words: three at most.
+    func reasons(_ m: AIStyleFeatures.Measured) -> [String] {
+        let favored = words(m).filter { $0.value > 0.04 && $0.term.count >= 6 && $0.term.allSatisfy(\.isLetter) }
+            .sorted { ($0.value, $1.term) > ($1.value, $0.term) }.prefix(3).map { "“\($0.term)”" }
+        var out = favored.count < 2 ? []
+            : [String(localized: "words that chat models favor (\(favored.joined(separator: ", ")))")]
+        out += values(m).filter { $0.value >= 0.15 }.sorted { $0.value > $1.value }.compactMap { Self.label($0.name) }
         var seen = Set<String>()
-        return Array(contributions(values).filter { $0.value >= 0.4 }.sorted { $0.value > $1.value }
-            .compactMap { Self.label($0.name) }.filter { seen.insert($0).inserted }.prefix(3))
+        return Array(out.filter { seen.insert($0).inserted }.prefix(3))
     }
 
     private static func label(_ name: String) -> String? {
         switch name {
-        case "variety": String(localized: "hardly any word is repeated")
-        case "sentenceVariation": String(localized: "sentences of very even length")
+        case "variety", "singleWords": String(localized: "hardly any word is repeated")
+        case "sentenceVariation", "shortestSentence", "longestSentence": String(localized: "sentences of very even length")
+        case "wordLength", "longWords": String(localized: "many long words")
         case "ingTails": String(localized: "comments tacked on with “-ing”")
         case "pairs": String(localized: "many paired words (“X and Y”)")
-        case "stockWords", "commonAIWords": String(localized: "many words that chat models favor")
         case "commas": String(localized: "many commas")
-        case "functionWords": String(localized: "dense wording with few small words")
         default: nil
         }
     }

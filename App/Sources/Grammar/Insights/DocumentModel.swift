@@ -146,17 +146,8 @@ final class DocumentModel: ObservableObject {
         aiHighlightHighOnly ? aiRiskSentences.filter { $0.level == .high } : aiRiskSentences
     }
 
-    /// Where the open tab's text goes.
-    var destination: DestinationLine.Destination {
-        if tab == .reports { return .thisMac }
-        guard hasDeepSeek else { return .needsKey }
-        switch tab {
-        case .citations: return .sends(String(localized: "Search uses \(llmProvider), Crossref and OpenAlex"))
-        case .originality:
-            return .sends(DestinationLine.whenRun(llmProvider) + " · " + String(localized: "similarity also uses Crossref and OpenAlex"))
-        default: return .sends(DestinationLine.whenRun(llmProvider))
-        }
-    }
+    /// The open tab has buttons that need DeepSeek, and no key is saved. Reports runs without a model.
+    var showsNeedsKey: Bool { !hasDeepSeek && tab != .reports }
 
     func needsKey(_ job: Job) {
         errors[job] = String(localized: "Needs a DeepSeek key")

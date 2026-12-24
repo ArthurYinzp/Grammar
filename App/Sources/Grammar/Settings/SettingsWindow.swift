@@ -75,7 +75,6 @@ struct SettingsRootView: View {
         case .models: ModelsPane(model: model, settings: settings)
         case .apps: AppsPane(settings: settings)
         case .shortcuts: ShortcutsPane(model: model, settings: settings)
-        case .privacy: PrivacyPane(model: model, settings: settings, updates: model.updates)
         case .about: AboutPane(model: model, updates: model.updates)
         #if DEBUG
         case .debug: DebugPane(model: model, settings: settings)

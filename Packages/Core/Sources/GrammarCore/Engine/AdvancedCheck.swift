@@ -98,9 +98,6 @@ public enum AdvancedCheck {
     /// Fewer Latin letters than this: too little English to review or rate.
     public static let minLetters = 12
 
-    /// Text shorter than this (UTF-16) gets fixes but no AI rate: too short to judge.
-    public static let minRated = 120
-
     /// Han ideographs and the CJK punctuation written with them.
     public static func isChinese(_ u: Unicode.Scalar) -> Bool { ScriptChecks.isChinese(u) }
 
@@ -132,10 +129,10 @@ public enum AdvancedCheck {
         }
     }
 
-    /// The reply's AI rate for `text`, with the quoted sentences found in it. Nil for short text or no score.
+    /// The reply's AI rate for `text`, with the quoted sentences found in it. Nil without a score.
     public static func rate(_ reply: AdvancedReply, in text: String) -> AIRate? {
         let ns = text as NSString
-        guard let score = reply.aiScore, ns.length >= minRated else { return nil }
+        guard let score = reply.aiScore else { return nil }
         let sentences = reply.aiSentences.compactMap { QuoteLocator.uniqueRange(of: $0, in: ns) }
         return AIRate(score: score, sentences: sentences, weight: ns.length)
     }

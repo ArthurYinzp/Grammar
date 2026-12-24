@@ -13,7 +13,6 @@ extension FixList {
             let r = f.currentRange
             guard let to = place(r), to.length == r.length else {
                 if f.status == .applied { retiredApplied += 1 }
-                if f.status == .skipped { retiredSkipped += 1 }
                 continue
             }
             f.edit.range.location = to.location

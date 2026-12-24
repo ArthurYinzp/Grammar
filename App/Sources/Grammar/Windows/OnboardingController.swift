@@ -57,9 +57,9 @@ final class OnboardingController {
         if m.appleModel != models.apple { m.appleModel = models.apple }
         let engine: OnboardingEngine
         if models.usingApple, AppleIntelligence.canRun {
-            engine = .ready(model: AppleModel.displayName, cloud: false)
+            engine = .ready(model: AppleModel.displayName)
         } else if models.hasDeepSeek, settings.onlineChecksEnabled {
-            engine = .ready(model: settings.cloudModel.name, cloud: true)
+            engine = .ready(model: settings.cloudModel.name)
         } else {
             engine = .unavailable(AppleModel.unavailableMessage(models.apple == .available ? .osTooOld : models.apple)
                                   + " " + String(localized: "Or add a DeepSeek key in Settings › Models."))

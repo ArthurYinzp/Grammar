@@ -187,7 +187,7 @@ private struct GalleryColumn: View {
                 section("Menu-bar popover") { popoverShell }.id("popover")
                 section("Toasts") {
                     ToastView(kind: .success, title: "5 fixes applied · 1 kept")
-                    ToastView(kind: .info, title: "Add a DeepSeek key in Settings › Models", detail: "Apple Intelligence still checks grammar on this Mac")
+                    ToastView(kind: .info, title: "Add a DeepSeek key in Settings › Models", detail: "Apple Intelligence still checks grammar")
                     ToastView(kind: .error, title: "Check failed: server returned 500", detail: "Details: menu › Show Grammar Log")
                     ToastView(kind: .warning, title: "Grammar needs Accessibility access to read this field.",
                               actionTitle: "Open System Settings", action: {})
@@ -242,21 +242,21 @@ private struct GalleryColumn: View {
             GlassCard(state: CardState(category: .spelling, swap: FixSwap(old: "tomorow", new: "tomorrow"),
                                        reason: "“Tomorrow” is spelled with two r’s.",
                                        dots: [.pending, .pending, .current, .pending, .pending, .pending],
-                                       position: 3, pending: 6, applyAll: 6, footer: "On this Mac · Apple Intelligence · 1.4 s"))
+                                       position: 3, pending: 6, applyAll: 6, footer: "Apple Intelligence · 1.4 s"))
             GlassCard(state: CardState(category: .grammar, swap: FixSwap(old: "we was", new: "we were"),
                                        reason: "Use “were” with “we”.",
                                        dots: [.applied, .skipped, .pending, .current, .pending, .pending],
-                                       position: 2, pending: 4, applyAll: 4, footer: "On this Mac · Apple Intelligence · 1.4 s"))
+                                       position: 2, pending: 4, applyAll: 4, footer: "Apple Intelligence · 1.4 s"))
             GlassCard(state: CardState(category: .grammar, swap: FixSwap(old: "joins", new: "join"),
                                        reason: "After “could”, use the base verb.",
                                        dots: [.applied, .applied, .applied, .applied, .current, .applied],
-                                       position: 1, pending: 1, footer: "On this Mac · Apple Intelligence · 1.4 s"))
+                                       position: 1, pending: 1, footer: "Apple Intelligence · 1.4 s"))
             GlassCard(state: CardState(category: .clarity,
                                        swap: FixSwap(old: "Could you please explain me the problem",
                                                      new: "Could you please explain the problem to me"),
                                        reason: "Grammar: “explain me the problem” → “explain the problem to me”.",
                                        dots: [.current, .pending], position: 1, pending: 2, applyAll: 2,
-                                       footer: "On this Mac · Apple Intelligence · 0.8 s"))
+                                       footer: "Apple Intelligence · 0.8 s"))
         }
     }
 

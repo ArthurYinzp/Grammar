@@ -3,7 +3,8 @@
 
 Rules (inclusive, readability, citations, style-guide, skills): exact suggestions, precision and recall. No model.
 `skills` runs every bundled Skill rule on its own cases (`eval/checks/skills/cases.jsonl`: `yes` pairs, `no` sentences);
-`skills-held` is the held-out set of whole sentences, reported only: don't tune rules on it.
+`skills-held` (`heldout.jsonl`) and `skills-independent` (`independent.jsonl`: 204 errors by class and 134 correct
+look-alikes) are whole sentences run through all packs, reported only: never edit them so that a rule passes.
 LLM span checks (tone, fluency, clarity, academic, translate): detection on recorded replies
 (eval/checks/<id>/replies.jsonl), plus the harder `advanced` dataset for the full AdvancedChecker prompt.
 Reports precision/recall/F0.5. Record or refresh replies with a DeepSeek key:

@@ -11,7 +11,7 @@ enum OnboardingStep: Int, CaseIterable {
 /// Where checks stand, for the model and "Try it" pages (set by `OnboardingController.refresh`).
 enum OnboardingEngine: Equatable {
     /// Apple's built-in model answers, or DeepSeek checks alone with a saved key.
-    case ready(model: String, cloud: Bool)
+    case ready(model: String)
     /// Nothing can check: why (Apple Intelligence off or missing, and no DeepSeek key).
     case unavailable(String)
 

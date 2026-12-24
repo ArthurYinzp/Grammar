@@ -29,19 +29,22 @@ Files beginning with `_` or `.` are ignored. `README.md` is documentation only.
 | `trigger` | no | `asYouType` (default; hotkey and live review) or `onDemand` (hotkey/document panel only). |
 | `priority` | no | Integer; default `20`. Higher wins when two findings overlap. |
 | `enabled` | no | Default `true`. This is the initial state; the switch in Settings stores your choice separately. |
+| `define` | no | `{"NAME": "regex"}`: parts used in several rules, written `{{NAME}}` in `find`, `before` and `after`. |
 | `rules` | yes | Non-empty array of rules. Put more specific rules first when they may overlap. |
 
 ## Detection classes
 
-Grammar Skills v1 has three local, deterministic rule types:
+Grammar Skills v1 has five local, deterministic rule types:
 
 | `type` | Use it for | Default matching | Default replacement |
 |---|---|---|---|
 | `phrase` | Words and phrases that should become another wording | Whole words, case-insensitive, spaces match any whitespace | Keeps the original capitalization |
 | `term` | Canonical names, products, and terminology | Whole words, case-insensitive | Always uses the exact `replace` spelling |
 | `regex` | Punctuation, spacing, repeated patterns, or capture-group rewrites | ICU regular expression, case-sensitive | Uses the exact `replace` string |
+| `words` | A list of wrong and right forms that share one reason and one context | Whole words, case-insensitive | The entry's right form, in the original capitalization |
+| `article` | “a” or “an” before the word `find` describes | ICU regular expression for the next word | The article the word's first sound needs; nothing when the sound isn't certain |
 
-In `phrase` and `term` rules an apostrophe in `find` matches both `'` and `’`, a preceding “a” or “an” changes with the
+In `phrase`, `term` and `words` rules an apostrophe in `find` matches both `'` and `’`, a preceding “a” or “an” changes with the
 new wording, and a phrase alone between quotation marks is left alone.
 
 Every rule has:
@@ -49,10 +52,11 @@ Every rule has:
 | Field | Required | Meaning |
 |---|---:|---|
 | `id` | yes | Unique within the skill; also appears in diagnostics. |
-| `type` | yes | `phrase`, `term`, or `regex`. |
-| `find` | yes | Literal text for `phrase`/`term`; ICU pattern for `regex`. |
-| `replace` | yes | Replacement text. Use `""` to delete, or `$1`, `$2` for regex capture groups. |
-| `reason` | yes | Explanation shown in the correction popup. |
+| `type` | yes | `phrase`, `term`, `regex`, `words`, or `article`. |
+| `find` | not for `words` | Literal text for `phrase`/`term`; ICU pattern for `regex` and `article`. |
+| `replace` | not for `words`, `article` | Replacement text. Use `""` to delete, or `$1`, `$2` for regex capture groups. |
+| `words` | for `words` | `{"wrong": "right", …}`. A key may be a phrase, without hyphens. Without `before` and `after` every entry has an ID of its own (`skill-id/wrong`), so one can be turned off alone. |
+| `reason` | yes | Explanation shown in the correction popup. In a `words` rule `%@` stands for the correction. |
 | `enabled` | no | Default `true`; turn one rule off without deleting it. |
 | `caseSensitive` | no | Default `false` for `phrase`/`term`, `true` for `regex`. |
 | `preserveCase` | no | Default `true` for `phrase`, `false` for `term`/`regex`. |
@@ -64,6 +68,8 @@ Every rule has:
 | `before` | no | Optional ICU regex for the 160 characters immediately before the match. The string ends at the match boundary, so `\\b(?:think|hope)\\s*$` can test an immediate prefix. |
 | `after` | no | Optional ICU regex for the 160 characters immediately after the match. The string starts at the match boundary, so `^\\s*(?:please|now)` can test an immediate suffix. |
 | `alternatives` | no | Optional list of other replacements for the same match. The first two distinct alternatives are retained. |
+| `needs` | no | Lower-case words, one of which is in every match. The rule is skipped for a paragraph without them, which keeps a costly regex fast. |
+| `formerIDs` | no | IDs of earlier rules this one replaces (`skill-id/rule-id` for a rule of another skill). A rule the user turned off stays off. |
 
 ### Categories
 

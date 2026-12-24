@@ -52,10 +52,6 @@ public enum CodeDetector {
         public var hasResidualProse = false
     }
 
-    public static func looksLikeCode(_ text: String) -> Bool {
-        verdict(text).isCode
-    }
-
     public static func verdict(_ text: String) -> Verdict {
         scan(text).verdict
     }

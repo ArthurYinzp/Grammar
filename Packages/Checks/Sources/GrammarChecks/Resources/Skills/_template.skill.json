@@ -47,6 +47,18 @@
       "canAutoApply": true,
       "dotMatchesNewlines": false,
       "anchorsMatchLines": false
+    },
+    {
+      "id": "team-spellings",
+      "type": "words",
+      "words": { "web site": "website", "log in page": "sign-in page" },
+      "reason": "We write “%@”."
+    },
+    {
+      "id": "article-before-brand",
+      "type": "article",
+      "find": "(?:Apple|Uber|HTML)",
+      "reason": "“A” goes before a consonant sound, “an” before a vowel sound."
     }
   ]
 }

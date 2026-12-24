@@ -199,12 +199,9 @@ import Testing
         #expect(!learner.isLearned("com.example.hybrid"))
     }
 
-    @Test func updateRulesSupportLowPowerBackoffAndSkippedVersion() {
+    @Test func updateRulesSupportLowPowerAndSkippedVersion() {
         #expect(!UpdateTiming.canInstallNow(busy: false, secondsSinceInput: 300, lowPowerMode: true))
         #expect(UpdateTiming.canInstallNow(busy: false, secondsSinceInput: 300, lowPowerMode: false))
-        #expect(UpdateTiming.failureBackoffSeconds(failures: 1) == 3_600)
-        #expect(UpdateTiming.failureBackoffSeconds(failures: 2) == 7_200)
-        #expect(UpdateTiming.failureBackoffSeconds(failures: 10) == 86_400)
 
         let now = Date()
         #expect(UpdateNudge.badge(version: "1.0.15", current: "1.0.14", found: now, now: now,

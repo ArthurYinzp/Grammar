@@ -37,7 +37,7 @@ public enum TextLanguage: Hashable, Sendable {
 /// - Fewer than `LanguageGate.minLetters` letters: unsure (short chat fools the recognizer).
 /// - Two distinct English function words (`LanguageGate.englishMarkers`): English, whatever the recognizer says.
 /// - English as the recognizer's top guess at `minConfidence`: English.
-/// - A confident non-English result meeting `LanguageGate.foreignLanguage`: `.other`.
+/// - Another language at `LanguageGate.minConfidence`, English at most `maxEnglish`: `.other`.
 /// - Anything else: unsure.
 ///
 /// In a field, language is decided per run of sentences (`sentenceLanguages`): long sentences alone, short ones

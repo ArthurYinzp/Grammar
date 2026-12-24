@@ -31,8 +31,6 @@ public struct Shortcut: Codable, Equatable, Hashable, Sendable {
         122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90,
     ]
 
-    public var isFunctionKey: Bool { Self.functionKeys.contains(keyCode) }
-
     /// The key code with keypad Enter folded into Return: one binding answers to both keys.
     var canonicalKeyCode: UInt32 { keyCode == PopupKeyMap.Code.keypadEnter ? PopupKeyMap.Code.return : keyCode }
 

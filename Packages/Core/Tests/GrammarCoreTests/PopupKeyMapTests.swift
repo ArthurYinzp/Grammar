@@ -107,9 +107,6 @@ final class PopupKeyMapTests: XCTestCase {
 
     func testFunctionKeys() {
         XCTAssertEqual(Shortcut.functionKeys.count, 20)
-        XCTAssertTrue(Shortcut(keyCode: 122, modifiers: 0, key: "F1").isFunctionKey)
-        XCTAssertTrue(Shortcut(keyCode: 96, modifiers: 0, key: "F5").isFunctionKey)
-        XCTAssertFalse(Shortcut(keyCode: 5, modifiers: Shortcut.Mod.control, key: "G").isFunctionKey)
         // A bare function key is a valid popup key, and can't be both a popup key and the hotkey.
         let f5 = Shortcut(keyCode: 96, modifiers: 0, key: "F5")
         XCTAssertNil(PopupKeyMap.default.problem(binding: f5, to: .close, hotkey: hotkey))

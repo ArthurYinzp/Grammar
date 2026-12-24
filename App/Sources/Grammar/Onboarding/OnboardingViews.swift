@@ -203,7 +203,7 @@ private struct WelcomePage: View {
             VStack(alignment: .leading, spacing: 16) {
                 feature("underline", 0x0A84FF, String(localized: "Underlines mistakes in your apps"))
                 feature(Feature.check.symbol, 0xFF375F, Feature.check.title, keys: settings.hotkey.glyphs)
-                feature("lock.shield", 0x30B850, String(localized: "On this Mac, or with your own DeepSeek key"))
+                feature("cpu", 0xAF52DE, String(localized: "Apple Intelligence, or your own DeepSeek key"))
             }
             .fixedSize(horizontal: true, vertical: false)
             .padding(.top, 34)
@@ -402,7 +402,10 @@ private struct ModelPage: View {
                 ModelGlyph(modelID: "deepseek", initial: "D", size: 34)
                     .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("DeepSeek").font(DS.Font.bodySemibold).foregroundStyle(DS.text)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("DeepSeek").font(DS.Font.bodySemibold).foregroundStyle(DS.text)
+                        Text("Checks text online").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
+                    }
                     if !model.hasKey {
                         APIKeyField(provider: provider, draft: $keyDraft, width: 240, save: saveKey)
                         APIKeyNote(provider: provider, error: keyDraft.error)
@@ -474,11 +477,11 @@ private struct TryPage: View {
 
     @ViewBuilder private var engineLine: some View {
         switch model.engine {
-        case .ready(let name, let cloud):
+        case .ready(let name):
             if model.tryState == .checking {
                 StatusLine(kind: .working, text: String(localized: "Checking…"))
             } else {
-                DestinationLine(destination: cloud ? .sends(DestinationLine.whenRun(name)) : .thisMac)
+                ModelLine(text: name)
             }
         case .unavailable(let msg):
             StatusLine(kind: .setup, text: msg, actionTitle: String(localized: "Set up")) { model.go(.model) }

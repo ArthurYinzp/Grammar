@@ -23,19 +23,61 @@ if args[1] == "--scan" {
     let checks = BundledSkills.load().skills.map(\.check)
     for file in args.dropFirst(2) {
         let paragraphs = try String(contentsOfFile: file, encoding: .utf8).split(separator: "\n").map(String.init)
-        for p in paragraphs {
-            let ns = p as NSString
-            let protected = ProtectedTokens.ranges(in: p)
-            for f in checks.flatMap({ $0.ruleFindings(in: p) }) where !ProtectedTokens.touches(f.edit.range, protected) {
-                let from = max(0, f.edit.range.location - 50), to = min(ns.length, NSMaxRange(f.edit.range) + 50)
-                emit(["file": file, "rule": f.ruleID ?? "", "severity": f.severity.rawValue, "auto": f.canAutoApply,
-                      "original": f.edit.original, "replacement": f.edit.replacement,
-                      "context": ns.substring(with: NSRange(location: from, length: to - from))])
+        var found = [[[String: Any]]](repeating: [], count: paragraphs.count)
+        found.withUnsafeMutableBufferPointer { buffer in
+            nonisolated(unsafe) let slots = buffer
+            DispatchQueue.concurrentPerform(iterations: paragraphs.count) { i in
+                let ns = paragraphs[i] as NSString
+                let protected = ProtectedTokens.ranges(in: paragraphs[i])
+                slots[i] = checks.flatMap { $0.ruleFindings(in: paragraphs[i]) }
+                    .filter { !ProtectedTokens.touches($0.edit.range, protected) }.map { f in
+                        let from = max(0, f.edit.range.location - 50), to = min(ns.length, NSMaxRange(f.edit.range) + 50)
+                        return ["file": file, "rule": f.ruleID ?? "", "severity": f.severity.rawValue, "auto": f.canAutoApply,
+                                "original": f.edit.original, "replacement": f.edit.replacement,
+                                "context": ns.substring(with: NSRange(location: from, length: to - from))]
+                    }
             }
         }
+        found.joined().forEach(emit)
         emit(["file": file, "words": paragraphs.reduce(0) { $0 + TextUnits.words(in: $1).count }])
     }
     exit(0)
+}
+// `--time <file> …`: milliseconds all bundled skills need for each text (median of 15 runs, rules already compiled);
+// with `--rules` also the slowest rules.
+if args[1] == "--time" {
+    let checks = BundledSkills.load().skills.map(\.check)
+    for file in args.dropFirst(2) where file != "--rules" {
+        let text = try String(contentsOfFile: file, encoding: .utf8)
+        let ms = (0..<16).map { _ -> Double in
+            let start = DispatchTime.now().uptimeNanoseconds
+            _ = checks.flatMap { $0.ruleFindings(in: text) }
+            return Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+        }.dropFirst().sorted()
+        emit(["file": file, "words": TextUnits.words(in: text).count, "ms": ms[ms.count / 2]])
+        guard args.contains("--rules") else { continue }
+        // The slowest rules, each timed alone (median of 5).
+        var slow: [(id: String, ms: Double)] = []
+        for skill in BundledSkills.load().skills {
+            for rule in skill.document.rules {
+                var one = skill.document
+                one.rules = [rule]
+                let check = try SkillDefinition(document: one).check
+                let t = (0..<6).map { _ -> Double in
+                    let start = DispatchTime.now().uptimeNanoseconds
+                    _ = check.ruleFindings(in: text)
+                    return Double(DispatchTime.now().uptimeNanoseconds - start) / 1e6
+                }.dropFirst().sorted()[2]
+                slow.append((one.id + "/" + rule.id, t))
+            }
+        }
+        for r in slow.sorted(by: { $0.ms > $1.ms }).prefix(60) { emit(["rule": r.id, "ms": r.ms]) }
+    }
+    exit(0)
+}
+func lines(_ url: URL) -> [[String: Any]] {
+    guard let s = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+    return s.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
 }
 // `--ai-features <file.jsonl>`: the local AI-style measurements of each row's `text`, for `eval/ai_style_fit.py`.
 if args[1] == "--ai-features", args.count > 2 {
@@ -47,20 +89,88 @@ if args[1] == "--ai-features", args.count > 2 {
         nonisolated(unsafe) let input = rows
         DispatchQueue.concurrentPerform(iterations: input.count) { i in
             let r = AIStyleSignals.analyse(input[i]["text"] as? String ?? "")
-            slots[i] = ["id": input[i]["id"] ?? "", "words": r.words, "local": r.score, "features": r.features]
+            var row: [String: Any] = ["id": input[i]["id"] ?? "", "words": r.words, "local": r.score, "patterns": AIStyleSignals.patternScore(r)]
+            if let m = r.measured { row["features"] = m.values; row["tokens"] = m.tokens; row["measured"] = m.words }
+            slots[i] = row
         }
     }
     emit(["names": AIStyleFeatures.names])
     for case let row? in out { emit(row) }
     exit(0)
 }
+// `--ai-judge-requests <texts.jsonl>`: the app's own judge prompt for each row's `text`, to compare it with the local score.
+if args[1] == "--ai-judge-requests", args.count > 2 {
+    struct Silent: JSONCompleting {
+        func complete(user: String, system: String, json: Bool, maxTokens: Int, outputLimit: Int) async throws -> ModelReply {
+            throw CancellationError()
+        }
+    }
+    let judge = AIJudgeCheck(client: Silent())
+    for row in lines(URL(fileURLWithPath: args[2])) {
+        let text = row["text"] as? String ?? ""
+        emit(["id": row["id"] ?? "", "system": judge.system, "user": judge.user(CheckInput(text: text)),
+              "local": AIStyleSignals.analyse(text).score])
+    }
+    exit(0)
+}
+// `--send <requests.jsonl> <replies.jsonl> <counter file> <cap>`: sends each {id, system, user} to DeepSeek once, resumes,
+// and never sends more than <cap> requests over all runs with that counter file. The key comes from GRAMMAR_DEEPSEEK_KEY
+// or, asking the user, from the Keychain; it is never written.
+if args[1] == "--send", args.count > 5, let cap = Int(args[5]) {
+    let replies = URL(fileURLWithPath: args[3]), counter = URL(fileURLWithPath: args[4])
+    var used = (try? String(contentsOf: counter, encoding: .utf8)).flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
+    func savedKey() -> String? {
+        var out: CFTypeRef?
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecReturnData as String: true,
+                                    kSecAttrService as String: "com.arthuryin.grammar.api-key",
+                                    kSecAttrAccount as String: CloudProvider.deepSeek.rawValue]
+        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+    guard let key = ProcessInfo.processInfo.environment["GRAMMAR_DEEPSEEK_KEY"] ?? savedKey(), !key.isEmpty else {
+        print("no key")
+        exit(2)
+    }
+    let client = ChatCompletionsClient(model: CloudCatalog.recommended(for: .deepSeek), apiKey: key, timeout: 90, maxRetries: 0)
+    let done = Set(lines(replies).compactMap { $0["id"] as? String })
+    var open = lines(URL(fileURLWithPath: args[2])).filter { !done.contains($0["id"] as? String ?? "") }
+    if !FileManager.default.fileExists(atPath: replies.path) { try Data().write(to: replies) }
+    let file = try FileHandle(forWritingTo: replies)
+    try file.seekToEnd()
+    var stop = false
+    while !open.isEmpty, used < cap, !stop {
+        let batch = Array(open.prefix(min(6, cap - used)))
+        open.removeFirst(batch.count)
+        used += batch.count
+        try String(used).write(to: counter, atomically: true, encoding: .utf8)   // counted before they are sent
+        await withTaskGroup(of: (String, String?, String, Bool).self) { group in
+            for r in batch {
+                let id = r["id"] as? String ?? "", system = r["system"] as? String ?? "", user = r["user"] as? String ?? ""
+                group.addTask {
+                    do {
+                        let reply = try await client.complete(user: user, system: system, json: true, maxTokens: 3000, outputLimit: 20_000)
+                        return (id, reply.text, "", false)
+                    } catch {
+                        return (id, nil, error.localizedDescription, (error as? ModelFailure)?.fatal ?? false)
+                    }
+                }
+            }
+            for await (id, text, error, fatal) in group {
+                if let text, let data = try? JSONSerialization.data(withJSONObject: ["id": id, "reply": text]) {
+                    file.write(data + Data("\n".utf8))
+                } else {
+                    print("failed", id, error)
+                    if fatal { stop = true }
+                }
+            }
+        }
+    }
+    print("used \(used) of \(cap); left \(open.count)")
+    exit(stop ? 1 : 0)
+}
 let root = URL(fileURLWithPath: args[1])
 let live = args.contains("--live")
 
-func lines(_ url: URL) -> [[String: Any]] {
-    guard let s = try? String(contentsOf: url, encoding: .utf8) else { return [] }
-    return s.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-}
 
 
 func fHalf(_ precision: Double, _ recall: Double) -> Double {
@@ -110,7 +220,7 @@ try await scoreRules("style-guide") { c in
 }
 
 // MARK: Skills: every bundled rule on its own cases: `yes` sentences it must turn into the given text, `no` sentences
-// it must leave alone. `heldout.jsonl` holds whole-pack sentences written after the rules, never used to tune them.
+// it must leave alone. `heldout.jsonl` and `independent.jsonl` hold whole sentences for all packs together.
 
 do {
     let dir = root.appendingPathComponent("skills")
@@ -120,7 +230,8 @@ do {
         let id = c["rule"] as! String
         covered.insert(id)
         let skill = bundledSkill(String(id.prefix { $0 != "/" }))
-        func edits(_ s: String) -> [Edit] { skill.ruleFindings(in: s).filter { $0.ruleID == id }.map(\.edit) }
+        let ids = skill.findingIDs(ofRule: id)
+        func edits(_ s: String) -> [Edit] { skill.ruleFindings(in: s).filter { ids.contains($0.ruleID ?? "") }.map(\.edit) }
         for pair in c["yes"] as? [[String]] ?? [] {
             let got = edits(pair[0]), out = Diff.apply(got, to: pair[0])
             if out == pair[1] { tp += 1 } else {
@@ -143,23 +254,25 @@ do {
     emit(["check": "skills", "kind": "rules", "tp": tp, "fp": fp, "fn": fn,
           "precision": precision, "recall": recall, "f05": fHalf(precision, recall), "misses": misses])
 
-    // Held out: `errors` pairs are fixed by the packs together; `clean` sentences must get no error-severity finding.
+    // Whole sentences, error-severity findings of all packs together: `want` is the corrected sentence, a line without
+    // it is correct and must stay as it is. Reported only: never edited so that a rule passes.
     let all = bundledSkills.skills.map(\.check)
-    var h = (tp: 0, fp: 0, fn: 0), notes: [String] = []
-    for c in lines(dir.appendingPathComponent("heldout.jsonl")) {
-        let s = c["text"] as! String
-        let found = all.flatMap { $0.ruleFindings(in: s) }.filter { $0.severity == .error || c["any"] != nil }
-        if let want = c["want"] as? String {
-            let out = Diff.apply(CheckRunner.merge([(0, found)]).map(\.edit), to: s)
-            if out == want { h.tp += 1 } else { h.fn += 1; if !found.isEmpty { h.fp += 1 }; notes.append("“\(s)” → “\(out)”") }
-        } else if !found.isEmpty {
-            h.fp += 1
-            notes.append("changed the correct “\(s)”: \(found.map { $0.ruleID ?? "" }.joined(separator: ", "))")
+    for (check, file) in [("skills-held", "heldout"), ("skills-independent", "independent")] {
+        var h = (tp: 0, fp: 0, fn: 0), notes: [String] = []
+        for c in lines(dir.appendingPathComponent(file + ".jsonl")) {
+            let s = c["text"] as! String
+            let found = all.flatMap { $0.ruleFindings(in: s) }.filter { $0.severity == .error || c["any"] != nil }
+            if let want = c["want"] as? String {
+                let out = Diff.apply(CheckRunner.merge([(0, found)]).map(\.edit), to: s)
+                if out == want { h.tp += 1 } else { h.fn += 1; if !found.isEmpty { h.fp += 1 }; notes.append("“\(s)” → “\(out)”") }
+            } else if !found.isEmpty {
+                h.fp += 1
+                notes.append("changed the correct “\(s)”: \(found.map { $0.ruleID ?? "" }.joined(separator: ", "))")
+            }
         }
-    }
-    if h.tp + h.fp + h.fn > 0 {
+        guard h.tp + h.fp + h.fn > 0 else { continue }
         let p = h.tp + h.fp == 0 ? 1 : Double(h.tp) / Double(h.tp + h.fp), r = Double(h.tp) / Double(max(1, h.tp + h.fn))
-        emit(["check": "skills-held", "kind": "heldout", "tp": h.tp, "fp": h.fp, "fn": h.fn, "precision": p, "recall": r,
+        emit(["check": check, "kind": "heldout", "tp": h.tp, "fp": h.fp, "fn": h.fn, "precision": p, "recall": r,
               "f05": fHalf(p, r), "misses": notes])
     }
 }

@@ -9,44 +9,206 @@
   "priority": 14,
   "enabled": true,
   "rules": [
-    {"id":"the-the","type":"phrase","find":"the the","replace":"the","reason":"Remove the repeated word.","severity":"error"},
-    {"id":"a-a","type":"phrase","find":"a a","replace":"a","reason":"Remove the repeated word.","caseSensitive":true,"severity":"error","before":"^(?![\\s\\S]*(?:\\b(?:vitamin|hepatitis|influenza|type|group|option|plan|grade|variable|point|class|part|section|phase|level|method|letter|and|or|appendix|exhibit|step|la|para|esta|ou|al|que|di|da|si|vs)|[=+*/<>-])\\s*$)"},
-    {"id":"an-an","type":"phrase","find":"an an","replace":"an","reason":"Remove the repeated word.","severity":"error"},
-    {"id":"and-and","type":"phrase","find":"and and","replace":"and","reason":"Remove the repeated word.","caseSensitive":true,"severity":"error"},
-    {"id":"but-but","type":"phrase","find":"but but","replace":"but","reason":"Remove the repeated word.","caseSensitive":true,"severity":"error"},
-    {"id":"or-or","type":"phrase","find":"or or","replace":"or","reason":"Remove the repeated word.","caseSensitive":true,"severity":"error"},
-    {"id":"to-to","type":"phrase","find":"to to","replace":"to","reason":"Remove the repeated word.","before":"^(?![\\s\\S]*\\b(?:who|whom|whoever|what|whatever|which|person|people|one|someone|talk|speak|listen|spoke|listened|talked|conforming)\\b[^.!?]*$)","canAutoApply":false},
-    {"id":"of-of","type":"phrase","find":"of of","replace":"of","reason":"Remove the repeated word.","canAutoApply":false},
-    {"id":"in-in","type":"phrase","find":"in in","replace":"in","reason":"Remove the repeated word.","canAutoApply":false,"before":"^(?![\\s\\S]*\\b(?:come|came|comes|live|lives|lived|move|moved|check|checked|turn|turned|log|logged|settle|settled)\\s+$)"},
-    {"id":"on-on","type":"phrase","find":"on on","replace":"on","reason":"Remove the repeated word.","canAutoApply":false,"before":"^(?![\\s\\S]*\\b(?:go|goes|going|went|carry|carried|move|moved|log|logged|turn|turned|working|worked|rely|relied|sat|sit)\\s+$)"},
-    {"id":"for-for","type":"phrase","find":"for for","replace":"for","reason":"Remove the repeated word.","canAutoApply":false,"before":"^(?![\\s\\S]*\\b(?:look|looking|looked|ask|asked|asking|pay|paid|paying|wait|waiting|waited|care|cared|used)\\s+$)"},
-    {"id":"is-is","type":"phrase","find":"is is","replace":"is","reason":"Remove the repeated word.","before":"^(?![\\s\\S]*\\b(?:it|he|she|that|there|what|who|where|how|problem|thing|point|issue)\\s+$)","canAutoApply":false},
-    {"id":"are-are","type":"phrase","find":"are are","replace":"are","reason":"Remove the repeated word.","before":"^(?![\\s\\S]*\\b(?:they|we|you|these|those|there)\\s+$)","canAutoApply":false},
-    {"id":"was-was","type":"phrase","find":"was was","replace":"was","reason":"Remove the repeated word.","before":"^(?![\\s\\S]*\\b(?:it|he|she|i|that|there)\\s+$)","canAutoApply":false},
-    {"id":"were-were","type":"phrase","find":"were were","replace":"were","reason":"Remove the repeated word.","before":"^(?![\\s\\S]*\\b(?:they|we|you|these|those|there)\\s+$)","canAutoApply":false},
-    {"id":"very-very","type":"phrase","find":"very very","replace":"very","reason":"One intensifier is enough.","canAutoApply":false},
-    {"id":"really-really","type":"phrase","find":"really really","replace":"really","reason":"One intensifier is enough.","canAutoApply":false},
-    {"id":"quite-quite","type":"phrase","find":"quite quite","replace":"quite","reason":"One intensifier is enough.","canAutoApply":false},
-    {"id":"advance-planning","type":"phrase","find":"advance planning","replace":"planning","reason":"“Planning” already happens in advance.","canAutoApply":false},
-    {"id":"basic-fundamentals","type":"phrase","find":"basic fundamentals","replace":"fundamentals","reason":"“Fundamentals” are already basic.","canAutoApply":false},
-    {"id":"completely-eliminate","type":"phrase","find":"completely eliminate","replace":"eliminate","reason":"“Eliminate” already means completely remove.","before":"^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)","canAutoApply":false},
-    {"id":"each-and-every","type":"phrase","find":"each and every","replace":"every","reason":"“Every” already includes each one.","canAutoApply":false},
-    {"id":"end-result","type":"phrase","find":"end result","replace":"result","reason":"“Result” already means the end outcome.","after":"^(?!\\s+(?:set|sets|type|code)\\b)","canAutoApply":false},
-    {"id":"final-outcome","type":"phrase","find":"final outcome","replace":"outcome","reason":"“Outcome” already means the final result.","after":"^(?!\\s+(?:measures?|variables?|assessments?|data)\\b)","canAutoApply":false},
-    {"id":"free-gift","type":"phrase","find":"free gift","replace":"gift","reason":"A gift is already free.","canAutoApply":false},
-    {"id":"future-plans","type":"phrase","find":"future plans","replace":"plans","reason":"Plans are normally about the future.","canAutoApply":false},
-    {"id":"past-history","type":"phrase","find":"past history","replace":"history","reason":"History is already about the past.","canAutoApply":false},
-    {"id":"personal-opinion","type":"phrase","find":"in my personal opinion","replace":"in my opinion","reason":"“Opinion” is already personal.","canAutoApply":false},
-    {"id":"absolutely-essential","type":"phrase","find":"absolutely essential","replace":"essential","reason":"“Essential” already means absolutely necessary.","before":"^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)","canAutoApply":false},
-    {"id":"joint-collaboration","type":"phrase","find":"joint collaboration","replace":"collaboration","reason":"Collaboration is already joint work.","canAutoApply":false},
-    {"id":"new-innovation","type":"phrase","find":"new innovation","replace":"innovation","reason":"Innovation is normally new.","canAutoApply":false},
-    {"id":"repeat-again","type":"phrase","find":"repeat again","replace":"repeat","reason":"“Repeat” already means do again.","after":"^(?!\\s+and again\\b)","canAutoApply":false},
-    {"id":"summarize-briefly","type":"phrase","find":"summarize briefly","replace":"summarize","reason":"A summary is already brief.","canAutoApply":false},
-    {"id":"unexpected-surprise","type":"phrase","find":"unexpected surprise","replace":"surprise","reason":"A surprise is already unexpected.","canAutoApply":false},
-    {"id":"usual-custom","type":"phrase","find":"usual custom","replace":"custom","reason":"“Custom” already means the usual practice.","after":"^\\s*(?:$|[.,;]|(?:of|was|is|to|at|in)\\b)","canAutoApply":false},
-    {"id":"very-unique","type":"phrase","find":"very unique","replace":"unique","reason":"“Unique” is an absolute adjective.","before":"^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)","alternatives":["very unusual"],"canAutoApply":false},
-    {"id":"completely-unique","type":"phrase","find":"completely unique","replace":"unique","reason":"“Unique” is an absolute adjective.","before":"^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)","canAutoApply":false},
-    {"id":"absolutely-perfect","type":"phrase","find":"absolutely perfect","replace":"perfect","reason":"“Perfect” is already absolute.","before":"^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)","canAutoApply":false},
-    {"id":"whether-or-not","type":"phrase","find":"whether or not","replace":"whether","reason":"“Whether” usually carries the meaning alone.","before":"\\b(?:know|decide|decides|determine|determines|see|ask|asked|sure|unsure|question|wonder|of|on|check|consider|discuss|unclear|show)\\s+$","canAutoApply":false}
+    {
+      "id": "repeated-word",
+      "type": "regex",
+      "find": "(?<![\\p{L}\\p{N}'’\\-])(?:(the|and|but|or|an?|my|your|our|their|because|from|than|if|as|can|will|(?<=\\b(?:I|we|they|you|We|They|You)\\s)have|(?<=\\b(?:go|goes|going|went|want|wants|wanted|need|needs|have|has|had|able|came|come)\\s)to)\\s+\\1|(?<=^|[.!?\\n]\\s)(The|An?|And|But|My|Your|Our|Their|If|Because|I)\\s+(?i:\\2))(?![\\p{L}\\p{N}'’\\-])",
+      "replace": "$1$2",
+      "reason": "This word is repeated.",
+      "caseSensitive": true,
+      "severity": "error",
+      "before": "^(?![\\s\\S]*(?:\\b(?:vitamin|hepatitis|influenza|type|group|option|plan|grade|variable|point|class|part|section|phase|level|method|letter|appendix|exhibit|step|la|para|esta|ou|al|que|di|da|si|vs)|[=+*/<>-])\\s*$)",
+      "formerIDs": ["the-the", "a-a", "an-an", "and-and", "but-but", "or-or", "to-to"]
+    },
+    {
+      "id": "repeated-word-check",
+      "type": "regex",
+      "find": "(?<![\\p{L}\\p{N}'’\\-,])(?!(?:that|had|her|bye|ha|no|yes|now|there|long|many|much|so|far|more|again|knock|night|blah|la|chop|please|ho|hey|well|come|go|run|hear|tut|do|chow|same|years|boo|gee|win|tick|and|the)\\s)(\\p{Ll}{2,})[ \\t]+\\1(?![\\p{L}\\p{N}'’\\-])",
+      "replace": "$1",
+      "reason": "This word may be repeated by mistake.",
+      "caseSensitive": true,
+      "before": "^(?![\\s\\S]*(?:\\b(?:who|whom|whoever|what|whatever|which|person|people|one|someone|talk|speak|listen|spoke|listened|talked|conforming)\\b[^.!?]*|\\b(?:come|came|comes|live|lives|lived|move|moved|check|checked|turn|turned|log|logged|settle|settled|go|goes|going|went|carry|carried|working|worked|rely|relied|sat|sit|look|looking|looked|ask|asked|asking|pay|paid|paying|wait|waiting|waited|care|cared|used|it|he|she|i|they|we|you|that|there|these|those|where|how|problem|thing|point|issue|hand|break|broke|give|gave|take|took|keep|kept|get|got|put|call|called|dream)\\s+)$)",
+      "canAutoApply": false,
+      "formerIDs": ["of-of", "in-in", "on-on", "for-for", "is-is", "are-are", "was-was", "were-were", "very-very", "really-really", "quite-quite"]
+    },
+    {
+      "id": "advance-planning",
+      "type": "phrase",
+      "find": "advance planning",
+      "replace": "planning",
+      "reason": "“Planning” already happens in advance.",
+      "canAutoApply": false
+    },
+    {
+      "id": "basic-fundamentals",
+      "type": "phrase",
+      "find": "basic fundamentals",
+      "replace": "fundamentals",
+      "reason": "“Fundamentals” are already basic.",
+      "canAutoApply": false
+    },
+    {
+      "id": "completely-eliminate",
+      "type": "phrase",
+      "find": "completely eliminate",
+      "replace": "eliminate",
+      "reason": "“Eliminate” already means completely remove.",
+      "before": "^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)",
+      "canAutoApply": false
+    },
+    {
+      "id": "each-and-every",
+      "type": "phrase",
+      "find": "each and every",
+      "replace": "every",
+      "reason": "“Every” already includes each one.",
+      "canAutoApply": false
+    },
+    {
+      "id": "end-result",
+      "type": "phrase",
+      "find": "end result",
+      "replace": "result",
+      "reason": "“Result” already means the end outcome.",
+      "after": "^(?!\\s+(?:set|sets|type|code)\\b)",
+      "canAutoApply": false
+    },
+    {
+      "id": "final-outcome",
+      "type": "phrase",
+      "find": "final outcome",
+      "replace": "outcome",
+      "reason": "“Outcome” already means the final result.",
+      "after": "^(?!\\s+(?:measures?|variables?|assessments?|data)\\b)",
+      "canAutoApply": false
+    },
+    {
+      "id": "free-gift",
+      "type": "phrase",
+      "find": "free gift",
+      "replace": "gift",
+      "reason": "A gift is already free.",
+      "canAutoApply": false
+    },
+    {
+      "id": "future-plans",
+      "type": "phrase",
+      "find": "future plans",
+      "replace": "plans",
+      "reason": "Plans are normally about the future.",
+      "canAutoApply": false
+    },
+    {
+      "id": "past-history",
+      "type": "phrase",
+      "find": "past history",
+      "replace": "history",
+      "reason": "History is already about the past.",
+      "canAutoApply": false
+    },
+    {
+      "id": "personal-opinion",
+      "type": "phrase",
+      "find": "in my personal opinion",
+      "replace": "in my opinion",
+      "reason": "“Opinion” is already personal.",
+      "canAutoApply": false
+    },
+    {
+      "id": "absolutely-essential",
+      "type": "phrase",
+      "find": "absolutely essential",
+      "replace": "essential",
+      "reason": "“Essential” already means absolutely necessary.",
+      "before": "^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)",
+      "canAutoApply": false
+    },
+    {
+      "id": "joint-collaboration",
+      "type": "phrase",
+      "find": "joint collaboration",
+      "replace": "collaboration",
+      "reason": "Collaboration is already joint work.",
+      "canAutoApply": false
+    },
+    {
+      "id": "new-innovation",
+      "type": "phrase",
+      "find": "new innovation",
+      "replace": "innovation",
+      "reason": "Innovation is normally new.",
+      "canAutoApply": false
+    },
+    {
+      "id": "repeat-again",
+      "type": "phrase",
+      "find": "repeat again",
+      "replace": "repeat",
+      "reason": "“Repeat” already means do again.",
+      "after": "^(?!\\s+and again\\b)",
+      "canAutoApply": false
+    },
+    {
+      "id": "summarize-briefly",
+      "type": "phrase",
+      "find": "summarize briefly",
+      "replace": "summarize",
+      "reason": "A summary is already brief.",
+      "canAutoApply": false
+    },
+    {
+      "id": "unexpected-surprise",
+      "type": "phrase",
+      "find": "unexpected surprise",
+      "replace": "surprise",
+      "reason": "A surprise is already unexpected.",
+      "canAutoApply": false
+    },
+    {
+      "id": "usual-custom",
+      "type": "phrase",
+      "find": "usual custom",
+      "replace": "custom",
+      "reason": "“Custom” already means the usual practice.",
+      "after": "^\\s*(?:$|[.,;]|(?:of|was|is|to|at|in)\\b)",
+      "canAutoApply": false
+    },
+    {
+      "id": "very-unique",
+      "type": "phrase",
+      "find": "very unique",
+      "replace": "unique",
+      "reason": "“Unique” is an absolute adjective.",
+      "before": "^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)",
+      "alternatives": ["very unusual"],
+      "canAutoApply": false
+    },
+    {
+      "id": "completely-unique",
+      "type": "phrase",
+      "find": "completely unique",
+      "replace": "unique",
+      "reason": "“Unique” is an absolute adjective.",
+      "before": "^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)",
+      "canAutoApply": false
+    },
+    {
+      "id": "absolutely-perfect",
+      "type": "phrase",
+      "find": "absolutely perfect",
+      "replace": "perfect",
+      "reason": "“Perfect” is already absolute.",
+      "before": "^(?![\\s\\S]*(?:\\b(?:not|never|nor|hardly|rarely|without|cannot|less|than)|n['’]t)\\s+(?:be\\s+|a\\s+|an\\s+|the\\s+)?$)",
+      "canAutoApply": false
+    },
+    {
+      "id": "whether-or-not",
+      "type": "phrase",
+      "find": "whether or not",
+      "replace": "whether",
+      "reason": "“Whether” usually carries the meaning alone.",
+      "before": "\\b(?:know|decide|decides|determine|determines|see|ask|asked|sure|unsure|question|wonder|of|on|check|consider|discuss|unclear|show)\\s+$",
+      "canAutoApply": false
+    }
   ]
 }

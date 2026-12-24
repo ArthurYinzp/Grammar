@@ -142,7 +142,7 @@ import Testing
         #expect(doc.paragraphs[1].text == "• First item has an error.")
         #expect(doc.paragraphs[2].text == "• Third item is fine, but there car is red.")
         #expect(doc.paragraphs[3].text == "The end doesn't come.")
-        #expect(list.skippedCount == 1)
+        #expect(list.fixes.filter { $0.status == .skipped }.count == 1)
         #expect(list.pendingCount == 0)
     }
 

@@ -12,7 +12,8 @@ import NaturalLanguage
 /// - it has at least `minLetters` letters after code, links, @mentions, paths and identifiers are blanked out
 ///   (short chat lines fool the recognizer: "np, happy to help :)" reads as 93% Polish, and a GitHub URL as
 ///   Danish), and
-/// - the top guess is another language at `minConfidence` or more, and English gets `maxEnglish` or less, and
+/// - the top guess is another language at `minConfidence` or more, and English gets `LanguageDetector.maxEnglish` or
+///   less, and
 /// - it has fewer than two distinct English function words (`englishMarkers`: "the", "with", "you", …). A
 ///   list of names and acronyms with a little English ("Harper (Apache-2.0), Sparkle (MIT) — all compatible
 ///   with GPL-3.0 and Apache-2.0.") reads as 98% German to the recognizer.
@@ -25,26 +26,6 @@ public enum LanguageGate {
     public static let minLetters = 20
     /// The top non-English guess must be at least this sure.
     public static let minConfidence = 0.95
-    /// …and English at most this likely.
-    public static let maxEnglish = 0.01
-
-    /// The language `text` is confidently written in (a BCP 47 code such as "de"), when that isn't English.
-    /// nil for English, for text too short to tell, and when unsure. Pass text with code and links blanked
-    /// out (`blanked(_:)`).
-    public static func foreignLanguage(_ text: String) -> String? {
-        guard judgeable(text), !hasEnglishMarkers(text) else { return nil }
-        #if canImport(NaturalLanguage)
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(text)
-        let guesses = recognizer.languageHypotheses(withMaximum: 3)
-        guard let top = guesses.max(by: { $0.value < $1.value }), top.key != .english,
-              top.value >= minConfidence, (guesses[.english] ?? 0) <= maxEnglish
-        else { return nil }
-        return top.key.rawValue
-        #else
-        return nil
-        #endif
-    }
 
     /// Common English words that aren't words in the other languages people mix with English (so not "in",
     /// "is", "to", "for", "was", "will", "me", "my", "an", "die", "so": German, Dutch, Polish, Scandinavian or

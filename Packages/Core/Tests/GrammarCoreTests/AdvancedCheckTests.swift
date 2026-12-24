@@ -107,11 +107,11 @@ import Testing
         #expect(!AdvancedCheck.isTranslationCandidate("今日はmeetingの準備をします。"))
     }
 
-    @Test func rateNeedsEnoughText() {
+    @Test func aRateNeedsAScore() {
         let long = String(repeating: "Moreover, the results are significant in many ways. ", count: 4)
         let r = AdvancedCheck.rate(reply([], score: 80, sentences: ["Moreover, the results are significant in many ways."]), in: long)
         #expect(r?.score == 80 && r?.sentences.isEmpty == true)  // the quote occurs 4 times: not placed
-        #expect(AdvancedCheck.rate(reply([], score: 80), in: "Too short.") == nil)
+        #expect(AdvancedCheck.rate(reply([], score: 80), in: "Too short.")?.score == 80)
         let combined = AIRate.combined([AIRate(score: 80, weight: 300), AIRate(score: 20, weight: 100)])
         #expect(combined?.score == 65 && combined?.weight == 400)
         #expect(AIRate.combined([]) == nil)
@@ -164,7 +164,7 @@ final class FakeReviewer: JSONCompleting, @unchecked Sendable {
         #expect(r.sent == 2 && r.failed == 0 && r.covered.count == 2)
         #expect(r.fixes.map(\.kind) == [.translation, .academic])
         #expect(Diff.apply(r.fixes.map(\.edit), to: text).hasPrefix("We ran the experiment twice"))
-        #expect(r.aiRate == nil)  // both paragraphs are under the rating length
+        #expect(r.aiRate?.score == 26)  // both paragraphs, weighted by length
         // The same text again: nothing is sent.
         let again = try await checker.check(text)
         #expect(fake.calls.count == 2 && again.sent == 0 && again.fixes == r.fixes)

@@ -26,7 +26,6 @@ extension FixList {
             let inEditedSentence = f.status == .pending && sentences.contains { Self.overlaps($0, r) }
             if inEditedSentence || Self.touches(change, r) {
                 if f.status == .applied { retiredApplied += 1 }
-                if f.status == .skipped { retiredSkipped += 1 }
                 continue
             }
             if r.location >= NSMaxRange(c) { f.edit.range.location += change.delta }

@@ -66,7 +66,7 @@ extension DocumentPanelView {
         TextField(String(localized: "Claim or title"), text: $model.citationQuery)
             .textFieldStyle(.roundedBorder)
             .onSubmit { model.actions.findCitations(model.citationQuery) }
-        Button { model.actions.findCitations(model.citationQuery) } label: { DSLabel("Search", systemImage: "cloud") }
+        Button { model.actions.findCitations(model.citationQuery) } label: { DSLabel("Search") }
             .buttonStyle(.dsPrimary)
             .disabled(!model.hasDeepSeek || model.citationQuery.trimmingCharacters(in: .whitespaces).isEmpty
                 || model.busy.contains(.citationsFind))

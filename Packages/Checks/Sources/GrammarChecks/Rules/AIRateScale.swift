@@ -4,20 +4,23 @@ import GrammarCore
 /// How an AI rate may be read: from which length, in which words, and what it takes to say “strong”. One place for the
 /// document panel, the paragraph action and the review card.
 public enum AIRateScale {
-    /// Fewer words get no rate at all: short text can't be told apart.
-    public static let minWords = 50
+    /// A word or two hold nothing to rate; every sentence gets a rate.
+    public static let minWords = 3
+    /// Below this no rate says “strong”: human and machine sentences are too much alike.
+    public static let strongWords = 50
     /// Below this the rate is marked as uncertain.
     public static let confidentWords = 150
     public static let someFrom = 30
     public static let strongFrom = 65
     /// The rate from which a review marks the quoted sentences in the field.
     public static let highlightFrom = 50
-    /// The local score from which the text itself backs up a high score of the model's.
-    static let localSupport = someFrom
+    /// How much DeepSeek's opinion counts next to the local model. Measured (eval/README.md): alone it tells people and
+    /// machines apart less well than the local model does, and a larger share made the rate worse.
+    static let judgeShare = 0.2
 
     /// The words an AI rate is based on: code and links don't count.
     public static func words(in text: String) -> Int { AIStyleSignals.proseWords(in: text) }
-    public static func isLongEnough(_ text: String) -> Bool { words(in: text) >= minWords }
+    public static func canRate(_ text: String) -> Bool { words(in: text) >= minWords }
 
     public static func band(_ score: Int) -> String {
         switch score {
@@ -27,16 +30,18 @@ public enum AIRateScale {
         }
     }
 
-    /// A model's opinion alone never makes “strong”: the local signals must point the same way.
-    public static func capped(_ score: Int, local: AIStyleSignals.Report) -> Int {
-        let supported = local.kinds.contains(.residue) || local.score >= localSupport
-        return supported ? score : min(score, strongFrom - 1)
+    /// The one AI rate: the local model's, moved a little by DeepSeek's `judge` score. Without a sentence quoted from the
+    /// text, DeepSeek can't raise it. Chat leftovers are always “strong”.
+    public static func blend(local: AIStyleSignals.Report, judge: Int, quoted: Bool) -> Int {
+        let judge = quoted ? min(100, max(0, judge)) : min(max(0, judge), local.score)
+        let score = Int((judgeShare * Double(judge) + (1 - judgeShare) * Double(local.score)).rounded())
+        let residue = local.kinds.contains(.residue)
+        return capped(residue ? max(score, local.score, strongFrom) : score, words: local.words, residue: residue)
     }
 
-    /// The model's score as far as it counts: without a sentence it quoted from the text, it can't raise the rate above
-    /// what the local signals support.
-    public static func supported(_ score: Int, quoted: Bool, local: AIStyleSignals.Report) -> Int {
-        quoted ? score : min(score, local.score)
+    /// Short text never says “strong”, unless it holds chat leftovers.
+    static func capped(_ score: Int, words: Int, residue: Bool) -> Int {
+        words >= strongWords || residue ? score : min(score, strongFrom - 1)
     }
 
     /// Next to every rate.
@@ -53,5 +58,5 @@ public enum AIRateScale {
             .joined(separator: " · ")
     }
 
-    public static var tooShort: String { String(localized: "Needs at least \(minWords) words") }
+    public static var nothingToRate: String { String(localized: "Nothing to rate") }
 }

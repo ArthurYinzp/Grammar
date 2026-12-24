@@ -55,7 +55,7 @@ struct ParagraphResultCard: View {
                 if r.versions.indices.contains(i) { buttons }
             }
             DSSeparator()
-            DestinationLine(destination: .sends("\(provider) · \(model)"))
+            ModelLine(text: "\(provider) · \(model)")
         }
         .padding(EdgeInsets(top: 14, leading: 16, bottom: 12, trailing: 16))
         .frame(width: 440, alignment: .leading)
@@ -143,7 +143,7 @@ struct ParagraphResultCard: View {
     private func newTerms(_ words: [String]) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             heading(String(localized: "New words · look up in papers online"))
-                .explained(String(localized: "Sends the word to OpenAlex or Crossref to count the papers that use it"))
+                .explained(String(localized: "Counts the papers that use the word"))
             Text(words.reduce(AttributedString()) { out, w in
                 var word = AttributedString(w)
                 word.link = URL(string: "grammar-word:" + (w.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""))

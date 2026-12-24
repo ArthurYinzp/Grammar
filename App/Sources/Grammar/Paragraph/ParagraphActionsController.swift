@@ -267,7 +267,6 @@ final class ParagraphActionsController {
         switch face {
         case .menu(let selected):
             return .menu(ParagraphActionMenu(registry: registry, selected: selected, enabled: client() != nil, paragraph: t.paragraph,
-                                             provider: providerName(),
                                              run: { [weak self] in self?.run($0) },
                                              configureModel: { [weak self] in self?.close(); self?.onOpenModels?() }))
         case .running, .failed, .result:

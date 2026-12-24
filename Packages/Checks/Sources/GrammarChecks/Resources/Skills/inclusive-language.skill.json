@@ -9,50 +9,193 @@
   "priority": 6,
   "enabled": true,
   "rules": [
-    {"id":"chairman","type":"phrase","find":"chairman","replace":"chair","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"after":"^(?!['’]?\\s+(?-i:\\p{Lu}))"},
-    {"id":"chairmen","type":"phrase","find":"chairmen","replace":"chairs","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"chairwoman","type":"phrase","find":"chairwoman","replace":"chair","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"after":"^(?!['’]?\\s+(?-i:\\p{Lu}))"},
-    {"id":"mankind","type":"phrase","find":"mankind","replace":"humankind","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"before":"^(?![\\s\\S]*\\bleap for\\s+$)"},
-    {"id":"manpower","type":"phrase","find":"manpower","replace":"workforce","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"alternatives":["staff"]},
-    {"id":"man-made","type":"phrase","find":"man-made","replace":"human-made","reason":"A gender-neutral word includes everyone.","alternatives":["artificial","synthetic"],"canAutoApply":false},
-    {"id":"manmade","type":"phrase","find":"manmade","replace":"human-made","reason":"A gender-neutral word includes everyone.","alternatives":["artificial","synthetic"],"canAutoApply":false},
-    {"id":"man-hours","type":"phrase","find":"man-hours","replace":"person-hours","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"policeman","type":"phrase","find":"policeman","replace":"police officer","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"after":"^(?!['’]?\\s+(?-i:\\p{Lu}))"},
-    {"id":"fireman","type":"phrase","find":"fireman","replace":"firefighter","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"after":"^(?!['’]?\\s+(?-i:\\p{Lu}))"},
-    {"id":"businessman","type":"phrase","find":"businessman","replace":"businessperson","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"after":"^(?!['’]?\\s+(?-i:\\p{Lu}))"},
-    {"id":"salesman","type":"phrase","find":"salesman","replace":"salesperson","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"before":"^(?![\\s\\S]*\\bdeath of a\\s+$)"},
-    {"id":"spokesman","type":"phrase","find":"spokesman","replace":"spokesperson","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"after":"^(?!['’]?\\s+(?-i:\\p{Lu}))"},
-    {"id":"cameraman","type":"phrase","find":"cameraman","replace":"camera operator","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"after":"^(?!['’]?\\s+(?-i:\\p{Lu}))"},
-    {"id":"layman","type":"phrase","find":"layman","replace":"layperson","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"after":"^(?!['’]?\\s+(?-i:\\p{Lu}))"},
-    {"id":"policemen","type":"phrase","find":"policemen","replace":"police officers","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"firemen","type":"phrase","find":"firemen","replace":"firefighters","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"businessmen","type":"phrase","find":"businessmen","replace":"businesspeople","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"salesmen","type":"phrase","find":"salesmen","replace":"salespeople","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"spokesmen","type":"phrase","find":"spokesmen","replace":"spokespeople","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"laymen","type":"phrase","find":"laymen","replace":"laypeople","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"stewardesses","type":"phrase","find":"stewardesses","replace":"flight attendants","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"stewardess","type":"phrase","find":"stewardess","replace":"flight attendant","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"mailman","type":"phrase","find":"mailman","replace":"mail carrier","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"caseSensitive":true},
-    {"id":"postman","type":"phrase","find":"postman","replace":"postal worker","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"caseSensitive":true},
-    {"id":"freshman","type":"phrase","find":"freshman","replace":"first-year student","reason":"A gender-neutral word includes everyone.","canAutoApply":false,"after":"^(?!\\s+(?:year|years|class|senator|congressman|seminar|dorm|orientation|composition|english|courses?|team|students?|fifteen|\\d))"},
-    {"id":"freshmen","type":"phrase","find":"freshmen","replace":"first-year students","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"forefathers","type":"phrase","find":"forefathers","replace":"ancestors","reason":"A gender-neutral word includes everyone.","canAutoApply":false},
-    {"id":"wheelchair-bound","type":"phrase","find":"is wheelchair-bound","replace":"uses a wheelchair","reason":"Describe what a person uses, not a limit.","canAutoApply":false},
-    {"id":"wheelchair-bound-people","type":"regex","find":"\\bwheelchair-bound\\s+(people|patients|students|passengers|residents|visitors|users)\\b","replace":"$1 who use wheelchairs","reason":"Describe what people use, not a limit.","caseSensitive":false,"canAutoApply":false},
-    {"id":"confined-wheelchair","type":"phrase","find":"is confined to a wheelchair","replace":"uses a wheelchair","reason":"Describe what a person uses, not a limit.","canAutoApply":false},
-    {"id":"suffers-from-autism","type":"phrase","find":"suffers from autism","replace":"is autistic","reason":"This phrase can hurt people with a disability.","canAutoApply":false},
-    {"id":"the-disabled","type":"phrase","find":"the disabled","replace":"disabled people","reason":"This phrase can hurt people with a disability.","canAutoApply":false,"before":"\\b(?:help|helps|for|of|support|supports|against|to|with|by|among|employ|hire)\\s+$","after":"^\\s*(?:$|[.,;!?)]|(?:who|are|have|and the elderly)\\b)"},
-    {"id":"lame-excuse","type":"phrase","find":"lame excuse","replace":"weak excuse","reason":"This phrase can hurt people with a disability.","canAutoApply":false},
-    {"id":"tone-deaf","type":"phrase","find":"tone-deaf","replace":"tactless","reason":"“Tone-deaf” uses a condition as an insult.","alternatives":["insensitive"],"after":"^\\s+(?:comments?|responses?|remarks?|messages?|statements?|ads?|adverts?|tweets?|posts?|campaigns?|repl(?:y|ies)|jokes?|marketing|approach|speech)\\b","canAutoApply":false},
-    {"id":"whitelist","type":"phrase","find":"whitelist","replace":"allowlist","reason":"A neutral word without a loaded history.","canAutoApply":false},
-    {"id":"whitelists","type":"phrase","find":"whitelists","replace":"allowlists","reason":"A neutral word without a loaded history.","canAutoApply":false},
-    {"id":"whitelisted","type":"phrase","find":"whitelisted","replace":"allowlisted","reason":"A neutral word without a loaded history.","canAutoApply":false},
-    {"id":"blacklist","type":"phrase","find":"blacklist","replace":"blocklist","reason":"A neutral word without a loaded history.","canAutoApply":false,"before":"^(?![\\s\\S]*\\bhollywood\\s+$)"},
-    {"id":"blacklists","type":"phrase","find":"blacklists","replace":"blocklists","reason":"A neutral word without a loaded history.","canAutoApply":false},
-    {"id":"blacklisted","type":"phrase","find":"blacklisted","replace":"blocklisted","reason":"A neutral word without a loaded history.","canAutoApply":false},
-    {"id":"master-slave","type":"phrase","find":"master/slave","replace":"primary/replica","reason":"A neutral word without a loaded history.","canAutoApply":false},
-    {"id":"grandfathered","type":"phrase","find":"grandfathered","replace":"exempted","reason":"A neutral word without a loaded history.","canAutoApply":false,"after":"^(?!\\s+in(?:to)?\\b)"},
-    {"id":"illegal-immigrants","type":"phrase","find":"illegal immigrants","replace":"undocumented immigrants","reason":"A neutral word without a loaded history.","canAutoApply":false},
-    {"id":"illegal-immigrant","type":"phrase","find":"illegal immigrant","replace":"undocumented immigrant","reason":"A neutral word without a loaded history.","canAutoApply":false}
+    {
+      "id": "gendered-job",
+      "type": "words",
+      "reason": "A gender-neutral word includes everyone.",
+      "canAutoApply": false,
+      "after": "^(?!['’]?\\s+(?-i:\\p{Lu}))",
+      "formerIDs": ["chairman", "chairwoman", "policeman", "fireman", "businessman", "spokesman", "cameraman", "layman"],
+      "words": {
+        "chairman": "chair", "chairwoman": "chair", "policeman": "police officer", "fireman": "firefighter",
+        "businessman": "businessperson", "spokesman": "spokesperson", "cameraman": "camera operator",
+        "layman": "layperson"
+      }
+    },
+    {
+      "id": "gendered-jobs",
+      "type": "words",
+      "reason": "A gender-neutral word includes everyone.",
+      "canAutoApply": false,
+      "words": {
+        "chairmen": "chairs", "policemen": "police officers", "firemen": "firefighters",
+        "businessmen": "businesspeople", "salesmen": "salespeople", "spokesmen": "spokespeople",
+        "laymen": "laypeople", "stewardesses": "flight attendants", "stewardess": "flight attendant",
+        "freshmen": "first-year students", "forefathers": "ancestors"
+      }
+    },
+    {
+      "id": "mankind",
+      "type": "phrase",
+      "find": "mankind",
+      "replace": "humankind",
+      "reason": "A gender-neutral word includes everyone.",
+      "canAutoApply": false,
+      "before": "^(?![\\s\\S]*\\bleap for\\s+$)"
+    },
+    {
+      "id": "manpower",
+      "type": "phrase",
+      "find": "manpower",
+      "replace": "workforce",
+      "reason": "A gender-neutral word includes everyone.",
+      "canAutoApply": false,
+      "alternatives": ["staff"]
+    },
+    {
+      "id": "man-made",
+      "type": "phrase",
+      "find": "man-made",
+      "replace": "human-made",
+      "reason": "A gender-neutral word includes everyone.",
+      "alternatives": ["artificial", "synthetic"],
+      "canAutoApply": false
+    },
+    {
+      "id": "manmade",
+      "type": "phrase",
+      "find": "manmade",
+      "replace": "human-made",
+      "reason": "A gender-neutral word includes everyone.",
+      "alternatives": ["artificial", "synthetic"],
+      "canAutoApply": false
+    },
+    {
+      "id": "man-hours",
+      "type": "phrase",
+      "find": "man-hours",
+      "replace": "person-hours",
+      "reason": "A gender-neutral word includes everyone.",
+      "canAutoApply": false
+    },
+    {
+      "id": "salesman",
+      "type": "phrase",
+      "find": "salesman",
+      "replace": "salesperson",
+      "reason": "A gender-neutral word includes everyone.",
+      "canAutoApply": false,
+      "before": "^(?![\\s\\S]*\\bdeath of a\\s+$)"
+    },
+    {
+      "id": "gendered-post",
+      "type": "words",
+      "reason": "A gender-neutral word includes everyone.",
+      "canAutoApply": false,
+      "caseSensitive": true,
+      "words": {
+        "mailman": "mail carrier", "postman": "postal worker"
+      }
+    },
+    {
+      "id": "freshman",
+      "type": "phrase",
+      "find": "freshman",
+      "replace": "first-year student",
+      "reason": "A gender-neutral word includes everyone.",
+      "canAutoApply": false,
+      "after": "^(?!\\s+(?:year|years|class|senator|congressman|seminar|dorm|orientation|composition|english|courses?|team|students?|fifteen|\\d))"
+    },
+    {
+      "id": "wheelchair-bound",
+      "type": "phrase",
+      "find": "is wheelchair-bound",
+      "replace": "uses a wheelchair",
+      "reason": "Describe what a person uses, not a limit.",
+      "canAutoApply": false
+    },
+    {
+      "id": "wheelchair-bound-people",
+      "type": "regex",
+      "find": "\\bwheelchair-bound\\s+(people|patients|students|passengers|residents|visitors|users)\\b",
+      "replace": "$1 who use wheelchairs",
+      "reason": "Describe what people use, not a limit.",
+      "caseSensitive": false,
+      "canAutoApply": false
+    },
+    {
+      "id": "confined-wheelchair",
+      "type": "phrase",
+      "find": "is confined to a wheelchair",
+      "replace": "uses a wheelchair",
+      "reason": "Describe what a person uses, not a limit.",
+      "canAutoApply": false
+    },
+    {
+      "id": "disability-phrases",
+      "type": "words",
+      "reason": "This phrase can hurt people with a disability.",
+      "canAutoApply": false,
+      "words": {
+        "suffers from autism": "is autistic", "lame excuse": "weak excuse"
+      }
+    },
+    {
+      "id": "the-disabled",
+      "type": "phrase",
+      "find": "the disabled",
+      "replace": "disabled people",
+      "reason": "This phrase can hurt people with a disability.",
+      "canAutoApply": false,
+      "before": "\\b(?:help|helps|for|of|support|supports|against|to|with|by|among|employ|hire)\\s+$",
+      "after": "^\\s*(?:$|[.,;!?)]|(?:who|are|have|and the elderly)\\b)"
+    },
+    {
+      "id": "tone-deaf",
+      "type": "phrase",
+      "find": "tone-deaf",
+      "replace": "tactless",
+      "reason": "“Tone-deaf” uses a condition as an insult.",
+      "alternatives": ["insensitive"],
+      "after": "^\\s+(?:comments?|responses?|remarks?|messages?|statements?|ads?|adverts?|tweets?|posts?|campaigns?|repl(?:y|ies)|jokes?|marketing|approach|speech)\\b",
+      "canAutoApply": false
+    },
+    {
+      "id": "loaded-words",
+      "type": "words",
+      "reason": "A neutral word without a loaded history.",
+      "canAutoApply": false,
+      "words": {
+        "whitelist": "allowlist", "whitelists": "allowlists", "whitelisted": "allowlisted",
+        "blacklists": "blocklists", "blacklisted": "blocklisted", "illegal immigrants": "undocumented immigrants",
+        "illegal immigrant": "undocumented immigrant"
+      }
+    },
+    {
+      "id": "blacklist",
+      "type": "phrase",
+      "find": "blacklist",
+      "replace": "blocklist",
+      "reason": "A neutral word without a loaded history.",
+      "canAutoApply": false,
+      "before": "^(?![\\s\\S]*\\bhollywood\\s+$)"
+    },
+    {
+      "id": "master-slave",
+      "type": "phrase",
+      "find": "master/slave",
+      "replace": "primary/replica",
+      "reason": "A neutral word without a loaded history.",
+      "canAutoApply": false
+    },
+    {
+      "id": "grandfathered",
+      "type": "phrase",
+      "find": "grandfathered",
+      "replace": "exempted",
+      "reason": "A neutral word without a loaded history.",
+      "canAutoApply": false,
+      "after": "^(?!\\s+in(?:to)?\\b)"
+    }
   ]
 }

@@ -45,14 +45,6 @@ public enum UpdateTiming {
     public static func canInstallNow(busy: Bool, secondsSinceInput: TimeInterval, lowPowerMode: Bool = false) -> Bool {
         !busy && !lowPowerMode && secondsSinceInput >= quietSeconds
     }
-
-    /// Exponential backoff interval (in seconds) after consecutive update feed check failures.
-    /// Starts at 1 hour, doubles per failure, and caps at 24 hours.
-    public static func failureBackoffSeconds(failures: Int) -> TimeInterval {
-        guard failures > 0 else { return 0 }
-        let clamped = min(failures - 1, 5)
-        return min(86_400, 3_600 * pow(2.0, Double(clamped)))
-    }
 }
 
 /// The green update badge on the correction popups (design_code.md §8.10 "Popup badge"): a pill from the day a
@@ -124,7 +116,6 @@ public enum UpdateText {
     public static let checkNow = String(localized: "Check for updates…")
     public static let automaticChecks = String(localized: "Check for updates automatically")
     public static let automaticInstall = String(localized: "Install updates automatically")
-    public static let privacyTitle = String(localized: "Updates")
 
     public static func available(_ version: String) -> String { String(localized: "Update available · \(version)") }
 
@@ -145,22 +136,4 @@ public enum UpdateText {
     }
     public static let bannerButton = String(localized: "Install…")
     public static let badgeHint = String(localized: "Opens the update window")
-
-    /// "Checked today at 14:05", "Checked 12 Nov"; nil before the first check.
-    public static func lastChecked(_ date: Date?, now: Date = Date(), calendar: Calendar = .current,
-                                   locale: Locale = .current) -> String? {
-        guard let date else { return nil }
-        let f = DateFormatter()
-        f.calendar = calendar
-        f.timeZone = calendar.timeZone
-        f.locale = locale
-        if calendar.isDate(date, inSameDayAs: now) {
-            f.dateStyle = .none
-            f.timeStyle = .short
-            return String(localized: "Checked today at \(f.string(from: date))")
-        }
-        f.dateStyle = .medium
-        f.timeStyle = .none
-        return String(localized: "Checked \(f.string(from: date))")
-    }
 }

@@ -80,6 +80,29 @@ struct SkillsStoreTests {
         #expect(afterRelaunch.skills.first?.isModified == false)
     }
 
+    /// A rule turned off before it was merged stays off; one that a file edited by the user still has keeps its ID.
+    @Test func aMergedRuleStaysMuted() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = SkillsStore(directory: folder)
+        var muted = SuppressionStore()
+        for id in ["grammar-essentials/we-was", "grammar-essentials/alot", "email-tone/hope", "common-spelling/recieve"] {
+            muted.muteRule(id)
+        }
+        muted.renameMutedRules(store.renamedRules)
+        #expect(muted.mutedRules == ["grammar-essentials/plural-subject", "common-spelling/alot", "email-tone/hope",
+                                     "common-spelling/recieve"])
+
+        try Data("""
+        {"schemaVersion":1,"id":"grammar-essentials","name":"Mine","category":"grammar","rules":[
+          {"id":"alot","type":"phrase","find":"alot","replace":"a lot","reason":"R."}
+        ]}
+        """.utf8).write(to: folder.appendingPathComponent("grammar-essentials.skill.json"))
+        store.reload()
+        #expect(store.renamedRules["grammar-essentials/alot"] == nil)
+        #expect(store.renamedRules["grammar-essentials/we-was"] == nil)
+    }
+
     @Test func oneBadFileDoesNotBlockValidSkills() throws {
         let folder = temporaryFolder()
         defer { try? FileManager.default.removeItem(at: folder) }

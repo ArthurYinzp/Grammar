@@ -29,7 +29,7 @@ struct IslandReview: Equatable {
 
 /// What the island shows: checking (§5.2), review (§5.6), done (§5.7) or a message (§5.8).
 enum IslandContent: Equatable {
-    case checking(model: String, local: Bool = true)
+    case checking(model: String)
     case review(IslandReview)
     case done(title: String, detail: String?)
     case message(kind: MessageKind, title: String, detail: String?, symbol: String?, actionTitle: String?)
@@ -130,11 +130,11 @@ struct IslandView: View {
     @ViewBuilder private var mainRow: some View {
         HStack(spacing: 10) {
             switch content {
-            case .checking(let model, let local):
+            case .checking(let model):
                 WaveBars()
                 Text("Checking").font(DS.Font.islandStrong).foregroundStyle(DS.hudText)
                 Spacer(minLength: 10)
-                Text(local ? String(localized: "\(model) · on this Mac") : model)
+                Text(model)
                     .font(DS.Font.link).foregroundStyle(DS.hudSecondary).lineLimit(1)
             case .review(let r):
                 reviewRow(r)
@@ -480,8 +480,8 @@ final class IslandPanel {
     var windowNumber: Int { panel.windowNumber }
     var frame: CGRect { panel.frame }
 
-    func showChecking(model name: String, local: Bool = true, field: CGRect?) {
-        present(.checking(model: name, local: local), field: field)
+    func showChecking(model name: String, field: CGRect?) {
+        present(.checking(model: name), field: field)
     }
 
     /// Shows the current fix. `makeKey` makes the island take ⏎ ⇧⏎ ⇥ ← → Esc (§5.6 Focus).

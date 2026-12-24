@@ -9,10 +9,8 @@ struct CheckBackend {
     let key: String
     /// Requests in flight at once; nil keeps the pipeline's one (cloud: rate limits).
     let lanes: Int?
-    /// The provider when the text leaves the Mac (the card shows a cloud instead of the lock).
+    /// The provider when a cloud model does the base check; nil for Apple's model.
     let cloudProvider: CloudProvider?
-    /// True when the active backend runs on this Mac (Apple Intelligence).
-    var isLocal: Bool { cloudProvider == nil }
 }
 
 /// The models on hand: Apple's built-in one (availability, prewarm) and DeepSeek (API key, balance, test). The only
@@ -26,8 +24,10 @@ final class ModelController {
 
     private let settings: AppSettings
 
-    /// Apple's built-in model on this Mac, refreshed by `watchApple` and before each check.
-    private(set) var apple = AppleIntelligence.current()
+    /// Apple's built-in model on this Mac, refreshed by `watchApple`, `appActivated` and before each hotkey check.
+    private(set) var apple: AppleModelAvailability
+    private let availability: @MainActor () -> AppleModelAvailability
+    private var appleAskedAt = Date.distantPast
     /// The keys while the app runs: read from the Keychain once at launch, then kept in step by save and remove, so
     /// nothing on the typing path queries the Keychain.
     private var keys: [CloudProvider: String] = [:]
@@ -45,8 +45,10 @@ final class ModelController {
     /// The Apple prompt already prewarmed, so focus changes don't create a new warm-up session each time.
     private var prewarmedPrompt: PromptChoice?
 
-    init(settings: AppSettings) {
+    init(settings: AppSettings, availability: @escaping @MainActor () -> AppleModelAvailability = AppleIntelligence.current) {
         self.settings = settings
+        self.availability = availability
+        apple = availability()
     }
 
     deinit {
@@ -95,14 +97,13 @@ final class ModelController {
     /// Which DeepSeek model and key `onDemandClient` uses: a cache made for another one is stale.
     var onDemandIdentity: String { "deepseek:" + settings.dualModel.id + "\n" + (keys[.deepSeek] ?? "") }
 
-    /// Canonical display & privacy metadata for the active backend and cloud reviewer.
+    /// Canonical display metadata for the active backend and cloud reviewer.
     struct DisplayInfo: Equatable {
         let providerID: String
         let activeName: String
         let remoteProviderName: String
         let onDemandProviderName: String
         let remoteModelName: String
-        let isLocal: Bool
     }
 
     var displayInfo: DisplayInfo {
@@ -111,14 +112,13 @@ final class ModelController {
             activeName: activeName,
             remoteProviderName: remoteProviderName,
             onDemandProviderName: onDemandProviderName,
-            remoteModelName: remoteModelName,
-            isLocal: usingApple
+            remoteModelName: remoteModelName
         )
     }
 
     /// Provider and model shown on remote review cards and document jobs.
     var remoteProviderName: String { CloudProvider.deepSeek.name }
-    /// The same provider inside a sentence ("Sent to …", "Asking …"), for work the user starts by hand.
+    /// The same provider inside a sentence ("Asking …"), for work the user starts by hand.
     var onDemandProviderName: String { CloudProvider.deepSeek.name }
     var remoteModelName: String { settings.dualModel.name }
 
@@ -167,7 +167,7 @@ final class ModelController {
 
     /// Asks the system again (Apple Intelligence turned on or off, the model finished preparing).
     func refreshApple() {
-        let now = AppleIntelligence.current()
+        let now = availability()
         if now != apple {
             Log.write("apple model: \(apple.rawValue) → \(now.rawValue)")
             apple = now
@@ -179,6 +179,14 @@ final class ModelController {
             }
         }
         updateAppleTimer(for: now)
+    }
+
+    /// Another app came to the front. Turning Apple Intelligence on or off happens in System Settings, so the automatic
+    /// check learns of it as soon as the user is back; at most once a second, for quick app switching.
+    func appActivated(now: Date = Date()) {
+        guard abs(now.timeIntervalSince(appleAskedAt)) >= 1 else { return }
+        appleAskedAt = now
+        refreshApple()
     }
 
     /// Warms Apple's on-device model once for the current system prompt, so the first pause after focus doesn't

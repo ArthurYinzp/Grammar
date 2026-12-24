@@ -28,7 +28,7 @@ extension ReviewController {
         liveChecks.startEarlyTranslation(of: s)
     }
 
-    /// Writing, model, or privacy settings changed while a review may be open: stop stale early-cloud work,
+    /// Writing or model settings changed while a review may be open: stop stale early-cloud work,
     /// end the session if its underlying pipeline/backend is no longer active (e.g. online checks turned off or
     /// cloud model changed), or trigger a fresh live pass with updated options.
     func settingsChanged() {

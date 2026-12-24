@@ -240,7 +240,7 @@ private struct PreviewScene: View {
                               reason: reasons ? fix.reason : nil,
                               dots: style == .card ? [.pending, .current, .pending] : [],
                               position: 2, pending: 3, applyAll: 3,
-                              footer: style == .card ? String(localized: "On this Mac · Apple Intelligence") : "")
+                              footer: style == .card ? AppleModel.displayName : "")
         switch style {
         case .card:
             GlassCard(state: state)

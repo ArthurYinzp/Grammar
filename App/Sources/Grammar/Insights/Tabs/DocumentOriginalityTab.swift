@@ -4,12 +4,12 @@ import SwiftUI
 
 extension DocumentPanelView {
     @ViewBuilder var originality: some View {
-        let longEnough = AIRateScale.isLongEnough(model.text)
+        let longEnough = AIRateScale.canRate(model.text)
         HStack(spacing: 8) {
-            Button { model.actions.run(.aiRate) } label: { DSLabel("Check AI rate", systemImage: "cloud") }
+            Button { model.actions.run(.aiRate) } label: { DSLabel("Check AI rate") }
                 .buttonStyle(.dsPrimary)
                 .disabled(!longEnough)
-            Button { model.actions.run(.originality) } label: { DSLabel("Check similarity", systemImage: "cloud") }
+            Button { model.actions.run(.originality) } label: { DSLabel("Check similarity") }
                 .buttonStyle(.dsSecondary)
         }
         .disabled(!model.hasDeepSeek || model.busy.contains(.aiRate) || model.busy.contains(.originality))
@@ -19,7 +19,7 @@ extension DocumentPanelView {
             ForEach(a.scores.indices, id: \.self) { i in scoreRow(a.scores[i]) }
             ForEach(a.items.indices, id: \.self) { item(a.items[$0]) }
         } else if model.hasDeepSeek, !longEnough {
-            StatusLine(kind: .empty, text: AIRateScale.tooShort)
+            StatusLine(kind: .empty, text: AIRateScale.nothingToRate)
         }
 
         let allRisky = model.aiRiskSentences

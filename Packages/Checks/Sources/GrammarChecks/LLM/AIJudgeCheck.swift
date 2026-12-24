@@ -1,7 +1,8 @@
 import Foundation
 import GrammarCore
 
-/// The AI rate: the local signals (`AIStyleSignals`) and DeepSeek as a judge, blended. DeepSeek's API returns log
+/// The AI rate: mostly the local model's (`AIStyleSignals`), moved a little by DeepSeek as a judge (`AIRateScale.blend`),
+/// which also names the sentences and rewrites them. DeepSeek's API returns log
 /// probabilities only for the tokens it writes, never for the user's text, so perplexity-style scores (as in
 /// Binoculars) can't be computed through it: the judge reads the text and the local signal summary instead. The
 /// result is a style-based estimate, not proof, and the panel says so. The judge also proposes a plainer rewrite of
@@ -48,9 +49,9 @@ public struct AIJudgeCheck: DocumentLLMCheck {
             + "without exact quotes in \"sentences\" is ignored."
     }
 
-    /// A text too short for a rate isn't sent: the answer couldn't be used.
+    /// Without a sentence there is nothing to rate, so nothing is sent.
     public func run(_ input: CheckInput) async throws -> CheckOutput {
-        guard AIRateScale.isLongEnough(input.text) else { return CheckOutput() }
+        guard AIRateScale.canRate(input.text) else { return CheckOutput() }
         return try await ask(input, maxTokens: min(8192, input.text.utf16.count + 1500),
                              outputLimit: input.text.utf16.count * 4 + 8000)
     }
@@ -69,46 +70,6 @@ public struct AIJudgeCheck: DocumentLLMCheck {
             .map { "\($0.title) \(local.kindScores[$0] ?? 0)" }
         let parts = kinds + local.reasons
         return parts.isEmpty ? String(localized: "No strong local AI patterns detected.") : parts.joined(separator: " · ")
-    }
-
-    /// How much the judge counts against the local signals: 0.5 at no confidence, 0.8 at full.
-    public static func blend(local: Int, judge: Int, confidence: Double) -> Int {
-        let w = 0.5 + 0.3 * min(1, max(0, confidence))
-        return Int(min(100, max(0, w * Double(judge) + (1 - w) * Double(local))).rounded())
-    }
-
-    /// Calibrated blend of local stylometric signals and an LLM judge's score:
-    /// - Protects clean human writing when local signals are silent and judge confidence is modest (anti-hallucination);
-    /// - Shrinks borderline scores on very short passages (< 60 words) unless explicit chatbot residue is present;
-    /// - Accounts for legitimate academic register when `domain == .academic`;
-    /// - Never reaches “strong” on the judge's word alone (`AIRateScale.capped`);
-    /// - Enforces a high floor when unmistakable chatbot leftovers (`placeholder`, `chatbot-residue`, `cutoff-disclaimer`) appear.
-    public static func calibratedBlend(local: AIStyleSignals.Report, judge: Int, confidence: Double,
-                                       domain: WritingDomain? = nil) -> Int {
-        let c = min(1, max(0, confidence))
-        let clampedJudge = min(100, max(0, judge))
-        let hasResidue = local.kinds.contains(.residue)
-
-        var score: Double
-        if !hasResidue, local.score < 12, local.kinds.isEmpty, clampedJudge >= 45, c < 0.85 {
-            // No local fingerprints across all 4 families: dampen an unsupported LLM judge spike.
-            let w = 0.28 + 0.22 * c
-            score = w * Double(clampedJudge) + (1 - w) * Double(local.score)
-        } else {
-            let w = 0.5 + 0.3 * c
-            score = w * Double(clampedJudge) + (1 - w) * Double(local.score)
-        }
-
-        if !hasResidue, local.words > 0, local.words < 60, c < 0.9 {
-            score *= 0.65 + 0.35 * (Double(local.words) / 60.0)
-        }
-        if domain == .academic, !hasResidue, local.kinds.isSubset(of: [.rhetorical]), clampedJudge < 85 {
-            score = max(0, score - 10.0)
-        }
-        if hasResidue {
-            score = max(score, Double(max(local.score, 65)))
-        }
-        return AIRateScale.capped(Int(min(100, max(0, score)).rounded()), local: local)
     }
 
     /// Resolves per-sentence AI risk directly from the LLM judge's explicit risk score (or inferred from the
@@ -138,8 +99,8 @@ public struct AIJudgeCheck: DocumentLLMCheck {
             ($0["quote"] as? String).map { QuoteLocator.uniqueRange(of: $0, in: ns) != nil } ?? false
         }
         let confidence = min(1, max(0, LLMJSON.number(json["confidence"]) ?? 0.5))
-        let judgeScore = AIRateScale.supported(Int(min(100, max(0, claimed)).rounded()), quoted: quoted, local: local)
-        let score = Self.calibratedBlend(local: local, judge: judgeScore, confidence: confidence, domain: domain)
+        let judgeScore = Int(min(100, max(0, claimed)).rounded())
+        let score = AIRateScale.blend(local: local, judge: judgeScore, quoted: quoted)
         var highlights: [Insight.Highlight] = []
         var findings: [Finding] = []
         let protected = input.protected

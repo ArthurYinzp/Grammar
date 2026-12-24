@@ -13,10 +13,8 @@ struct CardState: Equatable {
     var pending: Int
     /// How many fixes "Apply all" writes; nil when the main button applies the current one (`FixList.applyAllCount`).
     var applyAll: Int?
-    /// "On this Mac · Apple Intelligence · 0.8 s", or "DeepSeek · DeepSeek Flash · 0.8 s" in cloud mode.
+    /// What found the fix: "Apple Intelligence", "DeepSeek · DeepSeek Flash" or "Rules", and the AI rate.
     var footer: String
-    /// A cloud model checked the text: the footer shows a cloud instead of the lock.
-    var cloud = false
     /// A newer Grammar waits (§8.10 "Popup badge"): the green pill, and from day 7 the banner.
     var update: UpdateNudge.Badge?
     /// True when the current fix carries a `ruleID` that can be muted globally.

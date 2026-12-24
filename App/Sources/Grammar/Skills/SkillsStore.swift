@@ -16,7 +16,8 @@ final class SkillsStore: ObservableObject {
         let isModified: Bool
 
         var id: String { definition.document.id }
-        var ruleCount: Int { definition.document.rules.filter(\.enabled).count }
+        /// Every word of a plain word list counts, as each can be turned off alone.
+        var ruleCount: Int { definition.ruleIDs.count }
     }
 
     let directory: URL
@@ -68,6 +69,14 @@ final class SkillsStore: ObservableObject {
         skills.compactMap { item in
             let d = item.definition.document
             return settings.isSkillOn(d.id, default: d.enabled) ? item.definition.check : nil
+        }
+    }
+
+    /// Rules that took over an earlier one, by its ID. An ID a loaded rule still has (a file the user edited) stays.
+    var renamedRules: [String: String] {
+        let current = skills.reduce(into: Set<String>()) { $0.formUnion($1.definition.ruleIDs) }
+        return skills.reduce(into: [:]) { all, item in
+            for (old, new) in item.definition.formerRuleIDs where !current.contains(old) { all[old] = new }
         }
     }
 

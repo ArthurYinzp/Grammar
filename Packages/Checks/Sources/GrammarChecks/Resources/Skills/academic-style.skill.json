@@ -9,33 +9,244 @@
   "priority": 9,
   "enabled": true,
   "rules": [
-    {"id":"find-out-about","type":"phrase","find":"find out about","replace":"learn about","reason":"“Learn about” is less conversational.","alternatives":["investigate"],"before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","canAutoApply":false},
-    {"id":"find-out","type":"phrase","find":"find out","replace":"determine","reason":"Use a more precise academic verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s+(?!about\\b)\\p{L}","canAutoApply":false},
-    {"id":"look-at","type":"phrase","find":"look at","replace":"examine","reason":"Use a precise analytical verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","canAutoApply":false},
-    {"id":"look-into","type":"phrase","find":"look into","replace":"investigate","reason":"Use a precise analytical verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s+(?!(?:the|his|her|my|your|their|a|each)?\\s*(?:other|eyes?|mirror|camera|lens|future|distance|room|window|box|sky)\\b)","canAutoApply":false},
-    {"id":"show-up","type":"phrase","find":"show up","replace":"appear","reason":"Use the more formal synonym.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s*(?:$|[.;]|in\\s+(?:the|later|early|our|this|these|all|some)\\b|as\\b)","canAutoApply":false},
-    {"id":"come-up-with","type":"phrase","find":"come up with","replace":"develop","reason":"Use a precise academic verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","canAutoApply":false},
-    {"id":"go-up","type":"phrase","find":"go up","replace":"increase","reason":"Use the precise verb for a change in value.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s*(?:$|[.;]|by\\b|when\\b|if\\b|because\\b|over time\\b|each year\\b|every year\\b|in (?:price|value|cost|number)\\b)","canAutoApply":false},
-    {"id":"go-down","type":"phrase","find":"go down","replace":"decrease","reason":"Use the precise verb for a change in value.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s*(?:$|[.;]|by\\b|when\\b|if\\b|because\\b|over time\\b|each year\\b|every year\\b|in (?:price|value|cost|number)\\b)","canAutoApply":false},
-    {"id":"get-worse","type":"phrase","find":"get worse","replace":"deteriorate","reason":"Use a precise academic verb.","after":"^\\s*(?:$|[.,;]|over\\b|with\\b|when\\b|if\\b|as\\b|because\\b|and\\b|at\\b)","canAutoApply":false},
-    {"id":"get-better","type":"phrase","find":"get better","replace":"improve","reason":"Use a precise academic verb.","after":"^\\s*(?:$|[.,;]|over\\b|with\\b|when\\b|if\\b|as\\b|because\\b|and\\b|at\\b)","canAutoApply":false},
-    {"id":"make-sure","type":"phrase","find":"make sure","replace":"ensure","reason":"“Ensure” is more formal and concise.","after":"^\\s+(?!(?:of|to|about|and|or)\\b)\\p{L}","canAutoApply":false},
-    {"id":"a-lot-of","type":"phrase","find":"a lot of","replace":"many","reason":"“Many” is more precise in academic writing.","after":"^\\s+(?:(?:people|children|men|women)|(?!\\p{L}*(?:ss|us|is|ics|news)\\b)\\p{L}{2,}s)(?=\\s*(?:$|[.,;:!?)])|\\s+(?:are|were|have|had|that|which|who|in|of|on|for|to|from|with|and|at|about|but|because|can|will|do|did|may|might|could|would|during|when|by|as|support|show|suggest|wait|need|want|use|say|think|believe|find|make|take|get|work|live|agree|help|go)\\b)","alternatives":["numerous"],"canAutoApply":false},
-    {"id":"a-lot-of-mass","type":"phrase","find":"a lot of","replace":"a great deal of","reason":"“A great deal of” is less conversational with an uncountable noun.","after":"^\\s+(?:money|time|information|research|evidence|work|effort|energy|attention|data|knowledge|space|water|pressure|support|experience|progress|damage|interest|confusion|criticism|debate)\\b(?!['’\\-])","alternatives":["considerable"],"canAutoApply":false},
-    {"id":"lots-of","type":"phrase","find":"lots of","replace":"many","reason":"“Many” is more precise in academic writing.","before":"^(?![\\s\\S]*\\b(?:two|three|four|several|the|these)\\s+$)","after":"^\\s+(?:(?:people|children|men|women)|(?!\\p{L}*(?:ss|us|is|ics|news)\\b)\\p{L}{2,}s)(?=\\s*(?:$|[.,;:!?)])|\\s+(?:are|were|have|had|that|which|who|in|of|on|for|to|from|with|and|at|about|but|because|can|will|do|did|may|might|could|would|during|when|by|as|support|show|suggest|wait|need|want|use|say|think|believe|find|make|take|get|work|live|agree|help|go)\\b)","alternatives":["numerous"],"canAutoApply":false},
-    {"id":"a-bit","type":"phrase","find":"a bit","replace":"slightly","reason":"Use a more precise degree adverb.","before":"^(?![\\s\\S]*\\b(?:quite|just|every|not|only)\\s+$)","after":"^\\s+(?:more|less|higher|lower|larger|smaller|better|worse|different|longer|shorter|greater|faster|slower|earlier|later|older|younger)\\b","canAutoApply":false},
-    {"id":"pretty-important","type":"phrase","find":"pretty important","replace":"important","reason":"Remove the informal intensifier.","canAutoApply":false},
-    {"id":"pretty-clear","type":"phrase","find":"pretty clear","replace":"clear","reason":"Remove the informal intensifier.","canAutoApply":false},
-    {"id":"get-rid-of","type":"phrase","find":"get rid of","replace":"eliminate","reason":"Use a more formal academic verb.","alternatives":["remove"],"canAutoApply":false},
-    {"id":"put-off","type":"phrase","find":"put off","replace":"postpone","reason":"Use the formal verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s+(?:(?:the|their|its|our|a|any|this|that)\\s+)?(?:decisions?|meetings?|vote|elections?|implementation|deadline|launch|start|work|treatment|surgery|project|reform|making|doing|starting|seeking)\\b","canAutoApply":false},
-    {"id":"point-out-that","type":"phrase","find":"point out that","replace":"note that","reason":"“Note that” is less conversational.","alternatives":["argue that"],"before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","canAutoApply":false},
-    {"id":"point-out","type":"phrase","find":"point out","replace":"identify","reason":"Use a precise academic verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s+(?:a|an|several|some|two|three|many|these)\\b","canAutoApply":false},
-    {"id":"talk-about","type":"phrase","find":"talk about","replace":"discuss","reason":"Use the academic verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","canAutoApply":false},
-    {"id":"bring-up","type":"phrase","find":"bring up","replace":"raise","reason":"Use the academic verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s+(?:(?:the|a|an|this|these|some|several|other|another|new|any|important|serious|similar)\\s+){0,2}(?:issues?|questions?|concerns?|points?|problems?|topics?|challenges?|matters?|difficult(?:y|ies)|possibility|risks?)\\b","canAutoApply":false},
-    {"id":"go-against","type":"phrase","find":"go against","replace":"contradict","reason":"Use a precise academic verb.","after":"^\\s+(?:(?:the|this|these|previous|earlier|existing|current|most|many|his|her|their|my|our)\\s+){0,2}(?:findings?|evidence|theor(?:y|ies)|results?|hypothes[ie]s|claims?|arguments?|views?|assumptions?|literature|studies)\\b","canAutoApply":false},
-    {"id":"goes-against","type":"phrase","find":"goes against","replace":"contradicts","reason":"Use a precise academic verb.","after":"^\\s+(?:(?:the|this|these|previous|earlier|existing|current|most|many|his|her|their|my|our)\\s+){0,2}(?:findings?|evidence|theor(?:y|ies)|results?|hypothes[ie]s|claims?|arguments?|views?|assumptions?|literature|studies)\\b","canAutoApply":false},
-    {"id":"carry-out","type":"phrase","find":"carry out","replace":"conduct","reason":"Use the standard academic collocation.","alternatives":["perform"],"after":"^\\s+(?:(?:the|a|an|this|these|our|their|further|more|new|online|small|large)\\s+){0,2}(?:research|stud(?:y|ies)|experiments?|surveys?|interviews?|analys[ie]s|investigations?|trials?|reviews?|tests?|assessments?|evaluations?)\\b","canAutoApply":false},
-    {"id":"set-up","type":"phrase","find":"set up","replace":"establish","reason":"Use a more formal academic verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s+(?:a|an|the)\\s+(?:\\p{L}+\\s+)?(?:committees?|organi[sz]ation|company|companies|fund|centre|center|system|programme|program|scheme|service|charity|network|institute|commission|team|group|body)\\b","canAutoApply":false},
-    {"id":"deal-with","type":"phrase","find":"deal with","replace":"address","reason":"Use the more precise academic verb.","before":"\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$","after":"^\\s+(?:(?:the|this|that|these|those|such|a|an|any|several|many|their|all|serious|complex)\\s+){0,2}(?:issues?|questions?|concerns?|points?|problems?|topics?|challenges?|matters?|difficult(?:y|ies)|possibility|risks?)\\b","canAutoApply":false}
+    {
+      "id": "find-out-about",
+      "type": "phrase",
+      "find": "find out about",
+      "replace": "learn about",
+      "reason": "“Learn about” is less conversational.",
+      "alternatives": ["investigate"],
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "canAutoApply": false
+    },
+    {
+      "id": "find-out",
+      "type": "phrase",
+      "find": "find out",
+      "replace": "determine",
+      "reason": "Use a more precise academic verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "after": "^\\s+(?:how|why|what|who|whom|where|when|which|whether|if|the|more)\\b(?!\\s+(?:stands?|is\\b))",
+      "canAutoApply": false
+    },
+    {
+      "id": "look-at",
+      "type": "phrase",
+      "find": "look at",
+      "replace": "examine",
+      "reason": "Use a precise analytical verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "canAutoApply": false
+    },
+    {
+      "id": "look-into",
+      "type": "phrase",
+      "find": "look into",
+      "replace": "investigate",
+      "reason": "Use a precise analytical verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "after": "^\\s+(?!(?:the|his|her|my|your|their|a|each)?\\s*(?:other|eyes?|mirror|camera|lens|future|distance|room|window|box|sky)\\b)",
+      "canAutoApply": false
+    },
+    {
+      "id": "show-up",
+      "type": "phrase",
+      "find": "show up",
+      "replace": "appear",
+      "reason": "Use the more formal synonym.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "after": "^\\s*(?:$|[.;]|in\\s+(?:the|later|early|our|this|these|all|some)\\b|as\\b)",
+      "canAutoApply": false
+    },
+    {
+      "id": "come-up-with",
+      "type": "phrase",
+      "find": "come up with",
+      "replace": "develop",
+      "reason": "Use a precise academic verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "canAutoApply": false
+    },
+    {
+      "id": "go-up-down",
+      "type": "words",
+      "reason": "Use the precise verb for a change in value.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "after": "^\\s*(?:$|[.;]|by\\b|when\\b|if\\b|because\\b|over time\\b|each year\\b|every year\\b|in (?:price|value|cost|number)\\b)",
+      "canAutoApply": false,
+      "formerIDs": ["go-up", "go-down"],
+      "words": {
+        "go up": "increase", "go down": "decrease"
+      }
+    },
+    {
+      "id": "get-better-worse",
+      "type": "words",
+      "reason": "Use a precise academic verb.",
+      "after": "^\\s*(?:$|[.,;]|over\\b|with\\b|when\\b|if\\b|as\\b|because\\b|and\\b|at\\b)",
+      "canAutoApply": false,
+      "formerIDs": ["get-worse", "get-better"],
+      "words": {
+        "get worse": "deteriorate", "get better": "improve"
+      }
+    },
+    {
+      "id": "make-sure",
+      "type": "phrase",
+      "find": "make sure",
+      "replace": "ensure",
+      "reason": "“Ensure” is more formal and concise.",
+      "after": "^\\s+(?!(?:of|to|about|and|or)\\b)\\p{L}",
+      "canAutoApply": false
+    },
+    {
+      "id": "a-lot-of",
+      "type": "phrase",
+      "find": "a lot of",
+      "replace": "many",
+      "reason": "“Many” is more precise in academic writing.",
+      "after": "^\\s+(?:(?:people|children|men|women)|(?!\\p{L}*(?:ss|us|is|ics|news)\\b)\\p{L}{2,}s)(?=\\s*(?:$|[.,;:!?)])|\\s+(?:are|were|have|had|that|which|who|in|of|on|for|to|from|with|and|at|about|but|because|can|will|do|did|may|might|could|would|during|when|by|as|support|show|suggest|wait|need|want|use|say|think|believe|find|make|take|get|work|live|agree|help|go)\\b)",
+      "alternatives": ["numerous"],
+      "canAutoApply": false
+    },
+    {
+      "id": "a-lot-of-mass",
+      "type": "phrase",
+      "find": "a lot of",
+      "replace": "a great deal of",
+      "reason": "“A great deal of” is less conversational with an uncountable noun.",
+      "after": "^\\s+(?:money|time|information|research|evidence|work|effort|energy|attention|data|knowledge|space|water|pressure|support|experience|progress|damage|interest|confusion|criticism|debate)\\b(?!['’\\-])",
+      "alternatives": ["considerable"],
+      "canAutoApply": false
+    },
+    {
+      "id": "lots-of",
+      "type": "phrase",
+      "find": "lots of",
+      "replace": "many",
+      "reason": "“Many” is more precise in academic writing.",
+      "before": "^(?![\\s\\S]*\\b(?:two|three|four|several|the|these)\\s+$)",
+      "after": "^\\s+(?:(?:people|children|men|women)|(?!\\p{L}*(?:ss|us|is|ics|news)\\b)\\p{L}{2,}s)(?=\\s*(?:$|[.,;:!?)])|\\s+(?:are|were|have|had|that|which|who|in|of|on|for|to|from|with|and|at|about|but|because|can|will|do|did|may|might|could|would|during|when|by|as|support|show|suggest|wait|need|want|use|say|think|believe|find|make|take|get|work|live|agree|help|go)\\b)",
+      "alternatives": ["numerous"],
+      "canAutoApply": false
+    },
+    {
+      "id": "a-bit",
+      "type": "phrase",
+      "find": "a bit",
+      "replace": "slightly",
+      "reason": "Use a more precise degree adverb.",
+      "before": "^(?![\\s\\S]*\\b(?:quite|just|every|not|only)\\s+$)",
+      "after": "^\\s+(?:more|less|higher|lower|larger|smaller|better|worse|different|longer|shorter|greater|faster|slower|earlier|later|older|younger)\\b",
+      "canAutoApply": false
+    },
+    {
+      "id": "pretty-intensifier",
+      "type": "words",
+      "reason": "Remove the informal intensifier.",
+      "canAutoApply": false,
+      "words": {
+        "pretty important": "important", "pretty clear": "clear"
+      }
+    },
+    {
+      "id": "get-rid-of",
+      "type": "phrase",
+      "find": "get rid of",
+      "replace": "eliminate",
+      "reason": "Use a more formal academic verb.",
+      "alternatives": ["remove"],
+      "canAutoApply": false
+    },
+    {
+      "id": "put-off",
+      "type": "phrase",
+      "find": "put off",
+      "replace": "postpone",
+      "reason": "Use the formal verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "after": "^\\s+(?:(?:the|their|its|our|a|any|this|that)\\s+)?(?:decisions?|meetings?|vote|elections?|implementation|deadline|launch|start|work|treatment|surgery|project|reform|making|doing|starting|seeking)\\b",
+      "canAutoApply": false
+    },
+    {
+      "id": "point-out-that",
+      "type": "phrase",
+      "find": "point out that",
+      "replace": "note that",
+      "reason": "“Note that” is less conversational.",
+      "alternatives": ["argue that"],
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "canAutoApply": false
+    },
+    {
+      "id": "point-out",
+      "type": "phrase",
+      "find": "point out",
+      "replace": "identify",
+      "reason": "Use a precise academic verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "after": "^\\s+(?:a|an|several|some|two|three|many|these)\\b",
+      "canAutoApply": false
+    },
+    {
+      "id": "talk-about",
+      "type": "phrase",
+      "find": "talk about",
+      "replace": "discuss",
+      "reason": "Use the academic verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "canAutoApply": false
+    },
+    {
+      "id": "bring-up",
+      "type": "phrase",
+      "find": "bring up",
+      "replace": "raise",
+      "reason": "Use the academic verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "after": "^\\s+(?:(?:the|a|an|this|these|some|several|other|another|new|any|important|serious|similar)\\s+){0,2}(?:issues?|questions?|concerns?|points?|problems?|topics?|challenges?|matters?|difficult(?:y|ies)|possibility|risks?)\\b",
+      "canAutoApply": false
+    },
+    {
+      "id": "go-against",
+      "type": "words",
+      "reason": "Use a precise academic verb.",
+      "after": "^\\s+(?:(?:the|this|these|previous|earlier|existing|current|most|many|his|her|their|my|our)\\s+){0,2}(?:findings?|evidence|theor(?:y|ies)|results?|hypothes[ie]s|claims?|arguments?|views?|assumptions?|literature|studies)\\b",
+      "canAutoApply": false,
+      "formerIDs": ["goes-against"],
+      "words": {
+        "go against": "contradict", "goes against": "contradicts"
+      }
+    },
+    {
+      "id": "carry-out",
+      "type": "phrase",
+      "find": "carry out",
+      "replace": "conduct",
+      "reason": "Use the standard academic collocation.",
+      "alternatives": ["perform"],
+      "after": "^\\s+(?:(?:the|a|an|this|these|our|their|further|more|new|online|small|large)\\s+){0,2}(?:research|stud(?:y|ies)|experiments?|surveys?|interviews?|analys[ie]s|investigations?|trials?|reviews?|tests?|assessments?|evaluations?)\\b",
+      "canAutoApply": false
+    },
+    {
+      "id": "set-up",
+      "type": "phrase",
+      "find": "set up",
+      "replace": "establish",
+      "reason": "Use a more formal academic verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "after": "^\\s+(?:a|an|the)\\s+(?:\\p{L}+\\s+)?(?:committees?|organi[sz]ation|company|companies|fund|centre|center|system|programme|program|scheme|service|charity|network|institute|commission|team|group|body)\\b",
+      "canAutoApply": false
+    },
+    {
+      "id": "deal-with",
+      "type": "phrase",
+      "find": "deal with",
+      "replace": "address",
+      "reason": "Use the more precise academic verb.",
+      "before": "\\b(?:to|will|would|can|could|should|must|may|might|cannot|let us|let['’]s|(?:ca|wo|do|did|does|would|could|should)n['’]t|not|we|they|i|you|studies|researchers|authors|papers|scholars|articles|sections?)\\s+(?:also\\s+|then\\s+|further\\s+)?$",
+      "after": "^\\s+(?:(?:the|this|that|these|those|such|a|an|any|several|many|their|all|serious|complex)\\s+){0,2}(?:issues?|questions?|concerns?|points?|problems?|topics?|challenges?|matters?|difficult(?:y|ies)|possibility|risks?)\\b",
+      "canAutoApply": false
+    }
   ]
 }

@@ -20,9 +20,8 @@ public struct FixList: Equatable, Sendable {
     public internal(set) var fixes: [Fix]
     /// Index into `fixes` of the fix the popup or island shows. Always a pending fix; nil when none is left.
     public internal(set) var current: Int?
-    /// Applied and skipped fixes no longer in `fixes`, counted for the done line.
+    /// Applied fixes no longer in `fixes`, counted for the done line.
     var retiredApplied = 0
-    var retiredSkipped = 0
     /// While true, `followParagraphs` parks pending fixes of departed paragraphs and restores them if the
     /// paragraph returns with identical unique text (see `FixList+Paragraphs.swift`).
     public var parksDeparted = false
@@ -69,8 +68,6 @@ public struct FixList: Equatable, Sendable {
     }
     /// Applied in this session, including fixes that later left the list (`textEdited`, `update`).
     public var appliedCount: Int { retiredApplied + fixes.lazy.filter { $0.status == .applied }.count }
-    /// Skipped in this session, including fixes that later left the list.
-    public var skippedCount: Int { retiredSkipped + fixes.lazy.filter { $0.status == .skipped }.count }
     public var isEmpty: Bool { fixes.isEmpty }
     /// No pending fix is left (the session goes to `done`).
     public var isDone: Bool { current == nil }

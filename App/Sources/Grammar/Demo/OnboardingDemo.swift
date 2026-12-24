@@ -23,8 +23,8 @@ enum OnboardingDemo {
         model.askedForAccess = !trusted
         model.hasKey = args.contains("--key")
         model.appleModel = AppleIntelligence.current()
-        model.engine = model.appleModel.isAvailable ? .ready(model: AppleModel.displayName, cloud: false)
-            : model.hasKey ? .ready(model: "DeepSeek", cloud: true)
+        model.engine = model.appleModel.isAvailable ? .ready(model: AppleModel.displayName)
+            : model.hasKey ? .ready(model: "DeepSeek")
             : .unavailable(AppleModel.unavailableMessage(model.appleModel))
         if step == .tryIt {
             let text = OnboardingModel.sample

@@ -212,8 +212,8 @@ import Testing
 
     @Test func shortCodeIsLeftToTheModel() {
         // Under `minCodeChars`: not enough to judge, still checked.
-        #expect(!CodeDetector.looksLikeCode("x = 1;\ny = 2;"))
-        #expect(!CodeDetector.looksLikeCode(""))
+        #expect(!CodeDetector.verdict("x = 1;\ny = 2;").isCode)
+        #expect(!CodeDetector.verdict("").isCode)
     }
 
     @Test func proseWithAFewCodeLinesStaysProse() {
@@ -224,7 +224,7 @@ import Testing
         Scripts/make-app.sh --install
         Let me know if anything breaks on your Mac; I tested it on mine with macOS 15 and it worked fine.
         """
-        #expect(!CodeDetector.looksLikeCode(text))
+        #expect(!CodeDetector.verdict(text).isCode)
     }
 
     @Test func linesInsideAFenceAreCode() {
@@ -278,9 +278,9 @@ import Testing
 
     @Test func unclosedFenceOpensNothing() {
         let text = "```\nhey, the build is broken again on main and nobody knows why\nplease have a look when you can, thanks"
-        #expect(!CodeDetector.looksLikeCode(text))
+        #expect(!CodeDetector.verdict(text).isCode)
         let inline = "```git pull```\nafter that it should work. let me know if it doesn't, i'm around all afternoon"
-        #expect(!CodeDetector.looksLikeCode(inline))
+        #expect(!CodeDetector.verdict(inline).isCode)
     }
 
     @Test func pathologicalInputIsFast() {
@@ -296,7 +296,7 @@ import Testing
     @Test func hugeLineIsJudgedByItsStart() {
         let json = "{\"data\":[" + String(repeating: "{\"id\":\"model\",\"description\":\"A model.\"},", count: 20_000) + "]}"
         let start = Date()
-        #expect(CodeDetector.looksLikeCode(json))
+        #expect(CodeDetector.verdict(json).isCode)
         #expect(Date().timeIntervalSince(start) < 1)
     }
 }

@@ -503,18 +503,15 @@ struct ToastView: View {
 
 // MARK: - Small pieces used across screens
 
-/// "On this Mac · Apple Intelligence · 1.4 s": 11.5 pt `textSecondary` with a 12 pt lock.
-struct PrivacyLine: View {
+/// What answered, as the last line of a card: "DeepSeek · DeepSeek Flash". 11.5 pt `textSecondary`.
+struct ModelLine: View {
     let text: String
-    /// "lock" on this Mac, "cloud" when a cloud model checks the text.
-    var symbol = "lock"
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 10.5, weight: .medium))
-            Text(text).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(DS.Font.caption)
-        .foregroundStyle(DS.textSecondary)
+        Text(text)
+            .font(DS.Font.caption)
+            .foregroundStyle(DS.textSecondary)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -280,8 +280,8 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         let edits = [Edit(range: NSRange(location: 0, length: 7), original: "Grammar", replacement: "Mebook"),
                      Edit(range: NSRange(location: 8, length: 3), original: "teh", replacement: "the")]
         #expect(d.filter(edits, in: "Grammar teh").map(\.original) == ["teh"])
-        #expect(d.protects("zhongpeng's"))
-        #expect(!d.protects("Cardiffian"))
+        #expect(d.filter([Edit(range: NSRange(location: 0, length: 11), original: "zhongpeng's", replacement: "his")], in: "zhongpeng's").isEmpty)
+        #expect(d.filter([Edit(range: NSRange(location: 0, length: 10), original: "Cardiffian", replacement: "Welsh")], in: "Cardiffian").count == 1)
     }
 
     @Test func aDictionaryPhraseIsProtectedAsAWhole() {
@@ -486,7 +486,7 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         for text in [email, paper] {
             let r = AIStyleSignals.analyse(text)
             #expect(!r.kinds.contains(.residue))
-            #expect(AIJudgeCheck.calibratedBlend(local: r, judge: 10, confidence: 0.7) < 30)
+            #expect(AIRateScale.blend(local: r, judge: 10, quoted: true) < 30)
         }
         #expect(!AIJudgeCheck.patternIDs.contains("assistant-courtesy"))
     }
@@ -502,7 +502,7 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
                 await runs.add()
                 let r = (paragraph as NSString).range(of: "teh")
                 // Validated against the dictionary of the run, as the LLM checks do.
-                guard !context.personalDictionary.protects("teh") else { return CheckOutput() }
+                guard !context.personalDictionary.words.contains("teh") else { return CheckOutput() }
                 return CheckOutput(findings: [Finding(edit: Edit(range: r, original: "teh", replacement: "the"),
                                                       category: .spelling, reason: "", check: "counting")])
             }
@@ -546,13 +546,11 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         }
         let out = try await AIJudgeCheck(client: client).run(CheckInput(text: Self.machine))
         let i = try #require(out.insights.first)
-        let local = AIStyleSignals.analyse(Self.machine).score
-        #expect(i.scores[0].value == Double(AIJudgeCheck.blend(local: local, judge: 90, confidence: 1)))
+        let local = AIStyleSignals.analyse(Self.machine)
+        #expect(i.scores[0].value == Double(AIRateScale.blend(local: local, judge: 90, quoted: true)))
         #expect(i.highlights.first?.note == "not-just-but")
         #expect(out.findings.map(\.category) == [.aiStyle])
         #expect(out.findings[0].edit.replacement == "It changes how we work.")
-        #expect(AIJudgeCheck.blend(local: 0, judge: 100, confidence: 0) == 50)
-        #expect(AIJudgeCheck.blend(local: 0, judge: 100, confidence: 1) == 80)
     }
 
     @Test func aJudgeWithoutQuotesOrLocalSignsCannotSayStrong() throws {
@@ -565,8 +563,9 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         #expect(try score(Self.human, ["score": 100, "confidence": 1, "sentences": [["quote": "Never written.", "risk": 99]]]) < 15)
         #expect(try score(Self.nonNative, ["score": 100, "confidence": 1, "sentences": []]) < 15)
         #expect(try score(Self.machine, ["score": 100, "confidence": 1, "sentences": [["quote": "It is not just a tool, but a catalyst for change."]]]) >= 65)
-        // Under 50 words: no rate. Under 150: marked as uncertain.
-        #expect(judge.parse(["score": 90], input: CheckInput(text: "This short note is about the plan for Monday.")).insights.isEmpty)
+        // Every sentence gets a rate; under 150 words it is marked as uncertain.
+        let note = judge.parse(["score": 90], input: CheckInput(text: "This short note is about the plan for Monday."))
+        #expect(note.insights.first?.scores.first?.detail.contains("Low confidence") == true)
         let detail = judge.parse(["score": 10, "human": ["Sam lent me his notes.", "invented"]], input: CheckInput(text: Self.human)).insights[0]
         #expect(detail.scores[0].detail.contains("Low confidence"))
         #expect(detail.items.contains("Reads human: “Sam lent me his notes.”"))
@@ -597,33 +596,35 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
     @Test func fittedModelIsBundledAndCoversEveryMeasurement() throws {
         let model = try #require(AIStyleModel.bundled)
         #expect(Set(model.features.keys) == Set(AIStyleFeatures.names))
-        #expect(model.some < model.strong)
-        // Evenness and dense wording may raise the score; varied sentences and simple wording only lower it.
+        #expect(model.terms.count > 5000)
+        for words in [50, 150, 400] { #expect(model.some.value(words: words) < model.strong.value(words: words)) }
+        // Varied sentences and simple wording lower the score.
         #expect(try #require(model.features["sentenceVariation"]).weight <= 0)
         #expect(try #require(model.features["functionWords"]).weight <= 0)
         let ai = AIStyleSignals.analyse(Self.machine)
-        #expect(ai.features.count == AIStyleFeatures.names.count)
+        #expect(ai.measured?.values.count == AIStyleFeatures.names.count)
         #expect(!ai.reasons.isEmpty)
         #expect(AIStyleSignals.analyse(Self.nonNative).reasons.isEmpty)
     }
 
     @Test func aReasonIsNamedOnceAndLeavesRoomForTheNext() throws {
-        let feature = AIStyleModel.Feature(weight: 1, mean: 0, sd: 1, cap: 100)
+        let feature = AIStyleModel.Feature(weight: 1, mean: 0, sd: 1)
         let model = AIStyleModel(features: Dictionary(uniqueKeysWithValues: AIStyleFeatures.names.map { ($0, feature) }),
-                                 bias: 0, some: 2, strong: 5)
-        // Stock words and common AI words share one wording; commas and pairs come after them.
-        let measured: [String: Double] = ["stockWords": 9, "commonAIWords": 8, "commas": 7, "pairs": 6]
-        let values = AIStyleFeatures.names.map { measured[$0] ?? 0 }
-        #expect(model.reasons(values) == ["many words that chat models favor", "many commas", "many paired words (“X and Y”)"])
+                                 terms: ["pivotal": 900, "testament": 800], bias: 0,
+                                 some: .init(base: 2, slope: 0), strong: .init(base: 5, slope: 0))
+        // The two measurements of variety share one wording; commas come after them.
+        let measured: [String: Double] = ["variety": 3, "singleWords": 2.5, "commas": 2, "pairs": 1]
+        let m = AIStyleFeatures.Measured(tokens: ["pivotal", "testament"], values: AIStyleFeatures.names.map { measured[$0] ?? 0 }, words: 2)
+        #expect(model.reasons(m) == ["words that chat models favor (“pivotal”, “testament”)", "hardly any word is repeated", "many commas"])
     }
 
-    @Test func theJudgeIsNotAskedAboutTextTooShortForARate() async throws {
+    @Test func theJudgeIsNotAskedWhenThereIsNothingToRate() async throws {
         let client = FakeClient { _, _ in #"{"score": 90, "sentences": []}"# }
-        let short = String(repeating: "We met Sam at the station. ", count: 6)
+        let short = "Hello."
         // The code counts as no words of prose, so the answer would be thrown away.
         let mostlyCode = short + "\n`" + String(repeating: "alpha beta gamma ", count: 20) + "`"
         for text in [short, mostlyCode] {
-            #expect(!AIRateScale.isLongEnough(text))
+            #expect(!AIRateScale.canRate(text))
             let out = try await AIJudgeCheck(client: client).run(CheckInput(text: text))
             #expect(out.insights.isEmpty && out.sent == 0)
         }
@@ -647,7 +648,7 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
     func listsAndReferencesArentMeasured(text: String) {
         let r = AIStyleSignals.analyse(text)
         #expect(r.words >= AIRateScale.minWords)
-        #expect(r.features.isEmpty)
+        #expect(r.measured == nil)
         #expect(r.score < AIRateScale.someFrom)
     }
 
@@ -676,28 +677,38 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         Let me know if it still fails on your Mac.
         """
         let codeReport = AIStyleSignals.analyse(withCode)
-        #expect(codeReport.score < 10)
+        #expect(codeReport.score < AIRateScale.someFrom)
         #expect(codeReport.count("ai-vocabulary") == 0)
         #expect(codeReport.count("em-dash") == 0)
     }
 
-    @Test func calibratedBlendGuardsHallucinationsShortTextAcademicAndResidue() {
-        // 1. Clean human writing: local has 0 signals across all families, judge hallucinates 70% at 0.6 confidence.
-        let cleanHuman = AIStyleSignals.analyse(Self.human)
-        let rawBlend = AIJudgeCheck.blend(local: cleanHuman.score, judge: 70, confidence: 0.6)
-        let calibratedClean = AIJudgeCheck.calibratedBlend(local: cleanHuman, judge: 70, confidence: 0.6)
-        #expect(calibratedClean < rawBlend)
-        #expect(calibratedClean < 35)
+    @Test func theBlendFollowsTheLocalModel() {
+        // DeepSeek moves the rate by 20 points at most and can't raise it without a quote.
+        let human = AIStyleSignals.analyse(Self.human)
+        #expect(AIRateScale.blend(local: human, judge: 100, quoted: true) <= human.score + 20)
+        #expect(AIRateScale.blend(local: human, judge: 100, quoted: false) == human.score)
+        let machine = AIStyleSignals.analyse(Self.machine)
+        #expect(AIRateScale.blend(local: machine, judge: 0, quoted: true) < machine.score)
 
-        // 2. Short text (< 60 words) without residue gets dampened compared to raw blend.
-        let short = AIStyleSignals.analyse("This short note explains the schedule change for Tuesday morning at the office.")
-        let calShort = AIJudgeCheck.calibratedBlend(local: short, judge: 75, confidence: 0.6)
-        #expect(calShort < AIJudgeCheck.blend(local: short.score, judge: 75, confidence: 0.6))
-
-        // 3. Explicit chatbot residue enforces a strong floor even if judge under-scores.
+        // Chat leftovers are strong at any length, whatever DeepSeek says.
         let residue = AIStyleSignals.analyse("Great question! As an AI language model, I hope this helps you finish the draft.")
-        let calResidue = AIJudgeCheck.calibratedBlend(local: residue, judge: 20, confidence: 0.7)
-        #expect(calResidue >= 65)
+        #expect(AIRateScale.blend(local: residue, judge: 20, quoted: true) >= AIRateScale.strongFrom)
+    }
+
+    @Test func aShortTextGetsARateButNeverStrong() {
+        let short = "Moreover, it serves as a testament to human ingenuity, highlighting our enduring ability to adapt."
+        #expect(AIRateScale.canRate(short) && AIStyleSignals.analyse(short).measured != nil)
+        #expect(AIRateScale.capped(100, words: 49, residue: false) < AIRateScale.strongFrom)
+        #expect(AIRateScale.capped(100, words: 50, residue: false) == 100)
+        #expect(AIRateScale.capped(100, words: 10, residue: true) == 100)
+        #expect(!AIRateScale.canRate("Hello there"))
+    }
+
+    @Test func howAMarkIsTypedMakesNoDifference() {
+        let typed = AIStyleFeatures.tokens(in: "It's “fine” -- really... Well-known, 3-4 times - yes.")
+        #expect(typed == AIStyleFeatures.tokens(in: "It’s \"fine\" — really… Well‑known, 3–4 times – yes."))
+        #expect(AIStyleFeatures.tokens(in: "We met Sam in Cardiff on 12 May. Sam left.")
+            == ["we", "met", "A", "in", "A", "on", "0", "A", ".", "sam", "left", "."])
     }
 
     @Test func sentenceRiskTiersClusteringAndSafeguards() {

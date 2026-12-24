@@ -80,7 +80,7 @@ private struct DeepSeekSection: View {
                     SettingsRow(leading: {
                         VStack(alignment: .leading, spacing: 1) {
                             Text("Use DeepSeek for checks").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
-                            Text("DeepSeek may keep the text you send")
+                            Text("Checks text online")
                                 .font(DS.Font.caption).foregroundStyle(DS.textSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -119,6 +119,7 @@ private struct DeepSeekSection: View {
             SettingsRow(leading: {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("API key").font(DS.Font.bodyMedium).foregroundStyle(DS.text)
+                    Text("Checks text online").font(DS.Font.caption).foregroundStyle(DS.textSecondary)
                     APIKeyNote(provider: provider, error: keyDraft.error)
                 }
             }, control: {

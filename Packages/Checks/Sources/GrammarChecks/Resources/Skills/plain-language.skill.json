@@ -9,24 +9,103 @@
   "priority": 5,
   "enabled": true,
   "rules": [
-    {"id":"in-order-to","type":"phrase","find":"in order to","replace":"to","reason":"Shorter, same meaning.","before":"^(?![\\s\\S]*\\b(?:put|them|it|these|those|items|sorted|arranged|placed|files|names|cards|steps)\\s+$)","canAutoApply":false},
-    {"id":"due-to-the-fact-that","type":"phrase","find":"due to the fact that","replace":"because","reason":"Shorter, same meaning.","canAutoApply":false},
-    {"id":"owing-to-the-fact-that","type":"phrase","find":"owing to the fact that","replace":"because","reason":"Shorter, same meaning.","canAutoApply":false},
-    {"id":"at-this-point-in-time","type":"phrase","find":"at this point in time","replace":"now","reason":"Shorter, same meaning.","canAutoApply":false},
-    {"id":"at-the-present-time","type":"phrase","find":"at the present time","replace":"now","reason":"Shorter, same meaning.","canAutoApply":false},
-    {"id":"in-the-event-that","type":"phrase","find":"in the event that","replace":"if","reason":"Shorter, same meaning.","after":"^\\s+(?!(?:year|day|week|month|night)\\b)","canAutoApply":false},
-    {"id":"a-large-number-of","type":"phrase","find":"a large number of","replace":"many","reason":"Shorter, same meaning.","after":"^\\s+(?!(?:the|these|those|this|that|my|your|our|their|his|her|its|them|us|it|you|whom|which)\\b)","canAutoApply":false},
-    {"id":"the-majority-of","type":"phrase","find":"the majority of","replace":"most","reason":"Shorter, same meaning.","after":"^\\s+(?!(?:the|these|those|this|that|my|your|our|their|his|her|its|them|us|it|you|whom|which)\\b)(?!\\d|(?-i:\\p{Lu}))","canAutoApply":false},
-    {"id":"in-spite-of-the-fact-that","type":"phrase","find":"in spite of the fact that","replace":"although","reason":"Shorter, same meaning.","canAutoApply":false},
-    {"id":"has-the-ability-to","type":"phrase","find":"has the ability to","replace":"can","reason":"Shorter, same meaning.","canAutoApply":false},
-    {"id":"have-the-ability-to","type":"phrase","find":"have the ability to","replace":"can","reason":"“Can” is shorter.","before":"^(?![\\s\\S]*(?:\\b(?:to|will|would|may|might|must|should|could|can|shall|do|does|did|not|also|still|never)|n['’]t)\\s+$)","canAutoApply":false},
-    {"id":"is-able-to","type":"phrase","find":"is able to","replace":"can","reason":"Shorter, same meaning.","after":"^\\s+\\p{L}","canAutoApply":false},
-    {"id":"with-regard-to","type":"phrase","find":"with regard to","replace":"regarding","reason":"“Regarding” is shorter.","alternatives":["about"],"canAutoApply":false},
-    {"id":"utilize","type":"phrase","find":"utilize","replace":"use","reason":"Plainer word.","canAutoApply":false},
-    {"id":"utilise","type":"phrase","find":"utilise","replace":"use","reason":"Plainer word.","canAutoApply":false},
-    {"id":"utilization","type":"phrase","find":"the utilization of","replace":"the use of","reason":"“Use” is shorter.","canAutoApply":false},
-    {"id":"utilisation","type":"phrase","find":"the utilisation of","replace":"the use of","reason":"“Use” is shorter.","canAutoApply":false},
-    {"id":"prior-to","type":"phrase","find":"prior to","replace":"before","reason":"Plainer word.","canAutoApply":false},
-    {"id":"subsequent-to","type":"phrase","find":"subsequent to","replace":"after","reason":"Plainer word.","canAutoApply":false}
+    {
+      "id": "in-order-to",
+      "type": "phrase",
+      "find": "in order to",
+      "replace": "to",
+      "reason": "Shorter, same meaning.",
+      "before": "^(?![\\s\\S]*\\b(?:put|them|it|these|those|items|sorted|arranged|placed|files|names|cards|steps)\\s+$)",
+      "canAutoApply": false
+    },
+    {
+      "id": "shorter-phrases",
+      "type": "words",
+      "reason": "Shorter, same meaning.",
+      "canAutoApply": false,
+      "words": {
+        "due to the fact that": "because", "owing to the fact that": "because", "at this point in time": "now",
+        "at the present time": "now", "in spite of the fact that": "although", "has the ability to": "can"
+      }
+    },
+    {
+      "id": "in-the-event-that",
+      "type": "phrase",
+      "find": "in the event that",
+      "replace": "if",
+      "reason": "Shorter, same meaning.",
+      "after": "^\\s+(?!(?:year|day|week|month|night)\\b)",
+      "canAutoApply": false
+    },
+    {
+      "id": "a-large-number-of",
+      "type": "phrase",
+      "find": "a large number of",
+      "replace": "many",
+      "reason": "Shorter, same meaning.",
+      "after": "^\\s+(?!(?:the|these|those|this|that|my|your|our|their|his|her|its|them|us|it|you|whom|which)\\b)",
+      "canAutoApply": false
+    },
+    {
+      "id": "the-majority-of",
+      "type": "phrase",
+      "find": "the majority of",
+      "replace": "most",
+      "reason": "Shorter, same meaning.",
+      "after": "^\\s+(?!(?:the|these|those|this|that|my|your|our|their|his|her|its|them|us|it|you|whom|which)\\b)(?!\\d|(?-i:\\p{Lu}))",
+      "canAutoApply": false
+    },
+    {
+      "id": "have-the-ability-to",
+      "type": "phrase",
+      "find": "have the ability to",
+      "replace": "can",
+      "reason": "“Can” is shorter.",
+      "before": "^(?![\\s\\S]*(?:\\b(?:to|will|would|may|might|must|should|could|can|shall|do|does|did|not|also|still|never)|n['’]t)\\s+$)",
+      "canAutoApply": false
+    },
+    {
+      "id": "is-able-to",
+      "type": "phrase",
+      "find": "is able to",
+      "replace": "can",
+      "reason": "Shorter, same meaning.",
+      "after": "^\\s+\\p{L}",
+      "canAutoApply": false
+    },
+    {
+      "id": "with-regard-to",
+      "type": "phrase",
+      "find": "with regard to",
+      "replace": "regarding",
+      "reason": "“Regarding” is shorter.",
+      "alternatives": ["about"],
+      "canAutoApply": false
+    },
+    {
+      "id": "plainer-words",
+      "type": "words",
+      "reason": "Plainer word.",
+      "canAutoApply": false,
+      "words": {
+        "utilize": "use", "utilise": "use", "prior to": "before", "subsequent to": "after"
+      }
+    },
+    {
+      "id": "utilization",
+      "type": "phrase",
+      "find": "the utilization of",
+      "replace": "the use of",
+      "reason": "“Use” is shorter.",
+      "canAutoApply": false
+    },
+    {
+      "id": "utilisation",
+      "type": "phrase",
+      "find": "the utilisation of",
+      "replace": "the use of",
+      "reason": "“Use” is shorter.",
+      "canAutoApply": false
+    }
   ]
 }

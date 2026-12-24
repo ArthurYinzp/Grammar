@@ -9,12 +9,121 @@
   "priority": 13,
   "enabled": true,
   "rules": [
-    {"id":"space-before-punctuation","type":"regex","find":"(?<=[\\p{L}\\p{N})\\\"”’])[ \\t]+([,;:](?=[ \\t]|$|[\\r\\n\\\"”’])|[.!?](?=[ \\t]*(?:$|[\\r\\n\\\"”’])|[ \\t]+\\p{Lu}))","replace":"$1","reason":"Do not put a space before punctuation.","caseSensitive":true,"severity":"error","before":"^(?![\\s\\S]*(?:\\b(?:the|a|use|type|press|character|or|and|with|by)|\\d)$)"},
-    {"id":"space-after-punctuation","type":"regex","find":"(?<=\\p{L}{2})(?<!www\\.\\p{L}{1,40})(?:([,;!?])(?=\\p{L}{2})|(:)(?=\\p{Lu}\\p{Ll}))","replace":"$1$2 ","reason":"Put one space after punctuation.","caseSensitive":true,"before":"^(?![\\s\\S]*(?:[,;:]\\S*|[/\\\\._=<>#@]\\S*)$)","after":"^(?!\\p{L}+[=(_/;,]|important\\b|ps\\b)"},
-    {"id":"space-before-apostrophe","type":"regex","find":"\\b([A-Za-z]+)[ \\t]+(['’](?:s|re|ve|ll|d|m))\\b(?!['’])","replace":"$1$2","reason":"Do not put a space before a contraction ending.","caseSensitive":false,"before":"^[^'‘]*$","after":"^(?=\\s|[.,;!?]|$)"},
-    {"id":"space-after-apostrophe","type":"regex","find":"\\b((?:it|that|he|she|there|what|who|let|don|can|won|isn|didn|doesn|i|you|we|they|wasn|aren|couldn|wouldn|shouldn)['’])[ \\t]+(s|t|re|ve|ll|d|m)\\b","replace":"$1$2","reason":"Keep the contraction ending attached.","caseSensitive":false,"before":"^[^'‘]*$"},
-    {"id":"duplicate-comma","type":"regex","find":"(?<=\\p{L}),[ \\t]*,+(?=\\s|$)","replace":",","reason":"Use one comma.","caseSensitive":true},
-    {"id":"comma-before-close","type":"regex","find":"(?<=[\\p{L}\\p{N}]),[ \\t]*\\)","replace":")","reason":"Remove the unnecessary comma before the closing parenthesis.","caseSensitive":true,"before":"\\([^()\\\"'=]*\\p{L}{2,}\\s[^()\\\"'=]*$"},
-    {"id":"repeated-terminal-mark","type":"regex","find":"(?<=[\\p{L}\\p{N})])([!?])\\1{2,}","replace":"$1","reason":"One terminal punctuation mark is usually enough.","severity":"suggestion","canAutoApply":false}
+    {
+      "id": "space-before-punctuation",
+      "type": "regex",
+      "find": "(?<=[\\p{L}\\p{N})\\\"”’])[ \\t]+((?:[,;](?=[ \\t]|$|[\\r\\n\\\"”’])|:(?=[ \\t]+\\p{L}))|[.!?](?=[ \\t]*(?:$|[\\r\\n\\\"”’])|[ \\t]+\\p{Lu}))",
+      "replace": "$1",
+      "reason": "No space before this punctuation mark.",
+      "caseSensitive": true,
+      "severity": "error",
+      "before": "^(?![\\s\\S]*(?:\\b(?:the|a|use|type|press|character|or|and|with|by)|\\d|(?:://|www)\\S*|\\S\\.\\S+)$)(?![\\s\\S]*[{=<>|_\\\\][^.!?]*$)",
+      "after": "^(?![\\s\\S]*[}{=<>|_\\\\])"
+    },
+    {
+      "id": "space-after-comma",
+      "type": "regex",
+      "find": "(?<=\\p{L}{2}),(?=\\p{Ll}{2})",
+      "replace": ", ",
+      "reason": "A space goes after a comma.",
+      "caseSensitive": true,
+      "severity": "error",
+      "before": "(?:^|\\s)[\\\"“(]?\\p{L}[\\p{L}'’\\-]*$",
+      "after": "^\\p{L}+(?=\\s|[.!?](?:\\s|$)|,\\s)"
+    },
+    {
+      "id": "space-after-punctuation",
+      "type": "regex",
+      "find": "(?<=\\p{L}{2})(?<!www\\.\\p{L}{1,40})(?<!&\\p{L}{2,8})(?:(,(?!\\p{Ll})|[;!?])(?=\\p{L}{2})|(?<=\\p{L}{3})(:)(?=\\p{Lu}\\p{Ll}))",
+      "replace": "$1$2 ",
+      "reason": "A space goes after this punctuation mark.",
+      "caseSensitive": true,
+      "before": "^(?![\\s\\S]*(?:[,;:]\\S*|[/\\\\._=<>#@]\\S*)$)",
+      "after": "^(?!\\p{L}+[=(_/;,]|important\\b|ps\\b)"
+    },
+    {
+      "id": "space-in-brackets",
+      "type": "regex",
+      "find": "(?<=\\s\\()[ \\t]+(?=\\p{L}{2,})|(?<=\\p{Ll}{2})[ \\t]+(?=\\)(?:\\s|[.,;!?]|$))",
+      "replace": "",
+      "reason": "No space just inside brackets.",
+      "caseSensitive": true,
+      "severity": "error",
+      "before": "^(?![\\s\\S]*[=<>{}_\\[\\]\\\\/|])"
+    },
+    {
+      "id": "space-before-apostrophe",
+      "type": "regex",
+      "find": "\\b([A-Za-z]+)[ \\t]+(['’](?:s|re|ve|ll|d|m))\\b(?!['’])",
+      "replace": "$1$2",
+      "reason": "Do not put a space before a contraction ending.",
+      "caseSensitive": false,
+      "before": "^[^'‘]*$",
+      "after": "^(?=\\s|[.,;!?]|$)"
+    },
+    {
+      "id": "space-after-apostrophe",
+      "type": "regex",
+      "find": "\\b((?:it|that|he|she|there|what|who|let|don|can|won|isn|didn|doesn|i|you|we|they|wasn|aren|couldn|wouldn|shouldn)['’])[ \\t]+(s|t|re|ve|ll|d|m)\\b",
+      "replace": "$1$2",
+      "reason": "Keep the contraction ending attached.",
+      "caseSensitive": false,
+      "before": "^[^'‘]*$"
+    },
+    {
+      "id": "duplicate-comma",
+      "type": "regex",
+      "find": "(?<=\\p{L}),[ \\t]*,+(?=\\s|$)",
+      "replace": ",",
+      "reason": "One comma is enough.",
+      "caseSensitive": true,
+      "severity": "error"
+    },
+    {
+      "id": "comma-before-close",
+      "type": "regex",
+      "find": "(?<=[\\p{L}\\p{N}]),[ \\t]*\\)",
+      "replace": ")",
+      "reason": "Remove the unnecessary comma before the closing parenthesis.",
+      "caseSensitive": true,
+      "before": "\\([^()\\\"'=]*\\p{L}{2,}\\s[^()\\\"'=]*$"
+    },
+    {
+      "id": "repeated-terminal-mark",
+      "type": "regex",
+      "find": "(?<=[\\p{L}\\p{N})])([!?])\\1{2,}",
+      "replace": "$1",
+      "reason": "One terminal punctuation mark is usually enough.",
+      "severity": "suggestion",
+      "canAutoApply": false
+    },
+    {
+      "id": "question-mark",
+      "type": "regex",
+      "find": "\\.(?=\\s*$|\\s+\\p{Lu})",
+      "replace": "?",
+      "reason": "A question ends with a question mark.",
+      "caseSensitive": true,
+      "severity": "error",
+      "before": "(?:^|[.!?\\n][\\\"”)]?\\s+)(?:(?:What|Where|When|Why|Who|How|Which)(?:\\s+(?:much|many|time|kind of|long|old|often|far)(?:\\s+\\p{L}+)?)?\\s+(?:is|are|do|does|did|can|could|will|would|should)\\s+(?:you|he|she|it|we|they|the|this|that|your|my|there|I)|(?:Do|Does|Did|Can|Could|Would|Will|Are)\\s+(?:you|we|they|he|she))\\b[^.!?,;:\\n\\\"“”]{0,110}(?<=\\p{Ll}{2})$"
+    },
+    {
+      "id": "comma-after-opening",
+      "type": "regex",
+      "find": "(?<=^|[.!?\\n]\\s)(However(?=\\s+(?:the|this|it|there|we|they|he|she|I|some|many|most|in)\\b[^,;:.!?\\n]{5,200}[.!?])|(?:Moreover|Furthermore|Nevertheless|Consequently|For\\s+example|For\\s+instance|In\\s+addition|In\\s+conclusion|As\\s+a\\s+result|On\\s+the\\s+other\\s+hand|On\\s+the\\s+contrary))(?=\\s+(?:the|this|these|it|there|we|they|he|she|I|some|many|most|people|in)\\b)",
+      "replace": "$1,",
+      "reason": "A comma goes after this opening.",
+      "caseSensitive": true,
+      "severity": "suggestion"
+    },
+    {
+      "id": "decades",
+      "type": "regex",
+      "find": "(?<=\\b[Tt]he\\s)((?:1[5-9]|20)\\d0)['’]s(?=\\s+(?:and|were|was|when|to|had|saw|onwards?|brought)\\b|\\s*(?:$|[.,;:!?)\\n]))",
+      "replace": "$1s",
+      "reason": "No apostrophe in a decade.",
+      "caseSensitive": false,
+      "severity": "suggestion"
+    }
   ]
 }

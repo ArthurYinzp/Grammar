@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Settings panes (design_code.md §8), in sidebar order.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, appearance, writing, skills, models, apps, shortcuts, privacy, about
+    case general, appearance, writing, skills, models, apps, shortcuts, about
     #if DEBUG
     case debug
     #endif
@@ -19,7 +19,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .models: String(localized: "Models")
         case .apps: String(localized: "Apps")
         case .shortcuts: String(localized: "Shortcuts")
-        case .privacy: String(localized: "Privacy")
         case .about: String(localized: "About")
         #if DEBUG
         case .debug: "Debug"
@@ -36,7 +35,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .models: "cpu"
         case .apps: "macwindow"
         case .shortcuts: "keyboard"
-        case .privacy: "lock.shield"
         case .about: "info.circle"
         #if DEBUG
         case .debug: "ladybug"
@@ -55,7 +53,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .models: rgb = 0xAF52DE
         case .apps: rgb = 0xFF9F0A
         case .shortcuts: rgb = 0xFF375F
-        case .privacy: rgb = 0x30B850
         case .about: rgb = 0x636366
         #if DEBUG
         case .debug: rgb = 0xFF453A
@@ -74,7 +71,8 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .general:
             ["Correction popup", "Glass card", "Anchored bubble", "Island", "Apply keys", "Launch at login",
              "Show in menu bar", "Underline mistakes as I type", "Bar beside the paragraph", "Updates",
-             "Check for updates automatically", "Install updates automatically"]
+             "Check for updates automatically", "Install updates automatically", "Logs", "Diagnostics",
+             "Short text snippets in logs"]
         case .appearance: ["Color tone", "Colors", "Vivid", "Eased", "Muted", "Dusty", "Preview", "Opacity",
                            "Transparency", "Transparent", "Solid", "Glass", "Underline", "Wave", "Wavy", "Curvy", "Flat"]
         case .writing:
@@ -92,8 +90,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .shortcuts: ["Global", "Check text", "Document panel", "Paragraph actions", "Expand snippet",
                           "Apply all fixes", "Apply this fix", "Skip", "Ignore", "Previous / next fix", "Close",
                           "Hotkey", "Keyboard shortcut", "Keyboard", "Restore defaults"]
-        case .privacy: ["Text sent to the internet", "Text sent off this Mac", "DeepSeek", "Logs", "Diagnostics",
-                        "Short text snippets in logs", "Crossref", "OpenAlex"]
         case .about: ["About", "Version", "Changelog", "Release notes", "Welcome guide", "Licence", "License",
                       "GPL", "Meboki", "Report an issue", "GitHub"]
         #if DEBUG

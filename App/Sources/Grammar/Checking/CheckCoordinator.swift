@@ -90,7 +90,7 @@ final class CheckCoordinator {
     private func check(_ front: NSRunningApplication, id: Int) async {
         guard let job = await makeJob(in: front), isCurrent(id) else { return }
         onChecking?(true, String(localized: "Checking…"))
-        messages.showChecking(model: job.modelName, local: job.backend.isLocal, field: job.snap.frame)
+        messages.showChecking(model: job.modelName, field: job.snap.frame)
         // Apple's model or DeepSeek handles local spelling/basic grammar; DeepSeek reviews the same text next to
         // it for complex grammar, long sentences and the higher-level checks.
         let cloud = checks.dualReviewer(for: job.pass.text).map { r in
@@ -267,7 +267,7 @@ final class CheckCoordinator {
     /// DeepSeek timed out, was offline or answered only part of the text. A new check sends only what is missing.
     private func sayUnfinished(near frame: CGRect?) {
         messages.toast(.warning, String(localized: "DeepSeek review didn't finish"),
-                       detail: models.usingApple ? String(localized: "Basic check done on this Mac") : nil,
+                       detail: models.usingApple ? String(localized: "Basic check done") : nil,
                        symbol: "exclamationmark.triangle",
                        actionTitle: String(localized: "Try again"), action: { [weak self] in self?.check() },
                        near: frame, duration: 6)

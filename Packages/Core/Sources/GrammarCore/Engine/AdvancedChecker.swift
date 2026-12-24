@@ -102,8 +102,7 @@ public actor AdvancedChecker {
             let isEnglish = AdvancedCheck.isEnglish(paragraph)
             let translates = enabledKinds.contains(.translation) && AdvancedCheck.isTranslationCandidate(paragraph)
             let hasEmbeddedChinese = enabledKinds.contains(.translation) && AdvancedCheck.containsChinese(paragraph)
-            let needsRate = includeAIRate && p.length >= AdvancedCheck.minRated
-            let needsEnglishReview = isEnglish && (hasEnglishKinds || needsRate || hasEmbeddedChinese)
+            let needsEnglishReview = isEnglish && (hasEnglishKinds || includeAIRate || hasEmbeddedChinese)
             if needsEnglishReview || translates {
                 paragraphs.append(Candidate(range: p, isEnglish: isEnglish))
             }

@@ -50,9 +50,9 @@ final class MessagePresenter {
     func hideToasts() { toasts.hide(animated: false) }
 
     /// Island style: the island shows that a check runs.
-    func showChecking(model: String, local: Bool = true, field: CGRect?) {
+    func showChecking(model: String, field: CGRect?) {
         guard settings.popupStyle == .island else { return }
-        island.showChecking(model: model, local: local, field: field)
+        island.showChecking(model: model, field: field)
     }
 
     func toast(_ kind: MessageKind, _ title: String, detail: String? = nil, symbol: String? = nil,

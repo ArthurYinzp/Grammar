@@ -5,19 +5,18 @@
 <h1 align="center">Grammar</h1>
 
 <p align="center">
-  A private English grammar checker for macOS that works in the apps you already write in.<br>
+  An English grammar checker for macOS that works in the apps you already write in.<br>
   Apple Intelligence checks on your Mac. DeepSeek adds a deeper review if you save your own API key.
 </p>
 
 <p align="center">
   <a href="#install">Install</a> ·
   <a href="#usage">Usage</a> ·
-  <a href="#privacy">Privacy</a> ·
   <a href="#build-from-source">Build from source</a> ·
   <a href="LICENSE">GPL-3.0</a>
 </p>
 
-![The Welcome window: a sample sentence with five mistakes, checked on this Mac by Apple Intelligence](docs/images/screenshot.jpg)
+![The Welcome window: a sample sentence with five mistakes, checked by Apple Intelligence](docs/images/screenshot.jpg)
 
 > **Origin:** Grammar was originally cloned from [mebokihq/meboki](https://github.com/mebokihq/meboki) and has since been substantially modified.
 
@@ -27,7 +26,7 @@
 
 - **Works across apps:** native text fields, Safari, Chrome and web editors such as Gmail, Notion, Slack, x.com and Obsidian. See [Known limits](#known-limits) for the exceptions.
 - **Checks as you type** with wavy underlines colored by kind of mistake, or on demand with **⌃⌥G**.
-- **More than 500 offline English rules**, stored as [Skills](#skills) you can edit.
+- **More than 300 offline English rules and 1,100 common misspellings**, stored as [Skills](#skills) you can edit.
 - **US and UK English**, a casual mode for chat apps, a personal dictionary and a setting for each app.
 - **Three popup styles:** glass card, anchored bubble, or an island under the menu bar.
 
@@ -53,6 +52,8 @@ Grammar needs at least one of the two. With neither, it checks nothing.
 | Handles | Spelling, punctuation and basic grammar | Complex grammar, long sentences, clarity, academic style, translation, rewrites and the AI rate |
 
 With both, they check the same text in parallel. Where Apple Intelligence is unavailable, DeepSeek also handles spelling and basic grammar.
+
+With a key saved and **Use DeepSeek for checks** on (the default), the text being checked goes to DeepSeek, also while you type.
 
 ## Install
 
@@ -96,13 +97,13 @@ Search boxes and other single-line fields, terminals and code editors aren't che
 
 ### Skills
 
-The offline rules are JSON files in `~/Library/Application Support/Grammar/Skills`. Edit them, or add your own `phrase`, `term` and `regex` rules, and the running app reloads them. Settings › Skills turns them on or off and restores the originals. The folder has its own README and a template.
+The offline rules are JSON files in `~/Library/Application Support/Grammar/Skills`. Edit them, or add your own `phrase`, `term`, `words`, `article` and `regex` rules, and the running app reloads them. Settings › Skills turns them on or off and restores the originals. The folder has its own README and a template.
 
 ### AI rate
 
-The AI rate estimates how machine-written a text sounds. **It is not proof, and it can be wrong in both directions**, so don't use it to judge someone's work. Texts under 50 words get no rate.
+The AI rate estimates how machine-written a text sounds. **It is not proof, and it can be wrong in both directions**, so don't use it to judge someone's work. Any English sentence gets a rate; under 150 words it is marked “Low confidence”, and under 50 words it says “strong” only when chat leftovers such as “As an AI language model” are in the text.
 
-On 565 human and 207 AI texts kept out of the fitting, the local part of the score marked 6% of the human texts and missed about half of the AI texts. AI text edited to sound human mostly passes. The combined rate with DeepSeek has not been measured. Details: [eval/README.md](eval/README.md).
+It is set to rather miss AI text than accuse a person. On public texts kept out of the fitting, the local model marked about 1% of human texts as “some”, and 4% of college application essays, the hardest kind; it noticed about one in eight AI texts. The longer the text, the better it works. AI text edited to sound human, and some of the newest models, mostly pass. Details: [eval/README.md](eval/README.md).
 
 ## Settings
 
@@ -110,31 +111,14 @@ Click the menu-bar icon, then the gear (or press ⌘,).
 
 | Pane | What you set |
 |---|---|
-| General | Popup style, launch at login, menu-bar icon, underlines as you type, paragraph bar |
+| General | Popup style, launch at login, menu-bar icon, underlines as you type, paragraph bar, logs (off by default, kept for 7 days) |
 | Appearance | Popup opacity, underline wave, color tone |
 | Writing | English variant, what to check, My English level, style options, reports, dictionary, snippets, muted rules |
 | Skills | Offline rules: turn on or off, edit, add, restore |
 | Models | Apple Intelligence status; DeepSeek key, model, connection test and balance |
 | Apps | On / Casual / Manual / Off for each app |
 | Shortcuts | Check shortcut and popup keys |
-| Privacy | What leaves this Mac and where it goes; logs |
 | About | Version, changelog, welcome guide, licences |
-
-## Privacy
-
-| When | What is sent | To |
-|---|---|---|
-| No DeepSeek key saved | None of your text for checking | Nowhere |
-| Key saved, **Use DeepSeek for checks** on (the default) | The text being checked, **also while you type** | DeepSeek |
-| You run a paragraph action or a DeepSeek button in the document panel | That paragraph, selection or text | DeepSeek |
-| You search for a source or check similarity | Text to DeepSeek; search words to the indexes | DeepSeek, Crossref, OpenAlex |
-| You press a word added by an academic rewrite | That one word | OpenAlex or Crossref |
-
-- To keep typing checks on your Mac while a key is saved, turn off **Use DeepSeek for checks** in Settings › Models. Paragraph actions and panel buttons still use DeepSeek when you press them.
-- DeepSeek may keep the text you send. Only save a key if you are comfortable with that.
-- Your key is stored in the macOS login Keychain.
-- Password fields and Secure Input are never read.
-- Logs are off by default. If you turn them on, they are written to `~/Library/Logs/Grammar/`; including short text snippets is a separate setting, also off.
 
 ## Known limits
 
@@ -143,6 +127,7 @@ Click the menu-bar icon, then the gear (or press ⌘,).
 - **Google Docs** needs **Tools › Accessibility › Turn on screen reader support** and **Turn on braille support**.
 - **No underlines in some web and Electron fields,** because they don't report word positions. The card opens below the field instead.
 - **Some apps ignore Accessibility writes.** Grammar then selects and pastes the fix, and restores your clipboard.
+- **Password fields and Secure Input are never read,** so nothing is checked there.
 - **Code in a text field** is recognised by its shape and left alone, but short or unusual snippets, YAML and logs can still be read as prose. A selection is always checked as it is.
 - **Grammarly Desktop can capture Return.** Click **Apply all**, or pause Grammarly.
 

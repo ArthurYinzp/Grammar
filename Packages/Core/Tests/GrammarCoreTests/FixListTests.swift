@@ -100,7 +100,7 @@ func expectRangesValid(_ list: FixList, sourceLocation: SourceLocation = #_sourc
                     expectRangesValid(list)
                 }
                 #expect(list.text == Diff.apply(applied, to: input))
-                #expect(list.appliedCount + list.skippedCount == edits.count)
+                #expect(list.appliedCount + list.fixes.filter { $0.status == .skipped }.count == edits.count)
             }
         }
     }
@@ -172,7 +172,7 @@ func expectRangesValid(_ list: FixList, sourceLocation: SourceLocation = #_sourc
         #expect(list.isDone)
         #expect(list.currentPosition == nil)
         #expect(list.appliedCount == 3)
-        #expect(list.skippedCount == 1)
+        #expect(list.fixes.filter { $0.status == .skipped }.count == 1)
         #expect(list.text == "I think we shoud go. There are too many bugs. Let's fix them.")
     }
 

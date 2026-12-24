@@ -51,7 +51,7 @@ final class SettingsModel: ObservableObject {
 
     private let toastTimer = WindowToastTimer(duration: 2.4)
 
-    /// For the update rows (General, Privacy, About).
+    /// For the update rows (General, About).
     let updates: UpdateController
 
     init(pane: SettingsPane, updates: UpdateController) {

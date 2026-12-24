@@ -32,8 +32,12 @@ struct DocumentPanelView: View {
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            DSSeparator()
-            footer
+            if model.showsNeedsKey {
+                DSSeparator()
+                NeedsKeyLine(openModels: model.actions.openModels)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
         .frame(minWidth: 340, minHeight: 420)
         .background(DS.window)
@@ -88,13 +92,6 @@ struct DocumentPanelView: View {
             }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
-    }
-
-    /// Under every tab: where its text goes.
-    private var footer: some View {
-        DestinationLine(destination: model.destination, openModels: model.actions.openModels)
-            .padding(.horizontal, 16).padding(.vertical, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Shared parts
@@ -174,7 +171,7 @@ struct DocumentPanelView: View {
     /// Runs a job that sends the text to DeepSeek. Below it, while it runs or when it failed, its state.
     @ViewBuilder
     func runButton(_ title: String, _ job: DocumentModel.Job, working: String = String(localized: "Checking…")) -> some View {
-        Button { model.actions.run(job) } label: { DSLabel(title, systemImage: "cloud") }
+        Button { model.actions.run(job) } label: { DSLabel(title) }
             .buttonStyle(.dsPrimary)
             .disabled(!model.hasDeepSeek || model.busy.contains(job))
         status([job], working: working)

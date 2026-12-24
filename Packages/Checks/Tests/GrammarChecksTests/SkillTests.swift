@@ -13,7 +13,8 @@ import Testing
             "repetition-redundancy",
         ]
         #expect(Set(catalog.skills.map(\.document.id)) == expected)
-        #expect(catalog.skills.reduce(0) { $0 + $1.document.rules.count } >= 500)
+        #expect(catalog.skills.reduce(0) { $0 + $1.document.rules.count } >= 300)
+        #expect(catalog.skills.reduce(0) { $0 + $1.ruleIDs.count } >= 1400)
     }
 
     private struct RuleCases: Decodable {
@@ -36,8 +37,9 @@ import Testing
                 let id = skill.document.id + "/" + rule.id
                 let own = byRule[id] ?? []
                 #expect(own.contains { !$0.yes.isEmpty } && own.contains { !$0.no.isEmpty }, "\(id) needs cases")
+                let ids = skill.check.findingIDs(ofRule: id)
                 func fixed(_ s: String) -> String {
-                    Diff.apply(skill.check.ruleFindings(in: s).filter { $0.ruleID == id }.map(\.edit), to: s)
+                    Diff.apply(skill.check.ruleFindings(in: s).filter { ids.contains($0.ruleID ?? "") }.map(\.edit), to: s)
                 }
                 for c in own {
                     for pair in c.yes { #expect(fixed(pair[0]) == pair[1], "\(id)") }
@@ -110,7 +112,7 @@ import Testing
         #expect(same.edit.original == "frank" && same.edit.replacement == "direct" && same.alternatives == ["plain"])
     }
 
-    @Test func templateIsValidAndShowsAllThreeRuleClasses() throws {
+    @Test func templateIsValidAndShowsEveryRuleClass() throws {
         let template = try #require(BundledSkills.files().first { $0.lastPathComponent == "_template.skill.json" })
         let definition = try SkillCatalog.parse(Data(contentsOf: template), file: template)
         #expect(Set(definition.document.rules.map(\.type)) == Set(SkillRuleKind.allCases))
@@ -136,7 +138,7 @@ import Testing
         #expect(try check("common-spelling").ruleFindings(in: "I recieve it definately tommorow.")
             .map(\.edit.replacement) == ["receive", "definitely", "tomorrow"])
         let grammar = try check("grammar-essentials").ruleFindings(in: "A apple is a orange. We was late.")
-        #expect(grammar.map(\.edit.replacement) == ["An apple", "an orange", "We were"])
+        #expect(grammar.map(\.edit.replacement) == ["An apple", "an orange", "were"])
         #expect(try check("email-clarity").ruleFindings(in: "Please kindly revert back at your earliest convenience.")
             .map(\.edit.replacement) == ["Please", "revert", "when you can"])
         #expect(try check("email-tone").ruleFindings(in: "I just wanted to clarify ASAP.")
@@ -185,9 +187,9 @@ import Testing
         // The mistakes themselves are still found.
         for (id, text, fix) in [
             ("grammar-essentials", "I could of gone.", "could have"),
-            ("grammar-essentials", "It is to late.", "too late"),
-            ("grammar-essentials", "You was late.", "You were"),
-            ("grammar-essentials", "I think your wrong.", "you're wrong"),
+            ("grammar-essentials", "It is to late.", "too"),
+            ("grammar-essentials", "You was late.", "were"),
+            ("grammar-essentials", "I think your wrong.", "you're"),
             ("punctuation-spacing", "Hello , Sam", ","),
             ("punctuation-spacing", "Hello,Sam", ", "),
             ("plain-language", "The majority of students passed.", "Most"),
@@ -206,6 +208,46 @@ import Testing
         let findings = definition.check.ruleFindings(in: "Very good. VERY GOOD. A very goodness.")
         #expect(findings.map(\.edit.original) == ["Very good", "VERY GOOD"])
         #expect(findings.map(\.edit.replacement) == ["Excellent", "EXCELLENT"])
+    }
+
+    @Test func aWordListKeepsCaseAndGivesEachWordAnID() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "list", name: "List", category: "spelling",
+            rules: [SkillRule(id: "all", type: .words, reason: "“%@” is right.",
+                              words: ["teh": "the", "dont": "don't", "web site": "website"])]))
+        let f = definition.check.ruleFindings(in: "Teh web  site dont work. It’s Teh’s, not TEH or pre-teh or teh_1.")
+        #expect(f.map(\.edit.replacement) == ["The", "website", "don’t", "The"])
+        #expect(f.map(\.ruleID) == ["list/teh", "list/web-site", "list/dont", "list/teh"])
+        #expect(f.first?.reason == "“The” is right.")
+        #expect(definition.ruleIDs == ["list/teh", "list/web-site", "list/dont"])
+    }
+
+    /// With a context the list is one rule; `define` and `needs` work in every type.
+    @Test func aWordListWithAContextIsOneRule() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "list", name: "List", category: "grammar", define: ["WHO": "(?:we|they)"], rules: [
+                SkillRule(id: "verb", type: .words, reason: "Use “%@”.", before: "\\b{{WHO}}\\s+$", words: ["is": "are"]),
+                SkillRule(id: "skipped", type: .regex, find: "we", replace: "you", reason: "R.", needs: ["never"]),
+            ]))
+        let f = definition.check.ruleFindings(in: "Now we is here, he is there.")
+        #expect(f.map(\.edit.replacement) == ["are"] && f.first?.ruleID == "list/verb")
+    }
+
+    @Test func articlesFollowTheSoundAndLeaveTheUnsureAlone() throws {
+        let definition = try SkillDefinition(document: SkillDocument(
+            id: "art", name: "Art", category: "grammar",
+            rules: [SkillRule(id: "a", type: .article, find: "[\\p{L}\\p{N}][\\p{L}\\p{N}\\-]*", reason: "Sound.")]))
+        func fixed(_ s: String) -> String { Diff.apply(definition.check.ruleFindings(in: s).map(\.edit), to: s) }
+        #expect(fixed("A apple, an unit, a MRI and a 8-hour day.") == "An apple, a unit, an MRI and an 8-hour day.")
+        for s in ["An historic day, a historic day.", "A FAQ, an FAQ.", "A Āśrama, an Āśrama.", "A herb."] { #expect(fixed(s) == s) }
+    }
+
+    @Test func aMergedRuleNamesTheRulesItTookOver() throws {
+        let renamed = BundledSkills.load().skills.reduce(into: [String: String]()) { $0.merge($1.formerRuleIDs) { a, _ in a } }
+        #expect(renamed["grammar-essentials/we-was"] == "grammar-essentials/plural-subject")
+        #expect(renamed["grammar-essentials/alot"] == "common-spelling/alot")
+        let ids = BundledSkills.load().skills.reduce(into: Set<String>()) { $0.formUnion($1.ruleIDs) }
+        for (old, new) in renamed { #expect(ids.contains(new) && !ids.contains(old), "\(old) → \(new)") }
     }
 
     @Test func termUsesExactCanonicalCasing() throws {

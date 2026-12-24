@@ -1,7 +1,7 @@
 import Foundation
 
 /// Local diagnostics log: ~/Library/Logs/Grammar/grammar.log (never leaves the Mac). Written only while
-/// Settings › Privacy › Logs is on (default off).
+/// Settings › General › Logs is on (default off), and kept for `LogFile.keptDays` days.
 enum Log {
     /// The switches in `UserDefaults` (written by `AppSettings`), read here straight from `.standard` on any thread.
     enum Key {
@@ -19,28 +19,18 @@ enum Log {
         return dir.appendingPathComponent("grammar.log")
     }()
 
-    private static let writeLock = NSLock()
-    /// Reused under `writeLock` to avoid allocating a formatter on every log line.
-    nonisolated(unsafe) private static let formatter = ISO8601DateFormatter()
+    private static let file = LogFile(url: url)
 
+    /// The message is made on the caller's thread, and written on the log's own queue: Accessibility calls inside it
+    /// can't hold up other threads that log, and no caller waits for the disk.
     static func write(_ line: @autoclosure () -> String) {
         guard enabled else { return }
-        // Evaluate `line()` outside `writeLock` so AX IPC or nested logging inside an autoclosure can never
-        // deadlock or block `KeyGuard`'s tap/watchdog threads.
-        let message = line()
-        // Several threads log (the key guard's watchdog and tap threads): one writer at a time, or lines overwrite each other.
-        writeLock.lock()
-        defer { writeLock.unlock() }
-        let stamp = formatter.string(from: Date())
-        let data = Data("\(stamp) \(message)\n".utf8)
-        if let fh = try? FileHandle(forWritingTo: url) {
-            fh.seekToEndOfFile()
-            fh.write(data)
-            try? fh.close()
-        } else {
-            try? data.write(to: url)
-        }
+        file.append(line())
     }
+
+    /// Also with logging off: lines from before it was turned off get old too.
+    static func dropOldLines() { file.dropOldLines() }
+    static func flush() { file.flush() }
 
     /// "old" → "new" for a written edit: each side cut to 40 characters (a grouped write spans a sentence or
     /// more). With snippets off (the default), only the lengths.
@@ -53,7 +43,7 @@ enum Log {
     }
 
     /// Up to 40 UTF-16 units either side of `range`, for debugging without logging whole documents. With
-    /// Settings › Privacy › "Short text snippets in logs" off, only the length.
+    /// Settings › General › "Short text snippets in logs" off, only the length.
     static func snippet(_ s: String, around range: NSRange) -> String {
         let ns = s as NSString
         guard snippetsEnabled else {

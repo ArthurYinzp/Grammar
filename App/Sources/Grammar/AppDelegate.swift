@@ -42,6 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     override init() {
         let settings = settings, updates = updates, workspace = workspace
         let skills = SkillsStore()
+        settings.keepRulesMuted(renamed: skills.renamedRules)
         self.skills = skills
         shortcuts = ShortcutController(settings: settings)
         models = ModelController(settings: settings)
@@ -87,6 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         APIKeyStore.removeRetiredKeys()
+        Log.dropOldLines()
         makeInterface()
         connect()
         quitOnSigterm()
@@ -123,6 +125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         Clipboard.shared.restoreNow()
+        Log.flush()
     }
 
     /// Opening the app again (Finder, Launchpad, `open`) shows Settings, the way back when the menu-bar
@@ -212,10 +215,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // Another app coming to the front ends the review (the fixes refer to a field the user left) and
-        // closes the popover; the paused icon follows the new frontmost app.
+        // closes the popover; the paused icon follows the new frontmost app. Apple Intelligence may have been turned
+        // on or off in the app the user comes from.
         workspace.onActivate = { [weak self] app in
             guard let self else { return }
             self.menuBar.hidePopover()
+            self.models.appActivated()
+            Log.dropOldLines()
             self.menuBar.refresh()
             self.paragraphs.appActivated(app.processIdentifier)
             self.gutter.refresh()
@@ -246,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         on(settings.$underlineAsYouType) { $0.automatic.update() }
         on(settings.$paragraphBar) { $0.gutter.update() }
         on(settings.$appModes) { $0.appModesChanged() }
-        // Writing/privacy/model settings: stop stale remote tasks, sync live reviews & document panel, and refresh idle automatic checks.
+        // Writing and model settings: stop stale remote tasks, sync live reviews & document panel, and refresh idle automatic checks.
         func refreshChecks(_ app: AppDelegate, cancelRemote: Bool = false) {
             app.automatic.stop()
             app.checks.resetForSettingsChange()

@@ -267,23 +267,21 @@ final class ChecksController {
     }
 
     /// Converts the large model's (`AdvancedChecker`) `ai_rate` into an `AIRateNote` with sentence ranges and risk
-    /// levels: the model's own score and sentences, within `AIRateScale` (no rate for short text, no “strong” unless
-    /// the local signals point the same way, and nothing above them without a sentence that is in the text).
+    /// levels: the same blend with the local model as in the document panel (`AIRateScale.blend`).
     static func aiRateNote(_ rate: AIRate?, in checked: String, domain: WritingDomain = .general) -> AIRateNote? {
-        guard let rate, AIRateScale.isLongEnough(checked) else { return nil }
+        guard let rate, AIRateScale.canRate(checked) else { return nil }
         let ns = checked as NSString
         let local = AIStyleSignals.analyse(checked, domain: domain)
         let ranges = rate.sentences.filter { $0.location >= 0 && $0.length > 0 && NSMaxRange($0) <= ns.length }
-        let llmScore = AIRateScale.supported(AIRateScale.capped(min(100, max(0, rate.score)), local: local),
-                                             quoted: !ranges.isEmpty, local: local)
-        guard llmScore >= AIRateScale.highlightFrom, !ranges.isEmpty else {
-            return AIRateNote(score: llmScore, sentences: [], highlights: [])
+        let score = AIRateScale.blend(local: local, judge: rate.score, quoted: !ranges.isEmpty)
+        guard score >= AIRateScale.highlightFrom, !ranges.isEmpty else {
+            return AIRateNote(score: score, sentences: [], highlights: [])
         }
-        let level: AIStyleSignals.SentenceRiskLevel = llmScore >= AIRateScale.strongFrom ? .high : .medium
+        let level: AIStyleSignals.SentenceRiskLevel = score >= AIRateScale.strongFrom ? .high : .medium
         let highlights = ranges.map { r in
-            AIRateNote.Highlight(range: r, sentence: ns.substring(with: r), level: level, score: llmScore)
+            AIRateNote.Highlight(range: r, sentence: ns.substring(with: r), level: level, score: score)
         }
-        return AIRateNote(score: llmScore, sentences: highlights.map(\.sentence), highlights: highlights)
+        return AIRateNote(score: score, sentences: highlights.map(\.sentence), highlights: highlights)
     }
 
     // MARK: Following an open review
@@ -430,7 +428,7 @@ final class ChecksController {
         }
     }
 
-    /// Stops running remote/check tasks when privacy, model, or engine settings change.
+    /// Stops running remote/check tasks when model or engine settings change.
     func resetForSettingsChange() {
         stopRuns()
         reviewer.clear()
@@ -456,7 +454,7 @@ final class ChecksController {
         guard failureNotice.shouldShow(identity: models.onDemandIdentity, balance: balance, asked: asked) else { return }
         messages.toast(.error, String(localized: "DeepSeek review failed: \(error.localizedDescription)"),
                        // Only true with Apple's model: otherwise the same remote model does the base check too.
-                       detail: models.usingApple ? String(localized: "Basic check done on this Mac") : nil,
+                       detail: models.usingApple ? String(localized: "Basic check done") : nil,
                        near: anchor)
     }
 

@@ -5,8 +5,8 @@ import GrammarServices
 import SwiftUI
 
 /// The document panel (⌃⌥D): what the checks say about the focused field's text as a whole. Offline insights
-/// (readability, citations) appear at once; the panel's last line says where the text goes. Everything that sends text
-/// runs on a button press. Clicking a highlighted sentence marks it in the field (`TextSurface.lineRects`).
+/// (readability, citations) appear at once. Everything that sends text runs on a button press. Clicking a highlighted
+/// sentence marks it in the field (`TextSurface.lineRects`).
 @MainActor
 final class InsightsController {
     let settings: AppSettings
@@ -276,8 +276,8 @@ final class InsightsController {
         case .aiRate:
             guard let c = llmClient() else { return model.needsKey(job) }
             // The answer couldn't be used, so nothing is sent.
-            guard AIRateScale.isLongEnough(text) else {
-                model.errors[job] = AIRateScale.tooShort
+            guard AIRateScale.canRate(text) else {
+                model.errors[job] = AIRateScale.nothingToRate
                 return
             }
             replacing = [.aiRate]
@@ -318,7 +318,7 @@ final class InsightsController {
     static func originalityChecks(for text: String, client: any JSONCompleting, sources: [any ScholarlySource],
                                   provider: String) -> [any Check] {
         let similarity = LiteratureSimilarityCheck(client: client, sources: sources, provider: provider)
-        return AIRateScale.isLongEnough(text) ? [AIJudgeCheck(client: client, provider: provider), similarity] : [similarity]
+        return AIRateScale.canRate(text) ? [AIJudgeCheck(client: client, provider: provider), similarity] : [similarity]
     }
 
     private static let unreadableReply = String(localized: "The answer couldn't be read")

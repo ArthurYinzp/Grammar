@@ -4,7 +4,7 @@ import GrammarChecks
 @testable import GrammarCore
 import Testing
 
-/// What the interface says about a check and about where the text goes (CLAUDE.md, "Interface rules").
+/// What the interface says about a check (CLAUDE.md, "Interface rules").
 @MainActor
 struct FeedbackTests {
 
@@ -22,26 +22,23 @@ struct FeedbackTests {
         #expect(CheckMessage.withoutFixes(result(total: 2, skipped: 1)).kind == .warning)
     }
 
-    @Test func thePanelSaysWhereTheTextGoes() {
+    @Test func thePanelAsksForAKeyOnlyWhereItNeedsOne() {
         let model = DocumentModel()
-        let long = Array(repeating: "The team met on Monday to talk about the garden.", count: 10).joined(separator: " ")
-        model.reset(text: long, offset: 0, app: "Notes", isSelection: false)
-        model.tab = .tone
-        #expect(model.destination == .needsKey)
-        model.tab = .reports
-        #expect(model.destination == .thisMac)
-        model.hasDeepSeek = true
-        #expect(model.destination == .thisMac)
-        for tab in DocumentModel.Tab.allCases where tab != .reports {
+        for tab in DocumentModel.Tab.allCases {
             model.tab = tab
-            guard case .sends(let line) = model.destination else { Issue.record("\(tab) hides that it sends text"); continue }
-            #expect(line.contains("DeepSeek"))
+            #expect(model.showsNeedsKey == (tab != .reports))
         }
-        // Nothing is sent before a button is pressed, whatever the length of the text.
-        model.tab = .originality
-        #expect(model.destination == .sends("Sends text to DeepSeek when run · similarity also uses Crossref and OpenAlex"))
-        model.reset(text: "A short note.", offset: 0, app: "Notes", isSelection: false)
-        #expect(model.destination == .sends("Sends text to DeepSeek when run · similarity also uses Crossref and OpenAlex"))
+        model.hasDeepSeek = true
+        for tab in DocumentModel.Tab.allCases {
+            model.tab = tab
+            #expect(!model.showsNeedsKey)
+        }
+    }
+
+    /// The Privacy pane is gone: a Mac that had it open last starts on General.
+    @Test func aRemovedPaneFallsBackToGeneral() {
+        #expect(SettingsPane(rawValue: "privacy") == nil)
+        #expect(SettingsPane.general.matches("Logs"))
     }
 
     @Test func everyFunctionHasItsOwnNameAndSymbol() {

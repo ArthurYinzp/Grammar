@@ -2,102 +2,720 @@
   "schemaVersion": 1,
   "id": "grammar-essentials",
   "name": "Essential English grammar",
-  "description": "Conservative, high-confidence grammar corrections for common English errors.",
+  "description": "Agreement, verb forms, a/an, its/it’s and other confusable words, capitals and apostrophes.",
   "category": "grammar",
   "severity": "error",
   "trigger": "asYouType",
   "priority": 12,
   "enabled": true,
+  "define": {
+    "CLAUSE": "(?:^|[.!?;:,\\n][\\\"”’)]?\\s*|\\b(?:and|but|so|because|when|while|although|though|since|think|believe|know|hope|say|says|said|feel|that)\\s+)",
+    "START": "(?:^|[.!?\\n][\\\"”’)]?\\s*)",
+    "DET": "(?:the|my|your|his|her|our|their|these|those|all|some|many|most|both|two|three|four|five|several|few|other)",
+    "PLURAL": "(?:parents|students|children|teachers|friends|results|findings|studies|researchers|participants|patients|women|men|reasons|problems|things|books|houses|cities|countries|companies|customers|users|employees|workers|groups|authors|scientists|governments|schools|universities|factors|questions|examples|ideas|methods|differences|advantages|disadvantages|changes|issues|rules|members|classes|families|kids|boys|girls|animals|cars|figures|tables|samples|experiments|participants|doctors|hospitals|complaints|mistakes|courses|lessons|shops|jobs|opportunities)",
+    "NOUN": "(?:student|teacher|friend|parent|patient|participant|member|user|customer|employee|worker|researcher|author|scientist|doctor|school|hospital|university|company|country|city|book|car|problem|reason|question|example|idea|method|factor|difference|advantage|disadvantage|issue|rule|way|thing|place|cause|challenge|mistake|course|lesson|paper|article|person|child|animal|area|part|job|opportunity|solution|experiment|kid|boy|girl)",
+    "NUM": "(?:\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty)",
+    "VERB": "(?-i:(?:(go|do|see|learn|buy|meet|hear|understand|think|speak|know|read|eat|find|visit|teach|keep|tell|ask|send|bring|join|attend|follow|explain|pay|say|develop|avoid|spend|build|show|allow|listen|answer|watch|play|try|clean|study|carry|apply|help|work|talk|walk|look|cook|paint|stay|wait|travel|start|finish|add|sleep|consider|focus)|(tak|mak|hav|giv|writ|us|com|leav|driv|improv|reduc|provid|solv|receiv|achiev|creat|produc|increas|decreas|chang|prepar|choos|believ|believ|liv|mov|argu|shar|danc|smok|rid|manag|encourag|becom|explor|compar|analys|analyz|determin|decid|describ|examin|serv|sav|clos)e|(ge|ru|si|pu|swi|cu|sto|pla|wi|shu|hi|begi)(t|n|m|p))(?!\\p{L}))"
+  },
   "rules": [
-    {"id":"could-of","type":"phrase","find":"could of","replace":"could have","reason":"Use “could have” for a past possibility.","before":"^(?![\\s\\S]*\\b(?:what|whatever|much|many|all|little|few|best|the|his|her|its|our|their|full|any|every)\\s+(?:\\p{L}+\\s+){0,2}$)","after":"^\\s+(?:(?:also|never|always|easily|just|only|probably|at least)\\s+)?(?:been|done|gone|had|made|said|seen|taken|given|known|told|left|kept|put|come|got|gotten|found|thought|bought|brought|sent|written|read|run|won|lost|paid|built|heard|felt|met|shown|become|broken|chosen|driven|eaten|fallen|forgotten|spoken|stolen|understood|\\p{L}{2,}ed)\\b"},
-    {"id":"would-of","type":"phrase","find":"would of","replace":"would have","reason":"Use “would have” for a past conditional.","before":"^(?![\\s\\S]*\\b(?:what|whatever|much|many|all|little|few|best|the|his|her|its|our|their|full|any|every)\\s+(?:\\p{L}+\\s+){0,2}$)","after":"^\\s+(?:(?:also|never|always|easily|just|only|probably|at least)\\s+)?(?:been|done|gone|had|made|said|seen|taken|given|known|told|left|kept|put|come|got|gotten|found|thought|bought|brought|sent|written|read|run|won|lost|paid|built|heard|felt|met|shown|become|broken|chosen|driven|eaten|fallen|forgotten|spoken|stolen|understood|\\p{L}{2,}ed)\\b"},
-    {"id":"should-of","type":"phrase","find":"should of","replace":"should have","reason":"Use “should have” for a past expectation.","before":"^(?![\\s\\S]*\\b(?:what|whatever|much|many|all|little|few|best|the|his|her|its|our|their|full|any|every)\\s+(?:\\p{L}+\\s+){0,2}$)","after":"^\\s+(?:(?:also|never|always|easily|just|only|probably|at least)\\s+)?(?:been|done|gone|had|made|said|seen|taken|given|known|told|left|kept|put|come|got|gotten|found|thought|bought|brought|sent|written|read|run|won|lost|paid|built|heard|felt|met|shown|become|broken|chosen|driven|eaten|fallen|forgotten|spoken|stolen|understood|\\p{L}{2,}ed)\\b"},
-    {"id":"must-of","type":"phrase","find":"must of","replace":"must have","reason":"Use “must have” for a past deduction.","before":"^(?![\\s\\S]*\\b(?:what|whatever|much|many|all|little|few|best|the|his|her|its|our|their|full|any|every)\\s+(?:\\p{L}+\\s+){0,2}$)","after":"^\\s+(?:(?:also|never|always|easily|just|only|probably|at least)\\s+)?(?:been|done|gone|had|made|said|seen|taken|given|known|told|left|kept|put|come|got|gotten|found|thought|bought|brought|sent|written|read|run|won|lost|paid|built|heard|felt|met|shown|become|broken|chosen|driven|eaten|fallen|forgotten|spoken|stolen|understood|\\p{L}{2,}ed)\\b"},
-    {"id":"might-of","type":"phrase","find":"might of","replace":"might have","reason":"Use “might have” for a past possibility.","before":"^(?![\\s\\S]*\\b(?:what|whatever|much|many|all|little|few|best|the|his|her|its|our|their|full|any|every)\\s+(?:\\p{L}+\\s+){0,2}$)","after":"^\\s+(?:(?:also|never|always|easily|just|only|probably|at least)\\s+)?(?:been|done|gone|had|made|said|seen|taken|given|known|told|left|kept|put|come|got|gotten|found|thought|bought|brought|sent|written|read|run|won|lost|paid|built|heard|felt|met|shown|become|broken|chosen|driven|eaten|fallen|forgotten|spoken|stolen|understood|\\p{L}{2,}ed)\\b"},
-    {"id":"could-have-went","type":"phrase","find":"could have went","replace":"could have gone","reason":"Use the past participle “gone” after “have”."},
-    {"id":"could-have-came","type":"phrase","find":"could have came","replace":"could have come","reason":"Use the past participle “come” after “have”."},
-    {"id":"should-have-went","type":"phrase","find":"should have went","replace":"should have gone","reason":"Use the past participle “gone” after “have”."},
-    {"id":"should-have-came","type":"phrase","find":"should have came","replace":"should have come","reason":"Use the past participle “come” after “have”."},
-    {"id":"would-have-went","type":"phrase","find":"would have went","replace":"would have gone","reason":"Use the past participle “gone” after “have”."},
-    {"id":"would-have-came","type":"phrase","find":"would have came","replace":"would have come","reason":"Use the past participle “come” after “have”."},
-    {"id":"did-you-went","type":"phrase","find":"did you went","replace":"did you go","reason":"Use the base verb after “did”."},
-    {"id":"did-you-saw","type":"phrase","find":"did you saw","replace":"did you see","reason":"Use the base verb after “did”.","after":"^(?!\\s+(?:through|off|wood|logs?|timber|it in|that in|(?:the|a|any|some) (?:wood|logs?|boards?|planks?|branch|branches|timber)))"},
-    {"id":"did-you-took","type":"phrase","find":"did you took","replace":"did you take","reason":"Use the base verb after “did”."},
-    {"id":"doesnt-knows","type":"phrase","find":"doesn't knows","replace":"doesn't know","reason":"Use the base verb after “doesn't”."},
-    {"id":"dont-knows","type":"phrase","find":"don't knows","replace":"don't know","reason":"Use the base verb after “don't”.","before":"^(?![\\s\\S]*\\b(?:the|of|and|or|many|any|more|as)\\s+$)"},
-    {"id":"didnt-knew","type":"phrase","find":"didn't knew","replace":"didn't know","reason":"Use the base verb after “didn't”."},
-    {"id":"didnt-went","type":"phrase","find":"didn't went","replace":"didn't go","reason":"Use the base verb after “didn't”."},
-    {"id":"didnt-saw","type":"phrase","find":"didn't saw","replace":"didn't see","reason":"Use the base verb after “didn't”.","after":"^(?!\\s+(?:through|off|wood|logs?|timber|it in|that in|(?:the|a|any|some) (?:wood|logs?|boards?|planks?|branch|branches|timber)))"},
-    {"id":"didnt-took","type":"phrase","find":"didn't took","replace":"didn't take","reason":"Use the base verb after “didn't”."},
-    {"id":"he-dont","type":"phrase","find":"he don't","replace":"he doesn't","reason":"Third-person singular “he” takes “doesn't”.","before":"^(?![\\s\\S]*\\b(?:and|or|nor)\\s+$)"},
-    {"id":"she-dont","type":"phrase","find":"she don't","replace":"she doesn't","reason":"Third-person singular “she” takes “doesn't”.","before":"^(?![\\s\\S]*\\b(?:and|or|nor)\\s+$)"},
-    {"id":"it-dont","type":"phrase","find":"it don't","replace":"it doesn't","reason":"Third-person singular “it” takes “doesn't”.","before":"(?:^|[.!?:;,\\n]\\s*|\\b(?:and|but|so|because|if|when|while)\\s+)$"},
-    {"id":"we-was","type":"phrase","find":"we was","replace":"we were","reason":"Plural “we” takes “were”."},
-    {"id":"they-was","type":"phrase","find":"they was","replace":"they were","reason":"Plural “they” takes “were”."},
-    {"id":"you-was","type":"phrase","find":"you was","replace":"you were","reason":"“You” takes “were” in standard English.","before":"(?:^|[.!?:;,\\n]\\s*|\\b(?:but|so|because|if|when|while|that|what|who|how|where|why)\\s+)$"},
-    {"id":"i-is","type":"phrase","find":"I is","replace":"I am","reason":"Use “I am”.","caseSensitive":true,"before":"(?:^|[.!?\\n]\\s*|\\b(?:and|but|because|think|so)\\s+)$","after":"^\\s+(?:going|very|so|really|happy|sad|tired|sorry|from|here|ready|working|studying|living)\\b"},
-    {"id":"he-are","type":"phrase","find":"he are","replace":"he is","reason":"“He” takes “is”.","before":"^(?![\\s\\S]*\\b(?:and|or|nor)\\s+$)"},
-    {"id":"she-are","type":"phrase","find":"she are","replace":"she is","reason":"“She” takes “is”.","before":"^(?![\\s\\S]*\\b(?:and|or|nor)\\s+$)"},
-    {"id":"it-are","type":"phrase","find":"it are","replace":"it is","reason":"“It” takes “is”.","before":"(?:^|[.!?;\\n]\\s*|\\b(?:because|but|so|think)\\s+)$"},
-    {"id":"there-is-many","type":"phrase","find":"there is many","replace":"there are many","reason":"Plural “many” takes “there are”.","after":"^(?!\\s+an?\\b)"},
-    {"id":"there-is-several","type":"phrase","find":"there is several","replace":"there are several","reason":"Plural “several” takes “there are”.","after":"^(?!\\s+(?:hundred|thousand|million|billion|months['’]|years['’]|weeks['’]|days['’]))"},
-    {"id":"there-is-multiple","type":"phrase","find":"there is multiple","replace":"there are multiple","reason":"Plural “multiple” takes “there are”.","after":"^\\s+(?!(?:sclerosis|\\p{L}*ss|\\p{L}*us|\\p{L}*is)\\b)(?:\\p{L}+\\s+)?\\p{L}+s\\b(?!['’])"},
-    {"id":"less-people","type":"phrase","find":"less people","replace":"fewer people","reason":"Use “fewer” with countable nouns such as people.","severity":"suggestion","before":"^(?![\\s\\S]*\\b(?:the|earn|earns|earning|pay|pays|spend|spends|spending|cost|costs|eat|eats)\\s+$)"},
-    {"id":"less-students","type":"phrase","find":"less students","replace":"fewer students","reason":"Use “fewer” with countable nouns such as students.","severity":"suggestion","before":"^(?![\\s\\S]*\\b(?:the|earn|earns|earning|pay|pays|spend|spends|spending|cost|costs|eat|eats)\\s+$)"},
-    {"id":"less-items","type":"phrase","find":"less items","replace":"fewer items","reason":"Use “fewer” with countable nouns such as items.","severity":"suggestion","before":"^(?![\\s\\S]*\\b(?:the|earn|earns|earning|pay|pays|spend|spends|spending|cost|costs|eat|eats)\\s+$)"},
-    {"id":"amount-of-people","type":"phrase","find":"amount of people","replace":"number of people","reason":"Use “number of” with countable people.","severity":"suggestion","after":"^(?!\\s+(?:skills?|power|management|hours)\\b)"},
-    {"id":"between-you-and-i","type":"phrase","find":"between you and I","replace":"between you and me","reason":"The preposition “between” takes the object pronoun “me”."},
-    {"id":"its-a","type":"phrase","find":"its a","replace":"it's a","reason":"Use “it's” for “it is”.","after":"^\\s+(?!(?:priori|posteriori|cappella|capella|la|and|or|to)\\b)\\p{L}{2,}"},
-    {"id":"its-an","type":"phrase","find":"its an","replace":"it's an","reason":"Use “it's” for “it is”."},
-    {"id":"its-the","type":"phrase","find":"its the","replace":"it's the","reason":"Use “it's” for “it is”.","before":"^(?![\\s\\S]*\\b(?:what|which|who|where|how)\\s+$)"},
-    {"id":"its-not","type":"phrase","find":"its not","replace":"it's not","reason":"Use “it's” for “it is”.","after":"^\\s+(?:a|an|the|that|just|about|my|your|his|her|our|their|possible|like|really|me|you|enough|what|because|yet|always|working|going)\\b"},
-    {"id":"your-welcome","type":"phrase","find":"your welcome","replace":"you're welcome","reason":"Use “you're” for “you are”.","before":"(?:^|[.!?,;:\\n]\\s*|\\b(?:and|so|but|yes|no|oh)\\s+)$","after":"^\\s*(?:$|[.,!;:)]|(?:any ?time|to\\s+(?:join|come|use|stay|visit|try|ask|attend|contact|take|bring|share|call|leave|do))\\b)"},
-    {"id":"your-wrong","type":"phrase","find":"your wrong","replace":"you're wrong","reason":"Use “you're” for “you are”.","before":"(?:^|[.!?,;\\n]\\s*|\\b(?:think|know|but|because|that|if|when|believe|sure|say|said|says|guess)\\s+)$","after":"^\\s*(?:$|[.,;!?)]|(?:about|if|when|and|but|because|here|there|again)\\b)"},
-    {"id":"youre-name","type":"phrase","find":"you're name","replace":"your name","reason":"Use the possessive “your”.","after":"^(?!\\s+\\p{L}+ing\\b)"},
-    {"id":"youre-email","type":"phrase","find":"you're email","replace":"your email","reason":"Use the possessive “your”.","after":"^(?!\\s+\\p{L}+ing\\b)"},
-    {"id":"youre-address","type":"phrase","find":"you're address","replace":"your address","reason":"Use the possessive “your”.","after":"^(?!\\s+\\p{L}+ing\\b)"},
-    {"id":"youre-phone","type":"phrase","find":"you're phone","replace":"your phone","reason":"Use the possessive “your”.","after":"^(?!\\s+\\p{L}+ing\\b)"},
-    {"id":"theyre-own","type":"phrase","find":"they're own","replace":"their own","reason":"Use the possessive “their”."},
-    {"id":"there-own","type":"phrase","find":"there own","replace":"their own","reason":"Use the possessive “their”.","before":"\\b(?:on|in|with|of|for|by|to|at|have|has|had|do|make|made|use|used|using|into|choose|build|write|bring|find|under|start|follow|pay|cook|run|wear)\\s+$","canAutoApply":false},
-    {"id":"their-is","type":"phrase","find":"their is","replace":"there is","reason":"Use “there is” to introduce existence.","before":"^(?![\\s\\S]*\\b(?:form|word|pronoun|of|and|or|possessive|with|than)\\s+$)"},
-    {"id":"their-are","type":"phrase","find":"their are","replace":"there are","reason":"Use “there are” to introduce existence.","before":"^(?![\\s\\S]*\\b(?:form|word|pronoun|of|and|or|possessive|with|than)\\s+$)"},
-    {"id":"its-own","type":"phrase","find":"it's own","replace":"its own","reason":"Use the possessive “its”.","after":"^(?!\\s+goals?\\s+that\\b)"},
-    {"id":"whos-turn","type":"phrase","find":"who's turn","replace":"whose turn","reason":"Use the possessive “whose”."},
-    {"id":"whose-going","type":"phrase","find":"whose going","replace":"who's going","reason":"Use “who's” for “who is”.","after":"^\\s+(?:to|with|home|first|out|there)\\b"},
-    {"id":"to-much","type":"phrase","find":"to much","replace":"too much","reason":"Use “too” for an excessive amount.","before":"\\b(?:is|are|was|were|it['’]s|that['’]s|far|way|have|has|had|got|eat|ate|spend|spent|cost|costs|there are|there were)\\s+(?:a\\s+(?:bit|little)\\s+)?$","after":"^(?!\\s+(?:of|larger|smaller|higher|lower|older|younger|greater)\\b)"},
-    {"id":"to-many","type":"phrase","find":"to many","replace":"too many","reason":"Use “too” for an excessive amount.","before":"\\b(?:far|way|have|has|had|got|there are|there were|eat|ate|make|ask|spend)\\s+$","after":"^\\s+(?!(?:of|people)\\b)\\p{L}+"},
-    {"id":"to-late","type":"phrase","find":"to late","replace":"too late","reason":"Use “too” for an excessive degree.","before":"\\b(?:is|was|it['’]s|be|far|way|arrived|came|left|not|a bit|a little)\\s+$","after":"^\\s*(?:$|[.,;!?)]|(?:to|for|now|because|in the)\\b)"},
-    {"id":"to-early","type":"phrase","find":"to early","replace":"too early","reason":"Use “too” for an excessive degree.","before":"\\b(?:is|was|it['’]s|be|far|way|arrived|came|left|not|a bit|a little)\\s+$","after":"^\\s*(?:$|[.,;!?)]|(?:to|for|now|because|in the)\\b)"},
-    {"id":"alot","type":"phrase","find":"alot","replace":"a lot","reason":"“A lot” is written as two words."},
-    {"id":"infront","type":"phrase","find":"infront","replace":"in front","reason":"“In front” is written as two words."},
-    {"id":"everytime","type":"phrase","find":"everytime","replace":"every time","reason":"“Every time” is written as two words."},
-    {"id":"atleast","type":"phrase","find":"atleast","replace":"at least","reason":"“At least” is written as two words."},
-    {"id":"aswell","type":"phrase","find":"aswell","replace":"as well","reason":"“As well” is written as two words."},
-    {"id":"incase","type":"phrase","find":"incase","replace":"in case","reason":"“In case” is written as two words.","caseSensitive":true,"before":"^(?![\\s\\S]*\\b(?:to|will|must|can|should|workers|they|we)\\s+$)","after":"^\\s+(?:of|it|we|you|he|she|they|i|the|there|something|anyone|someone|anything)\\b"},
-    {"id":"noone","type":"phrase","find":"noone","replace":"no one","reason":"“No one” is written as two words.","caseSensitive":true},
-    {"id":"eachother","type":"phrase","find":"eachother","replace":"each other","reason":"“Each other” is written as two words."},
-    {"id":"looking-forward-to-hear","type":"phrase","find":"looking forward to hear","replace":"looking forward to hearing","reason":"“Look forward to” takes the -ing form."},
-    {"id":"look-forward-to-hear","type":"phrase","find":"look forward to hear","replace":"look forward to hearing","reason":"“Look forward to” takes the -ing form."},
-    {"id":"reason-is-because","type":"phrase","find":"the reason is because","replace":"the reason is that","reason":"“The reason is that” avoids saying “reason” twice; many editors ask for it.","severity":"suggestion","canAutoApply":false},
-    {"id":"a-before-vowel","type":"regex","find":"(?<![\\p{L}\\p{N}'’\\-.])a\\s+((?:(?!(?:about|above|across|after|again|along|alongside|also|although|among|amongst|and|any|are|around|away|even|ever|everywhere|each|either|else|every|into|inside|instead|its|once|onto|only|other|others|otherwise|over|outside|appears|equal|equals|always|already|exists|occurs|is|as|at|if|in|it|on|or|of|off)\\b|eu|ewe|one|once|oui|ouija)[aeio]\\p{Ll}{2,}|(?:un(?!animous|animity|ary\\b|i(?!n[a-z])|a\\b|o\\b)|up|ug|ul|um|ur(?![aeiou]))\\p{Ll}{2,}|hour|hours|hourly|honest|honou?r|honorary|honou?rable|heir))(?![\\p{L}'’]*[_(])\\b","replace":"an $1","reason":"Use “an” before a vowel sound.","caseSensitive":true,"before":"^(?![\\s\\S]*(?:\\b(?:vitamin|hepatitis|influenza|type|group|option|plan|grade|variable|point|class|part|section|phase|level|method|letter|and|or|appendix|exhibit|step|la|para|esta|ou|al|que|di|da|si|vs)|[=+*/<>-])\\s*$)","after":"^(?!\\s*[=<>+*/])"},
-    {"id":"a-before-vowel-start","type":"regex","find":"\\bA\\s+((?:(?!(?:about|above|across|after|again|along|alongside|also|although|among|amongst|and|any|are|around|away|even|ever|everywhere|each|either|else|every|into|inside|instead|its|once|onto|only|other|others|otherwise|over|outside|appears|equal|equals|always|already|exists|occurs|is|as|at|if|in|it|on|or|of|off)\\b|eu|ewe|one|once|oui|ouija)[aeio]\\p{Ll}{2,}|(?:un(?!animous|animity|ary\\b|i(?!n[a-z])|a\\b|o\\b)|up|ug|ul|um|ur(?![aeiou]))\\p{Ll}{2,}|hour|hours|hourly|honest|honou?r|honorary|honou?rable|heir))\\b","replace":"An $1","reason":"Use “an” before a vowel sound.","caseSensitive":true,"before":"(?:^|[.!?:;\\n][\\\"”’)]?\\s*)$"},
-    {"id":"an-before-consonant","type":"regex","find":"\\b(an)\\s+((?:university|universities|user|users|unique|union|unit|uniform|usual|useful|used|european|one|once|euro|ubiquitous|unanimous|unified|universal|utility|usable)\\b|(?!(?:then|the|to|that|they|their|there|this|these|those|be|but|by|can|could|do|did|does|get|give|go|just|put|take|was|were|we|when|what|who|will|with|you|your|below|before|because|both|different|two|ten|three|twelve|van|von|der|den|de)\\b)[bcdgjkptvwyz]\\p{L}{3,}\\b)","replace":"a $2","reason":"Use “a” before a consonant sound.","caseSensitive":true,"before":"^(?![\\s\\S]*(?:\\b(?:der|die|das|ist|und|van|en)|-)\\s*$)"},
-    {"id":"forward-to-see","type":"phrase","find":"forward to see","replace":"forward to seeing","reason":"After “look forward to”, use the -ing form.","before":"\\blook(?:s|ed|ing)?\\s+$"},
-    {"id":"forward-to-meet","type":"phrase","find":"forward to meet","replace":"forward to meeting","reason":"After “look forward to”, use the -ing form.","before":"\\blook(?:s|ed|ing)?\\s+$"},
-    {"id":"forward-to-receive","type":"phrase","find":"forward to receive","replace":"forward to receiving","reason":"After “look forward to”, use the -ing form.","before":"\\blook(?:s|ed|ing)?\\s+$"},
-    {"id":"despite-of","type":"phrase","find":"despite of","replace":"despite","reason":"“Despite” takes no “of”; the other form is “in spite of”.","before":"^(?![\\s\\S]*\\bin\\s+$)"},
-    {"id":"in-despite-of","type":"phrase","find":"in despite of","replace":"in spite of","reason":"The fixed phrase is “in spite of”.","alternatives":["despite"]},
-    {"id":"superior-than","type":"phrase","find":"superior than","replace":"superior to","reason":"“Superior” takes “to”."},
-    {"id":"inferior-than","type":"phrase","find":"inferior than","replace":"inferior to","reason":"“Inferior” takes “to”."},
-    {"id":"was-suppose-to","type":"phrase","find":"suppose to","replace":"supposed to","reason":"After “be”, use “supposed to”.","before":"\\b(?:is|are|was|were|am|i['’]m|you['’]re|we['’]re|they['’]re|it['’]s|not)\\s+$","after":"^\\s+\\p{L}"},
-    {"id":"comparative-then","type":"regex","find":"\\b((?:high|low|bigg|small|larg|fast|slow|cheap|strong|weak|old|young|long|short|great|few|lat|earli)er|better|worse|less)\\s+then\\s+(last|before|ever|expected|average|other|others)\\b","replace":"$1 than $2","reason":"Use “than” in comparisons.","caseSensitive":false},
-    {"id":"irregardless","type":"phrase","find":"irregardless","replace":"regardless","reason":"The standard word is “regardless”.","severity":"suggestion"},
-    {"id":"doesnt-has","type":"regex","find":"\\b(does|do|did)(n['’]t|\\s+not)\\s+(?:has|had)\\b","replace":"$1$2 have","reason":"After “do”, use the base verb “have”.","caseSensitive":false},
-    {"id":"he-have","type":"regex","find":"\\b(he|she)\\s+have\\b","replace":"$1 has","reason":"Use “has” with he and she.","caseSensitive":false,"before":"(?:^|[.!?:;\\n]\\s*|\\b(?:because|when|although)\\s+)$","after":"^\\s+(?!to\\b)\\p{L}"},
-    {"id":"they-has","type":"regex","find":"\\b(they|we)\\s+has\\b","replace":"$1 have","reason":"Use “have” with we and they.","caseSensitive":false},
-    {"id":"i-has","type":"regex","find":"\\bI\\s+has\\b","replace":"I have","reason":"Use “have” with “I”.","before":"(?:^|[.!?\\n]\\s*|\\b(?:and|but|because|so|if|when)\\s+)$"},
-    {"id":"can-not","type":"phrase","find":"can not","replace":"cannot","reason":"“Cannot” is normally one word.","severity":"suggestion","after":"^(?!\\s+(?:only|just|merely|simply)\\b)"},
-    {"id":"i-have-went","type":"regex","find":"\\b((?:I|we|they|you)(?:\\s+have|['’]ve)|(?:he|she)\\s+has)((?:\\s+(?:already|never|always|just|also))?)\\s+went\\b","replace":"$1$2 gone","reason":"Use the past participle “gone” after “have”.","caseSensitive":false,"before":"(?:^|[.!?,;\\n]\\s*|\\b(?:because|but|so|think)\\s+)$"},
-    {"id":"more-then","type":"phrase","find":"more then","replace":"more than","reason":"Use “than” in comparisons.","after":"^\\s+(?:\\d|half|twice|enough|one|two|three|four|five|six|ten|a (?:hundred|thousand|million|year|week|month|day|third|quarter|few))"}
+    {
+      "id": "a-an",
+      "type": "article",
+      "find": "(?!(?:about|above|across|after|again|along|alongside|also|although|always|already|among|amongst|and|any|appears|are|around|away|even|ever|everywhere|each|either|else|equals?|every|exists|if|in|inside|instead|into|is|it|its|occurs|of|off|on|once|only|onto|or|other|others|otherwise|outside|over|as|at|the|then|to|that|they|their|there|this|these|those|be|but|by|can|could|do|did|does|get|give|go|just|put|take|was|were|we|when|what|who|will|with|you|your|below|before|because|both|homage|NW|SW|see|help|everything|everyone|anything|him|her|his|me|my|your|van|von|der|den|de|la|le|un|una|el|et|en|al|au|du)\\b)(?<![.!?:;]\\sa\\s(?=\\p{Lu}\\p{Ll}))[\\p{L}\\p{N}][\\p{L}\\p{N}’'\\-]*",
+      "reason": "“A” goes before a consonant sound, “an” before a vowel sound: an hour, a user, an MRI scan.",
+      "before": "^(?![\\s\\S]*(?:\\b(?:vitamin|hepatitis|influenza|type|group|option|plan|grade|variable|point|class|part|section|phase|level|method|letter|appendix|exhibit|step|la|para|esta|ou|al|que|di|da|si|vs)|[=+*/<>-])\\s*$)",
+      "formerIDs": ["a-before-vowel", "a-before-vowel-start", "an-before-consonant"]
+    },
+    {
+      "id": "modal-of",
+      "type": "regex",
+      "find": "\\b((?:could|would|should|must|might|may)(?:n['’]t)?)\\s+of\\b",
+      "replace": "$1 have",
+      "reason": "“Of” here stands for “have”.",
+      "caseSensitive": false,
+      "before": "^(?![\\s\\S]*\\b(?:what|whatever|much|many|all|little|few|best|the|his|her|its|our|their|full|any|every)\\s+(?:\\p{L}+\\s+){0,2}$)",
+      "after": "^\\s+(?:(?:also|never|always|easily|just|only|probably|at least)\\s+)?(?:been|done|gone|had|made|said|seen|taken|given|known|told|left|kept|put|come|got|gotten|found|thought|bought|brought|sent|written|read|run|won|lost|paid|built|heard|felt|met|shown|become|broken|chosen|driven|eaten|fallen|forgotten|spoken|stolen|understood|\\p{L}{2,}ed)\\b",
+      "needs": ["of"],
+      "formerIDs": ["could-of", "would-of", "should-of", "must-of", "might-of"]
+    },
+    {
+      "id": "aux-base-verb",
+      "type": "words",
+      "reason": "After “do”, “can”, “will” and the like, the verb takes its base form: “%@”.",
+      "before": "^(?![\\s\\S]*\\bmust\\s+$)^(?=[\\s\\S]*(?:n['’]t|\\b(?:do|does|did|not|will|would|can|could|should|must|may|might|shall|cannot|i|you|he|she|it|we|they|never|also|always|even|ever|really|just|still|actually|easily|only))\\s+$)(?![\\s\\S]*\\bthe\\s+don['’]t\\s+$)(?![\\s\\S]*(?:\\b(?:the|a|an|my|your|his|her|its|our|their|this|that|free|good|ill|last|own|iron|political|living|god['’]s|trash|garbage|tin|beer|soda|watering|spray|oil|(?:i|you|he|she|it|we|they)\\s+(?:did|do|does)|(?:all|everything|anything|those|anyone|everyone|people|whoever)(?:\\s+(?:who|that))?(?:\\s+(?:i|you|he|she|it|we|they))?|(?:what|whatever|wherever|whenever)\\s+(?:i|you|he|she|it|we|they)|as\\s+\\p{L}+\\s+as(?:\\s+(?:i|you|he|she|it|we|they))?)\\s+)(?:will|can|could|might|must|would|may|did|do|does)\\s+(?:(?:i|you|he|she|it|we|they)\\s+)?$)[\\s\\S]*(?:\\b(?:do|does|did)(?:n['’]t|\\s+not|\\s+(?:i|you|he|she|it|we|they))|\\b(?-i:will|would|can|could|should|must|may|might|shall|cannot)(?:\\s+not)?|\\b(?:wo|would|ca|could|should|must)n['’]t)\\s+(?:(?:not|never|also|always|even|ever|really|just|still|actually|easily|only)\\s+)?$",
+      "after": "^(?!['’\\-]|\\s+(?:through\\b|(?:(?:the|a|an|any|some|your|this)\\s+)?(?:\\p{L}+\\s+)?(?:wood|logs?|timber|boards?|planks?|branch(?:es)?|company|business|firm|charity|school|society|colony|movement)\\b))",
+      "formerIDs": ["dont-knows", "did-you-went", "did-you-saw", "did-you-took", "didnt-knew", "didnt-went", "didnt-saw", "didnt-took", "doesnt-knows", "doesnt-has"],
+      "words": {
+        "went": "go", "came": "come", "saw": "see", "did": "do", "took": "take", "made": "make", "got": "get",
+        "ate": "eat", "wrote": "write", "ran": "run", "spoke": "speak", "gave": "give", "knew": "know",
+        "thought": "think", "brought": "bring", "bought": "buy", "began": "begin", "forgot": "forget",
+        "found": "find", "left": "leave", "slept": "sleep", "told": "tell", "felt": "feel", "kept": "keep",
+        "met": "meet", "stood": "stand", "won": "win", "lost": "lose", "paid": "pay", "said": "say", "sent": "send",
+        "spent": "spend", "built": "build", "taught": "teach", "caught": "catch", "chose": "choose",
+        "drove": "drive", "drank": "drink", "swam": "swim", "sang": "sing", "grew": "grow", "drew": "draw",
+        "flew": "fly", "threw": "throw", "wore": "wear", "broke": "break", "became": "become",
+        "understood": "understand", "heard": "hear", "held": "hold", "had": "have", "has": "have", "does": "do",
+        "goes": "go", "comes": "come", "gets": "get", "makes": "make", "takes": "take", "gives": "give",
+        "sees": "see", "knows": "know", "says": "say", "thinks": "think", "wants": "want", "speaks": "speak",
+        "becomes": "become", "brings": "bring", "keeps": "keep", "lets": "let", "tells": "tell", "feels": "feel",
+        "eats": "eat", "buys": "buy", "learns": "learn", "understands": "understand", "happens": "happen",
+        "provides": "provide", "allows": "allow", "improves": "improve", "reduces": "reduce", "depends": "depend",
+        "writes": "write", "reads": "read", "sells": "sell", "likes": "like", "loves": "love", "needs": "need",
+        "believes": "believe", "agrees": "agree", "exists": "exist", "teaches": "teach", "pays": "pay",
+        "loses": "lose", "sends": "send", "meets": "meet", "hears": "hear", "chooses": "choose", "affects": "affect",
+        "contains": "contain", "seems": "seem", "remains": "remain", "requires": "require"
+      }
+    },
+    {
+      "id": "have-participle",
+      "type": "words",
+      "reason": "After “have”, the verb takes its past participle: “%@”.",
+      "before": "^(?![\\s\\S]*\\b(?:the|any|some|no|every|all|only|first|last|few|little|much|what|whatever|everything|anything|something|money|that|who)\\s+(?:\\p{L}+\\s+){0,3}(?:i|we|he|she|they|you|it)\\s+(?:have|had|has)\\s+$)[\\s\\S]*(?:\\b(?:have|has|had|having)(?:n['’]t)?|\\p{L}['’]ve)\\s+(?:not\\s+)?(?:(?:already|never|always|just|also|ever|recently|even|only|since|finally|probably|now|really)\\s+)?$",
+      "after": "^(?!['’\\-])",
+      "formerIDs": ["could-have-went", "could-have-came", "should-have-went", "should-have-came", "would-have-went", "would-have-came", "i-have-went"],
+      "words": {
+        "went": "gone", "saw": "seen", "did": "done", "took": "taken", "came": "come", "ate": "eaten",
+        "wrote": "written", "drank": "drunk", "gave": "given", "broke": "broken", "spoke": "spoken",
+        "chose": "chosen", "ran": "run", "began": "begun", "fell": "fallen", "drove": "driven", "flew": "flown",
+        "grew": "grown", "knew": "known", "threw": "thrown", "wore": "worn", "stole": "stolen", "sang": "sung",
+        "swam": "swum", "rode": "ridden", "became": "become", "overcame": "overcome", "drew": "drawn",
+        "froze": "frozen", "woke": "woken", "forgot": "forgotten"
+      }
+    },
+    {
+      "id": "passive-participle",
+      "type": "words",
+      "reason": "The passive takes the past participle: “%@”.",
+      "before": "\\b(?:is|are|was|were|been|being|be)\\s+$",
+      "after": "^\\s+by\\s+(?!\\d|noon|midnight|then|now|next|the (?:end|time|age|start)|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\\p{L}",
+      "words": {
+        "saw": "seen", "did": "done", "took": "taken", "ate": "eaten", "wrote": "written", "gave": "given",
+        "broke": "broken", "spoke": "spoken", "chose": "chosen", "drove": "driven", "threw": "thrown",
+        "wore": "worn", "stole": "stolen", "sang": "sung", "drew": "drawn"
+      }
+    },
+    {
+      "id": "he-she-it",
+      "type": "words",
+      "reason": "“He”, “she” and “it” take “%@”.",
+      "before": "(?:^|[.!?;:\\n][\\\"”’)]?\\s*|,\\s+|\\b(?:but|so|because|when|while|although|though|since)\\s+)(?:he|she|it)\\s+$",
+      "after": "^(?!['’\\-]|\\s*[?])",
+      "formerIDs": ["he-are", "she-are", "it-are", "he-have"],
+      "words": {
+        "have": "has", "are": "is", "do": "does", "go": "goes", "want": "wants", "know": "knows", "think": "thinks",
+        "say": "says", "like": "likes", "make": "makes", "feel": "feels", "work": "works", "live": "lives",
+        "aren't": "isn't", "haven't": "hasn't"
+      }
+    },
+    {
+      "id": "needs-to",
+      "type": "regex",
+      "find": "\\b(he|she|it|everyone|everybody|someone|(?:each|every)\\s+\\p{Ll}+)\\s+need(?=\\s+(?:to|an?|the|more|some|help)\\b)",
+      "replace": "$1 needs",
+      "reason": "“Needs” after a singular subject.",
+      "caseSensitive": false,
+      "before": "(?:^|[.!?;:\\n][\\\"”’)]?\\s*|,\\s+|\\b(?:but|so|because|when|although|though|since)\\s+)$"
+    },
+    {
+      "id": "he-dont",
+      "type": "regex",
+      "find": "\\b(he|she|it|this|that|everyone|nobody|someone)\\s+don(['’])t\\b",
+      "replace": "$1 doesn$2t",
+      "reason": "“He”, “she” and “it” take “doesn’t”.",
+      "caseSensitive": false,
+      "before": "(?:^|[.!?;:\\n][\\\"”’)]?\\s*|,\\s+|\\b(?:but|so|because|when|while|although|though|since|if|say|says|said|think|know)\\s+)$",
+      "needs": ["don"],
+      "formerIDs": ["she-dont", "it-dont"]
+    },
+    {
+      "id": "singular-subject",
+      "type": "words",
+      "reason": "The subject is singular here, so the verb is “%@”.",
+      "before": "(?:^|[.!?;:\\n][\\\"”’)]?\\s*|,\\s+|\\b(?:but|so|because|when|although|though|since|that)\\s+)(?:everyone|everybody|someone|somebody|anyone|anybody|nobody|no one|everything|nothing|something|(?:every|each)\\s+{{NOUN}}|(?:each|one)\\s+of\\s+(?:us|them|(?:the|my|your|his|her|our|their|these|those)\\s+(?:\\p{Ll}+\\s+)?(?:\\p{Ll}+s|people|children|women|men))|the number of\\s+(?:\\p{Ll}+\\s+)?{{PLURAL}})\\s+$",
+      "after": "^(?!['’\\-])",
+      "words": {
+        "have": "has", "are": "is", "were": "was", "do": "does", "know": "knows", "want": "wants", "think": "thinks",
+        "agree": "agrees", "believe": "believes", "don't": "doesn't", "aren't": "isn't", "haven't": "hasn't"
+      }
+    },
+    {
+      "id": "plural-subject",
+      "type": "words",
+      "reason": "The subject is plural here, so the verb is “%@”.",
+      "before": "(?:\\b(?:we|they)|{{CLAUSE}}(?:you|these|those|people|(?-i:children|women|men|students|parents|teachers|researchers)|{{DET}}\\s+(?:\\p{Ll}+\\s+)?{{PLURAL}}))\\s+$",
+      "after": "^(?!['’\\-])",
+      "formerIDs": ["we-was", "they-was", "you-was", "they-has"],
+      "words": {
+        "was": "were", "is": "are", "has": "have", "does": "do", "wasn't": "weren't", "isn't": "aren't",
+        "hasn't": "haven't", "doesn't": "don't", "shows": "show", "makes": "make", "needs": "need", "wants": "want",
+        "thinks": "think", "says": "say", "believes": "believe", "suggests": "suggest", "indicates": "indicate",
+        "feels": "feel", "knows": "know", "goes": "go", "comes": "come", "takes": "take", "gives": "give",
+        "gets": "get", "lives": "live", "likes": "like", "becomes": "become", "seems": "seem"
+      }
+    },
+    {
+      "id": "i-verb",
+      "type": "words",
+      "reason": "“I” takes “%@”.",
+      "before": "(?:^|[.!?\\n][\\\"”’)]?\\s*|\\b(?:but|because|think|so|if|when|that)\\s+)(?-i:I)\\s+$",
+      "after": "^\\s+(?:a|an|no|to|not|two|many|some|never|been|going|very|so|really|happy|sad|tired|sorry|from|here|ready|working|studying|living|know|like|want|think|have|understand|my|the)\\b",
+      "formerIDs": ["i-is", "i-has"],
+      "words": {
+        "is": "am", "are": "am", "has": "have", "doesn't": "don't"
+      }
+    },
+    {
+      "id": "there-are",
+      "type": "words",
+      "reason": "What follows is plural, so “there %@”.",
+      "before": "\\bthere\\s+$",
+      "after": "^\\s+(?:(?:not|also|so|too|only)\\s+)?(?:many(?!\\s+an?\\b)|(?:several|various|numerous)(?!\\s+(?:hundred|thousand|million|billion|\\p{L}+['’]))|multiple\\s+(?!(?:sclerosis|\\p{L}*ss|\\p{L}*us|\\p{L}*is)\\b)(?:\\p{L}+\\s+)?\\p{L}+s\\b(?!['’])|(?:{{NUM}}|some|no|a lot of|lots of|a few)\\s+(?:\\p{Ll}+\\s+)?(?:people|{{PLURAL}})\\b(?!['’]))",
+      "formerIDs": ["there-is-many", "there-is-several", "there-is-multiple"],
+      "words": {
+        "is": "are", "was": "were", "isn't": "aren't", "wasn't": "weren't", "has been": "have been"
+      }
+    },
+    {
+      "id": "there-is",
+      "type": "words",
+      "reason": "What follows is singular, so “there %@”.",
+      "before": "\\bthere\\s+$",
+      "after": "^\\s+(?:an?|one)\\s+(?:(?:big|serious|good|new|small|simple|clear|major|great|real)\\s+)?{{NOUN}}\\b(?!s|['’\\-]|\\s*,|\\s+(?:and|or|\\p{L}+s)\\b)",
+      "words": {
+        "are": "is", "were": "was", "aren't": "isn't", "weren't": "wasn't"
+      }
+    },
+    {
+      "id": "this-plural",
+      "type": "regex",
+      "find": "\\bthis(?=\\s+(?:\\p{Ll}+\\s+)?{{PLURAL}}\\s+(?:are|were|have|show|suggest|do)\\b)",
+      "replace": "these",
+      "reason": "“This” is singular; the plural is “these”.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "before": "{{CLAUSE}}$",
+      "needs": ["this"]
+    },
+    {
+      "id": "those-kinds",
+      "type": "regex",
+      "find": "\\b(these|those)\\s+(kind|type|sort)\\s+of\\b",
+      "replace": "$1 $2s of",
+      "reason": "“These” and “those” go with “kinds”.",
+      "caseSensitive": false,
+      "needs": ["these", "those"]
+    },
+    {
+      "id": "to-after-modal",
+      "type": "regex",
+      "find": "\\b((?-i:should|must|can|could)(?:n['’]t|\\s+not)?|cannot)\\s+to\\s+(?={{VERB}})",
+      "replace": "$1 ",
+      "reason": "No “to” after “should”, “must”, “can” or “could”.",
+      "caseSensitive": false,
+      "before": "^(?![\\s\\S]*\\b(?:(?:all|everything|anything|whatever|what|as|than|more|much|best|most|do|does|did|doing|done|nothing|little|that|harder|hard)\\s+(?:(?:that\\s+)?(?:\\p{L}+\\s+){0,3})?|(?:a|the)\\s+)$)",
+      "needs": ["should", "must", "can", "could", "cannot", "shouldn", "mustn"]
+    },
+    {
+      "id": "between-you-and-me",
+      "type": "regex",
+      "find": "\\b(between\\s+(?:(?:my|his|her|the)\\s+)?\\p{L}+\\s+and)\\s+(?-i:I)\\b",
+      "replace": "$1 me",
+      "reason": "After “between”, use “me”.",
+      "caseSensitive": false,
+      "after": "^(?:\\s*(?:$|[.,;:!?)\\n])|\\s+(?:is|was|that|on|in|about|for|when|has)\\b)",
+      "needs": ["between"],
+      "formerIDs": ["between-you-and-i"]
+    },
+    {
+      "id": "subject-pronoun",
+      "type": "regex",
+      "find": "(?<=^|[.!?\\n]\\s)Me\\s+and\\s+((?:my\\s+)?\\p{L}+)(?=\\s+(?:went|are|were|have|had|like|will|go|want|love|live|both|used|did|decided|got)\\b)",
+      "replace": "$1 and I",
+      "reason": "The subject form comes first: “… and I”.",
+      "caseSensitive": true,
+      "preserveCase": true,
+      "needs": ["me"]
+    },
+    {
+      "id": "him-and",
+      "type": "words",
+      "reason": "As the subject, use “%@”.",
+      "before": "(?:^|[.!?\\n][\\\"”’)]?\\s*)$",
+      "after": "^\\s+and\\s+(?:(?:his|her|my|their|the)\\s+\\p{Ll}+|(?-i:\\p{Lu}\\p{Ll}+)|I)\\s+(?:are|were|have|had|went|go|live|lived|like|want|will|both|got|used|did)\\b",
+      "words": {
+        "him": "he", "them": "they"
+      }
+    },
+    {
+      "id": "its-it-is",
+      "type": "regex",
+      "find": "\\bits(?=\\s+(?:an\\s+\\p{L}|a\\s+(?!(?:priori|posteriori|cappella|capella|la|and|or|to)\\b)\\p{L}{2}|the\\s+\\p{L}|been\\b|going\\s+to\\b|not\\s+(?:a|an|the|that|just|about|my|your|his|her|our|their|possible|like|really|me|you|enough|what|because|yet|always|working|going|fair|easy|good|true|late)\\b|(?:very|really|so|too|quite)\\s+(?:cold|hot|hard|difficult|easy|important|nice|good|bad|late|early|expensive|cheap|big|small|far|boring|fun|interesting|useful|sad|beautiful|dangerous|helpful|long)\\b(?!\\s+(?!to\\b|for\\b|that\\b|and\\b|but\\b|here\\b|today\\b|now\\b|when\\b|if\\b|because\\b)\\p{L})|(?:important|hard|easy|difficult|impossible|possible|time|better|great|nice|good)\\s+to\\s))",
+      "replace": "it's",
+      "reason": "“It’s” means “it is” or “it has”.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "before": "^(?![\\s\\S]*\\b(?:what|which|who|where|how|of|with)\\s+$)",
+      "needs": ["its"],
+      "formerIDs": ["its-a", "its-an", "its-the", "its-not"]
+    },
+    {
+      "id": "it-is-its",
+      "type": "regex",
+      "find": "\\bit['’]s(?=\\s+own\\b(?!\\s+goals?\\s+that\\b))|(?<=\\b(?:of|in|on|with|from|by|for|to|about|under|has|had|have|lost|wagged|changed|improve|increase|increased|shows|and)\\s)it['’]s(?=\\s+(?:tail|name|size|value|values|history|form|users|customers|members|effects?|role|role|owner|purpose|content|meaning|impact|quality|price|colou?r|shape|surface|structure|economy|citizens|population|beauty|origins?|head|legs|eyes|mouth|wings|roots|staff|employees|founder|capital|neighbou?rs|culture|leaders?|students|parts|environment|natural|current|original)\\b)",
+      "replace": "its",
+      "reason": "“Its” shows what belongs to it.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "needs": ["it"],
+      "formerIDs": ["its-own"]
+    },
+    {
+      "id": "your-youre",
+      "type": "regex",
+      "find": "\\byour(?=\\s+(?:(?:welcome|wrong|right|late|early|correct|joking|kidding|lucky|sure|busy)\\s*(?:$|[.,;:!?)\\n])|(?:wrong|right|late|early|correct|sure|lucky)\\s+(?:about|if|when|but|because|again)\\b|late\\s+for\\b|sure\\s+(?:that|to|you)\\b|lucky\\s+(?:to|that|you)\\b|welcome\\s+(?:any ?time|to\\s+(?:join|come|use|stay|visit|try|ask|attend|contact|take|bring|share|call|leave|do))\\b|going\\s+to\\s+(?:be|have|get|need|love|like|see|find|make|die|fail|lose|win|miss|want|regret)\\b|not\\s+(?:a|an|the|going|sure|ready|alone|allowed|able|supposed|coming|here|wrong|right|happy|too|so|very)\\b|(?:able|supposed|allowed)\\s+to\\b))",
+      "replace": "you're",
+      "reason": "“You’re” means “you are”.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "before": "(?:^|[.!?,;:\\n][\\\"”’)]?\\s*|\\b(?:think|know|but|because|that|if|when|while|believe|sure|say|said|says|guess|and|so|yes|no|oh|hope|as|unless|until|where|what|since)\\s+)$",
+      "needs": ["your"],
+      "formerIDs": ["your-welcome", "your-wrong"]
+    },
+    {
+      "id": "youre-your",
+      "type": "regex",
+      "find": "\\byou['’]re(?=\\s+(?:name|email|e-mail|address|phone|own|bag|book|house|car|password|opinion|account|order|help|letter|mind|hands?|head|heart|computer|website|advice|job|turn|feedback|message|reply|support|patience)\\b(?!['’\\-]|\\s+\\p{L}+ing\\b))",
+      "replace": "your",
+      "reason": "“Your” shows what belongs to you.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "needs": ["you"],
+      "formerIDs": ["youre-name", "youre-email", "youre-address", "youre-phone"]
+    },
+    {
+      "id": "their-there",
+      "type": "regex",
+      "find": "\\btheir(?=\\s+(?:is|are|was|were|isn['’]t|aren['’]t|wasn['’]t|weren['’]t|has been|have been|will be)\\b)",
+      "replace": "there",
+      "reason": "“There” introduces “is” and “are”.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "before": "^(?![\\s\\S]*\\b(?:form|word|pronoun|of|and|or|possessive|with|than)\\s+$)",
+      "needs": ["their"],
+      "formerIDs": ["their-is", "their-are"]
+    },
+    {
+      "id": "their-theyre",
+      "type": "regex",
+      "find": "\\b(?:their|there)(?=\\s+(?:going\\s+to\\s+(?:be|have|get|need|love|see|find|make|win|lose|want|take|do|try|go|come|leave)|coming\\s+(?:back|over|home|here|tomorrow|today|tonight|soon)|not\\s+(?:going|coming|ready|happy|allowed|able)|trying\\s+to|supposed\\s+to)\\b)",
+      "replace": "they're",
+      "reason": "“They’re” means “they are”.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "before": "(?:^|[.!?;:,\\n][\\\"”’)]?\\s*|\\b(?:and|but|so|because|when|while|although|though|since|think|believe|know|hope|say|says|said|feel|that)\\s+)$",
+      "needs": ["their", "there"]
+    },
+    {
+      "id": "there-their",
+      "type": "regex",
+      "find": "\\b(?=the(?:re|y['’]re)\\s)(?:\\bthey['’]re(?=\\s+own\\b)|(?<=\\b(?:on|in|with|of|for|by|to|at|have|has|had|do|make|made|use|used|using|into|choose|build|write|bring|find|under|start|follow|pay|cook|run|wear)\\s)there(?=\\s+own\\b)|(?<=^|[.!?\\n]\\s)There(?=\\s+(?:car|house|mother|father|son|daughter|name|flat|teacher|dog|parents|children|names)\\s+(?:is|are|was|were|has|have|had)\\b)|(?<=\\b(?:with|of|for|love|loved|lost|help|visit|visited|sold|from|about|miss)\\s)there(?=\\s+(?:car|house|home|parents|mother|father|children|kids|names?|jobs?|families|family|lives|life|friends|homework|minds?|money|teachers?|phones?)\\b))",
+      "replace": "their",
+      "reason": "“Their” shows what belongs to them.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "needs": ["there", "they"],
+      "formerIDs": ["theyre-own", "there-own"]
+    },
+    {
+      "id": "whose",
+      "type": "regex",
+      "find": "\\bwho['’]s(?=\\s+(?:turn\\b|(?:bag|book|car|house|idea|job|fault|name|phone|dog|coat|pen|money|opinion|responsibility|side)\\s+(?:is|was|are|did|do|it)\\b))",
+      "replace": "whose",
+      "reason": "“Whose” shows what belongs to whom.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "needs": ["who"],
+      "formerIDs": ["whos-turn"]
+    },
+    {
+      "id": "whos-going",
+      "type": "regex",
+      "find": "\\bwhose(?=\\s+(?:going\\s+(?:to|with|home|first|out|there)|coming\\s+(?:with|to|tonight|tomorrow|over)|responsible\\s+for|in\\s+charge)\\b)",
+      "replace": "who's",
+      "reason": "“Who’s” means “who is”.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "needs": ["whose"],
+      "formerIDs": ["whose-going"]
+    },
+    {
+      "id": "to-too",
+      "type": "regex",
+      "find": "\\b(?=to\\s)(?:(?<=\\b(?:is|are|was|were|be|been|it['’]s|that['’]s|far|way|seems|looks|felt|feels|arrived|came|left|not|bit|little)\\s)to(?=\\s+(?:late|early|expensive|hot|cold|small|big|hard|difficult|tired|young|old|short|heavy|high|low|weak|strong|busy|dangerous|easy|far|loud|dark|complicated|simple|bad|good)\\s*(?:$|[.,;!?)]|(?:to|for|now|because|in the)\\b))|(?<=\\b(?:is|are|was|were|it['’]s|that['’]s|far|way|have|has|had|got|eat|ate|spend|spent|cost|costs|there are|there were)\\s)to(?=\\s+much\\b(?!\\s+(?:of|larger|smaller|higher|lower|older|younger|greater)\\b))|(?<=\\b(?:far|way|have|has|had|got|there are|there were|eat|ate|make|ask|spend)\\s)to(?=\\s+many\\s+(?!(?:of|people)\\b)\\p{L}))",
+      "replace": "too",
+      "reason": "“Too” means “more than wanted”.",
+      "caseSensitive": false,
+      "needs": ["to"],
+      "formerIDs": ["to-much", "to-many", "to-late", "to-early"]
+    },
+    {
+      "id": "then-than",
+      "type": "regex",
+      "find": "\\b(?=then\\b)(?:(?<=\\b(?:more|less|fewer|better|worse|other|rather|\\p{L}{2,12}er)\\s)then(?=\\s+(?:me|him|us|them|mine|yours|last|before|ever|expected|average|others?|\\d+|half|twice|enough|one|two|three|four|five|six|ten|a\\s+(?:hundred|thousand|million|year|week|month|day|third|quarter|few))\\b)|(?<=\\brather\\s)then(?=\\s+(?:the|a|an|to|just|\\p{L}+ing)\\b)|(?<=\\bother\\s)then(?=\\s+(?:that|the|this|a|my|your)\\b))",
+      "replace": "than",
+      "reason": "Comparisons take “than”.",
+      "caseSensitive": false,
+      "before": "^(?![\\s\\S]*\\b(?:after|over|under|ever|never|however|whether|remember|consider|together|either|neither|teacher|father|mother|brother|sister|paper|number|water|offer|answer|order|enter|dinner|summer|winter|computer|customer|user|member|matter|letter|later|the other|each other|weather|power|river|wonder|discover|deliver)\\s+$)",
+      "needs": ["then"],
+      "formerIDs": ["comparative-then", "more-then"]
+    },
+    {
+      "id": "incase",
+      "type": "phrase",
+      "find": "incase",
+      "replace": "in case",
+      "reason": "“In case” is written as two words.",
+      "caseSensitive": true,
+      "before": "^(?![\\s\\S]*\\b(?:to|will|must|can|should|workers|they|we)\\s+$)",
+      "after": "^\\s+(?:of|it|we|you|he|she|they|i|the|there|something|anyone|someone|anything)\\b"
+    },
+    {
+      "id": "noone",
+      "type": "phrase",
+      "find": "noone",
+      "replace": "no one",
+      "reason": "“No one” is written as two words.",
+      "caseSensitive": true
+    },
+    {
+      "id": "contraction",
+      "type": "words",
+      "reason": "“%@” needs an apostrophe.",
+      "before": "\\b(?-i:I|you|he|she|it|we|they|You|He|She|It|We|They|people|that|who|this|but|just|really|still)\\s+$",
+      "words": {
+        "cant": "can't", "wont": "won't", "arent": "aren't"
+      }
+    },
+    {
+      "id": "contraction-i",
+      "type": "words",
+      "reason": "“%@” is written with a capital and an apostrophe.",
+      "caseSensitive": true,
+      "before": "(?:^|[\\s\\\"“(])$",
+      "words": {
+        "im": "I'm", "ive": "I've", "i'm": "I'm", "i've": "I've", "i'll": "I'll", "i'd": "I'd", "Im": "I'm",
+        "Ive": "I've"
+      }
+    },
+    {
+      "id": "i-capital",
+      "type": "regex",
+      "find": "(?<=^|[\\s\\\"“(])i(?=\\s+(?:am|was|have|had|will|would|can|can['’]t|could|think|thought|don['’]t|didn['’]t|do|did|want|wanted|need|like|love|know|saw|went|feel|felt|believe|hope|get|got|just|really|also|never|always|should|must|agree|said|say|guess|mean|work|live|found|made|understand|wish|remember)\\b)",
+      "replace": "I",
+      "reason": "“I” is always a capital.",
+      "caseSensitive": true,
+      "before": "^(?![\\s\\S]*(?:\\b(?:index|for|each|every|where|let|node|item|row|step|level|integer|variable|if|and|agent|player|class|type|unit|subject|patient|when)|[=<>+*/_^{}\\[\\]$\\\\|(])\\s*$)"
+    },
+    {
+      "id": "capital-names",
+      "type": "words",
+      "reason": "“%@” is a name and takes a capital.",
+      "caseSensitive": true,
+      "before": "(?:^|[\\s\\\"“(])$",
+      "after": "^(?![_.\\-/]\\p{L}|\\s+(?:fries|toast|doors?|windows?|press|muffins?|cuffs?)\\b)",
+      "words": {
+        "monday": "Monday", "tuesday": "Tuesday", "wednesday": "Wednesday", "thursday": "Thursday",
+        "friday": "Friday", "saturday": "Saturday", "sunday": "Sunday", "january": "January", "february": "February",
+        "april": "April", "june": "June", "july": "July", "september": "September", "october": "October",
+        "november": "November", "december": "December", "english": "English", "french": "French", "german": "German",
+        "spanish": "Spanish", "chinese": "Chinese", "japanese": "Japanese", "korean": "Korean", "italian": "Italian",
+        "russian": "Russian", "american": "American", "british": "British", "european": "European",
+        "african": "African", "indian": "Indian", "asian": "Asian", "arabic": "Arabic", "portuguese": "Portuguese",
+        "welsh": "Welsh", "london": "London", "paris": "Paris", "beijing": "Beijing", "shanghai": "Shanghai",
+        "england": "England", "britain": "Britain", "scotland": "Scotland", "america": "America", "europe": "Europe",
+        "africa": "Africa", "asia": "Asia", "japan": "Japan", "germany": "Germany", "france": "France",
+        "italy": "Italy", "spain": "Spain", "india": "India", "russia": "Russia", "korea": "Korea",
+        "canada": "Canada", "australia": "Australia", "christmas": "Christmas", "easter": "Easter",
+        "muslim": "Muslim", "christian": "Christian", "buddhist": "Buddhist", "mondays": "Mondays",
+        "tuesdays": "Tuesdays", "wednesdays": "Wednesdays", "thursdays": "Thursdays", "fridays": "Fridays",
+        "saturdays": "Saturdays", "sundays": "Sundays", "americans": "Americans", "europeans": "Europeans",
+        "asians": "Asians"
+      }
+    },
+    {
+      "id": "irregular-past",
+      "type": "words",
+      "reason": "“%@” is the right form of this irregular verb.",
+      "words": {
+        "eated": "ate", "goed": "went", "buyed": "bought", "catched": "caught", "teached": "taught",
+        "thinked": "thought", "runned": "ran", "writed": "wrote", "drinked": "drank", "speaked": "spoke",
+        "bringed": "brought", "breaked": "broke", "choosed": "chose", "choosen": "chosen", "feeled": "felt",
+        "gived": "gave", "growed": "grew", "keeped": "kept", "knowed": "knew", "losed": "lost", "maked": "made",
+        "sended": "sent", "sleeped": "slept", "spended": "spent", "standed": "stood", "taked": "took",
+        "telled": "told", "understanded": "understood", "weared": "wore", "winned": "won", "hurted": "hurt",
+        "cutted": "cut", "hitted": "hit", "shutted": "shut", "beated": "beat", "falled": "fell", "fighted": "fought",
+        "forgetted": "forgot", "freezed": "froze", "heared": "heard", "holded": "held", "meeted": "met",
+        "selled": "sold", "shaked": "shook", "sitted": "sat", "swimmed": "swam", "throwed": "threw",
+        "becomed": "became", "beginned": "began", "comed": "came"
+      }
+    },
+    {
+      "id": "irregular-plural",
+      "type": "words",
+      "reason": "The plural is “%@”.",
+      "formerIDs": ["learner-english/criterias", "learner-english/phenomenons"],
+      "words": {
+        "sheeps": "sheep", "feets": "feet", "tooths": "teeth", "datas": "data", "criterias": "criteria",
+        "phenomenons": "phenomena", "sceneries": "scenery"
+      }
+    },
+    {
+      "id": "looking-forward",
+      "type": "regex",
+      "find": "\\b(look(?:s|ed|ing)?\\s+forward\\s+to)\\s+(?!(?:help|work|visit|talk|walk|play|study|travel|stay|start|finish|answer|show|look|sleep|cook|paint|change|focus|drive|dance|rid|use)\\s*(?:$|[.,;:!?)]|(?:from|in|at|on|about|to)\\b))(?:{{VERB}})(?=\\s+(?:you|the|a|an|my|your|his|her|our|their|from|with|this|that|it|them|him|us|more|about|in|at|to|back)\\b|\\s*(?:$|[.,;:!?)\\n]))",
+      "replace": "$1 $2$3$4$5$5ing",
+      "reason": "“Look forward to” takes the -ing form.",
+      "caseSensitive": false,
+      "needs": ["forward"],
+      "formerIDs": ["looking-forward-to-hear", "look-forward-to-hear", "forward-to-see", "forward-to-meet", "forward-to-receive"]
+    },
+    {
+      "id": "was-suppose-to",
+      "type": "phrase",
+      "find": "suppose to",
+      "replace": "supposed to",
+      "reason": "After “be”, use “supposed to”.",
+      "before": "\\b(?:is|are|was|were|am|i['’]m|you['’]re|we['’]re|they['’]re|it['’]s|not)\\s+$",
+      "after": "^\\s+\\p{L}"
+    },
+    {
+      "id": "despite-of",
+      "type": "phrase",
+      "find": "despite of",
+      "replace": "despite",
+      "reason": "“Despite” takes no “of”; the other form is “in spite of”.",
+      "before": "^(?![\\s\\S]*\\bin\\s+$)"
+    },
+    {
+      "id": "in-despite-of",
+      "type": "phrase",
+      "find": "in despite of",
+      "replace": "in spite of",
+      "reason": "The fixed phrase is “in spite of”.",
+      "alternatives": ["despite"]
+    },
+    {
+      "id": "irregardless",
+      "type": "phrase",
+      "find": "irregardless",
+      "replace": "regardless",
+      "reason": "The standard word is “regardless”.",
+      "severity": "suggestion"
+    },
+    {
+      "id": "can-not",
+      "type": "phrase",
+      "find": "can not",
+      "replace": "cannot",
+      "reason": "“Cannot” is normally one word.",
+      "severity": "suggestion",
+      "after": "^(?!\\s+(?:only|just|merely|simply)\\b)"
+    },
+    {
+      "id": "to-not-than",
+      "type": "regex",
+      "find": "(?<!more )(?<!less )\\b(superior|inferior|senior|junior|prior)\\s+than\\b",
+      "replace": "$1 to",
+      "reason": "“Superior”, “inferior”, “senior” and “junior” take “to”.",
+      "caseSensitive": false,
+      "needs": ["than"],
+      "formerIDs": ["superior-than", "inferior-than"]
+    },
+    {
+      "id": "less-fewer",
+      "type": "regex",
+      "find": "\\bless(?=\\s+(?:people|items|errors|cars|words|mistakes|days|hours?s|{{PLURAL}})\\b(?!['’\\-]))",
+      "replace": "fewer",
+      "reason": "Use “fewer” for things you can count.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "severity": "suggestion",
+      "before": "^(?![\\s\\S]*\\b(?:the|earn|earns|earning|pay|pays|spend|spends|spending|cost|costs|eat|eats)\\s+$)",
+      "needs": ["less"],
+      "formerIDs": ["less-people", "less-students", "less-items"]
+    },
+    {
+      "id": "amount-number",
+      "type": "regex",
+      "find": "\\bamount(?=\\s+of\\s+(?:people|{{PLURAL}})\\b)",
+      "replace": "number",
+      "reason": "Use “number” for things you can count.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "severity": "suggestion",
+      "after": "^\\s+of\\s+\\p{L}+\\b(?!['’\\-]|\\s+(?:skills?|power|management|hours)\\b)",
+      "needs": ["amount"],
+      "formerIDs": ["amount-of-people"]
+    },
+    {
+      "id": "reason-is-because",
+      "type": "regex",
+      "find": "\\b(the\\s+(?:main\\s+)?reason(?:\\s+\\p{L}+){0,6}\\s+(?:is|was))\\s+because\\b(?!\\s+of\\b)",
+      "replace": "$1 that",
+      "reason": "“The reason is that …”: “because” repeats “reason”.",
+      "caseSensitive": false,
+      "severity": "suggestion",
+      "canAutoApply": false,
+      "needs": ["because"]
+    },
+    {
+      "id": "loose-lose",
+      "type": "regex",
+      "find": "(?<=(?:\\b(?:to|will|can|could|may|might|would|not|never|you|we|they)|n['’]t)\\s)loos(?=(?:e|ing)\\s+(?:weight|money|time|control|interest|hope|confidence|touch|focus|patience|everything|sight|track|faith|(?:my|your|his|her|their|our|its|the)\\s+(?:way|job|jobs|mind|ticket|money|keys?|phone|temper|chance|balance|life|lives|game|match|focus|confidence|interest|friends?|bag|passport|data|place))\\b)|\\bloos(?=ing\\s+(?:weight|money|time|control|interest|hope|confidence|touch|focus|patience|sight|track|faith|(?:my|your|his|her|their|our)\\s)\\b)",
+      "replace": "los",
+      "reason": "“Lose” is the verb; “loose” means “not tight”.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "needs": ["loose", "loosing"]
+    },
+    {
+      "id": "advice-noun",
+      "type": "regex",
+      "find": "(?<=\\b(?:some|any|good|useful|bad|your|my|his|her|their|for|of|more|much|this|helpful|professional|legal|medical)\\s)advise(?=\\s*(?:$|[.,;:!?)\\n])|\\s+(?:on|about|to\\s+(?:me|you|him|her|us|them)|from|is|was|and)\\b)",
+      "replace": "advice",
+      "reason": "“Advice” is the noun; “advise” is the verb.",
+      "caseSensitive": false,
+      "needs": ["advise"]
+    },
+    {
+      "id": "advise-verb",
+      "type": "regex",
+      "find": "(?<=\\b(?:to|would|will|should|can|could|must|strongly|(?-i:I)|we)\\s)advice(?=\\s+(?:you|him|her|them|us|me|people|students|patients|against)\\b)",
+      "replace": "advise",
+      "reason": "“Advise” is the verb; “advice” is the noun.",
+      "caseSensitive": false,
+      "before": "^(?![\\s\\S]*\\b(?:the|some|any|gave|give|of)\\s+(?:\\p{L}+\\s+)?$)",
+      "after": "^\\s+\\p{L}+\\s+(?:to|not|that|against|on|about|the|it|\\p{L}+ing)\\b|^\\s+against\\b",
+      "needs": ["advice"]
+    },
+    {
+      "id": "lead-led",
+      "type": "regex",
+      "find": "(?<=\\b(?:has|have|had|ve|was|were|been)\\s)lead(?=\\s+(?:to|by|us|him|them|me|the\\s+(?:team|way|group|country|project))\\b)",
+      "replace": "led",
+      "reason": "The past of “lead” is “led”.",
+      "caseSensitive": false,
+      "needs": ["lead"]
+    },
+    {
+      "id": "accept-except",
+      "type": "regex",
+      "find": "(?<=\\b(?:(?-i:I)|we|please|will|cannot|can['’]t|must|gladly|to)\\s)except(?=\\s+(?:(?:your|this|my|his|her|their|the|our|an?)\\s+(?:apology|apologies|offer|thanks|invitation|job|terms|fact|condolences|gift|decision|proposal|application|request|payment|challenge|money|award|idea|truth|responsibility))\\b)",
+      "replace": "accept",
+      "reason": "“Accept” means “take what is offered”.",
+      "caseSensitive": false,
+      "needs": ["except"]
+    },
+    {
+      "id": "whether-weather",
+      "type": "regex",
+      "find": "(?<=\\b(?:know|sure|decide|decides|see|ask|asked|wonder|wondered|wondering|matter|unclear|unsure|determine|check|question|doubt|tell)\\s)weather(?=\\s+(?:or\\s+not|i|you|he|she|it|we|they|the|this|to|there|people|a)\\b)",
+      "replace": "whether",
+      "reason": "“Whether” introduces a choice; “weather” is rain or sun.",
+      "caseSensitive": false,
+      "needs": ["weather"]
+    },
+    {
+      "id": "used-to",
+      "type": "regex",
+      "find": "\\b(?=\\p{L}+\\s+use\\s)(?:(?<=^|[.!?;\\n]\\s)|(?<=\\b(?:but|and|because)\\s))(I|we|they|he|she|you)\\s+use(?=\\s+to\\s+(?:live|be|have|think|go|like|love|hate|play|study|work|believe|visit)\\b)",
+      "replace": "$1 used",
+      "reason": "“Used to” for a past habit.",
+      "caseSensitive": false,
+      "needs": ["use"]
+    },
+    {
+      "id": "past-passed",
+      "type": "regex",
+      "find": "(?<=\\b(?:(?-i:I)|he|she|we|they|you|have|has|had|student|students)\\s)past(?=\\s+(?:(?:the|my|his|her|their|all|an?|every|our|your)\\s+)(?:\\p{L}+\\s+)?(?:exams?|tests?|course|interview|module|class)\\b)",
+      "replace": "passed",
+      "reason": "“Passed” is the verb; “past” is the time, or the way by.",
+      "caseSensitive": false,
+      "needs": ["past"]
+    },
+    {
+      "id": "passed-past",
+      "type": "regex",
+      "find": "(?<=\\b(?:went|go|goes|going|walked|walk|walking|drove|drive|driving|ran|run|running|got|flew|moved|rushed|cycled)\\s)passed(?=\\s+(?:the|a|an|my|our|his|her|their|me|him|us|them|it|this|that)\\b)",
+      "replace": "past",
+      "reason": "“Past” shows the way by something.",
+      "caseSensitive": false,
+      "needs": ["passed"]
+    },
+    {
+      "id": "hear-here",
+      "type": "regex",
+      "find": "(?<=\\b(?:can|could|can['’]t|couldn['’]t|cannot|(?:can|could|did|do)\\s(?:you|we|they|i)|didn['’]t|don['’]t|will|nice to|good to|glad to|love to|sorry to)\\s)here(?=\\s+(?:you|me|him|her|them|us|it|from\\s+(?:you|him|her|them)|about|that|the\\s+(?:noise|sound|music|news|bell|difference|birds|voice|voices|teacher|speaker|rain|sea|truth|words?))\\b)",
+      "replace": "hear",
+      "reason": "“Hear” is what ears do.",
+      "caseSensitive": false,
+      "needs": ["here"]
+    },
+    {
+      "id": "a-part",
+      "type": "regex",
+      "find": "\\bapart(?=\\s+of\\b)",
+      "replace": "a part",
+      "reason": "“A part of” is two words; “apart” means “separate”.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "needs": ["apart"]
+    },
+    {
+      "id": "every-day",
+      "type": "regex",
+      "find": "\\beveryday(?=\\s*(?:$|[.;!?)]|,\\s+(?:and|but|so|which|because)\\b|(?:at|for|after|before|because|when|since|by|until|from)\\b))",
+      "replace": "every day",
+      "reason": "Two words when it says how often: “every day”.",
+      "caseSensitive": false,
+      "preserveCase": true,
+      "before": "^(?![\\s\\S]*\\b(?:the|of|an|our|their|my|his|her|your|its|and|more|than|very|as|for|in|from|with|is|are|was)\\s+$)",
+      "needs": ["everyday"]
+    },
+    {
+      "id": "quite-quiet",
+      "type": "regex",
+      "find": "(?<=\\b(?:is|are|was|were|it['’]s|seems|feels)\\s)quiet(?=\\s+(?:a\\s+(?:lot|few|bit|while)|often|different|difficult|important|expensive|similar|interesting|sure|hard|easy|common|useful|good|bad|high|low|popular|normal)\\b)",
+      "replace": "quite",
+      "reason": "“Quite” means “fairly”; “quiet” means “with little noise”.",
+      "caseSensitive": false,
+      "needs": ["quiet"]
+    },
+    {
+      "id": "quiet",
+      "type": "regex",
+      "find": "(?<=\\b(?:be|keep|stay|kept|stayed)\\s)quite(?=\\s*[.!?])",
+      "replace": "quiet",
+      "reason": "“Quiet” means “with little noise”; “quite” means “fairly”."
+    },
+    {
+      "id": "breathe",
+      "type": "regex",
+      "find": "(?<=\\b(?:to|can['’]t|cannot|couldn['’]t|could|can|hardly|barely)\\s)breath(?=\\s*(?:$|[.,;:!?)\\n])|\\s+(?:in|out|slowly|deeply|easily|again|properly|and|normally|through|under)\\b)",
+      "replace": "breathe",
+      "reason": "“Breathe” is the verb; “breath” is the noun.",
+      "caseSensitive": false,
+      "before": "^(?![\\s\\S]*\\b(?:breath|due|attention|down)\\s+to\\s+$)",
+      "needs": ["breath"]
+    },
+    {
+      "id": "by-himself",
+      "type": "regex",
+      "find": "\\b(by|for|to|with|of)\\s+his\\s+self\\b(?!-|\\s+(?!and\\b|but\\b|in\\b|at\\b|to\\b|for\\b|because\\b|when\\b)\\p{L})",
+      "replace": "$1 himself",
+      "reason": "“Himself” is one word.",
+      "caseSensitive": false,
+      "needs": ["self"]
+    }
   ]
 }

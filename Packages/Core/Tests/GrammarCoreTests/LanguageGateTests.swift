@@ -4,7 +4,8 @@ import Testing
 
 @Suite struct LanguageGateTests {
     private func foreign(_ text: String) -> String? {
-        LanguageGate.foreignLanguage(LanguageGate.blanked(text) as String)
+        guard case .other(let code) = LanguageDetector.language(of: LanguageGate.blanked(text) as String) else { return nil }
+        return code
     }
 
     /// Precision first: English with typos, chat lines and code must never be judged foreign. The full
