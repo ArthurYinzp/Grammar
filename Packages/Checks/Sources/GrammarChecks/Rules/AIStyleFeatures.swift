@@ -81,6 +81,35 @@ public enum AIStyleFeatures {
         return out
     }
 
+    /// From this many words a text is rated by its passages of about `passageWords`: one machine-written part among others
+    /// disappears in the measurements of the whole.
+    static let longWords = 600
+    static let passageWords = 200
+
+    /// The passages of a long text, whole sentences each; empty for a shorter one.
+    static func passages(_ text: String) -> [Measured] {
+        let prose = runningProse(text)
+        let ns = prose as NSString
+        let sentences = TextUnits.sentences(in: prose).map { (range: $0, words: TextUnits.words(in: ns.substring(with: $0)).count) }
+        guard sentences.reduce(0, { $0 + $1.words }) >= longWords else { return [] }
+        var ranges: [NSRange] = [], words = 0
+        for s in sentences {
+            if let last = ranges.last, words + s.words <= passageWords {
+                ranges[ranges.count - 1] = NSUnionRange(last, s.range)
+                words += s.words
+            } else {
+                ranges.append(s.range)
+                words = s.words
+            }
+        }
+        // A short rest belongs to the passage before it.
+        if words < passageWords / 3, ranges.count > 1 {
+            let rest = ranges.removeLast()
+            ranges[ranges.count - 1] = NSUnionRange(ranges[ranges.count - 1], rest)
+        }
+        return ranges.compactMap { measure(ns.substring(with: $0)) }
+    }
+
     /// nil when the text holds no running prose.
     public static func measure(_ text: String) -> Measured? {
         let prose = runningProse(text)
@@ -149,7 +178,7 @@ struct AIStyleModel: Decodable {
     /// Words, punctuation and pairs of them ("not just"), in thousandths.
     var terms: [String: Int]
     var bias: Double
-    /// Set so that at most about 3 and 0.3 in 100 human texts reach them; they become 30 (“some”) and 65 (“strong”).
+    /// Set so that about 5 and 1 in 100 human texts reach them; they become 30 (“some”) and 65 (“strong”).
     var some, strong: Threshold
 
     static let bundled: AIStyleModel? = BundledResources.directory("AIStyle")
@@ -178,9 +207,16 @@ struct AIStyleModel: Decodable {
         values(m).reduce(bias) { $0 + $1.value } + words(m).reduce(0) { $0 + $1.value }
     }
 
-    /// 0…100 on the scale of `AIRateScale`.
-    func score(_ m: AIStyleFeatures.Measured) -> Int {
-        let raw = raw(m), some = some.value(words: m.words), strong = strong.value(words: m.words)
+    /// The higher half of the passages of a long text reaches a value by chance more often than one text of its length:
+    /// its mean is held to the limits of a text of this many words.
+    static let passageLimitWords = 100
+
+    /// 0…100 on the scale of `AIRateScale`. A long text comes with its `passages`: the mean of the higher half counts.
+    func score(_ m: AIStyleFeatures.Measured, passages: [AIStyleFeatures.Measured] = []) -> Int {
+        let high = passages.map(raw).sorted(by: >).prefix((passages.count + 1) / 2)
+        let raw = high.isEmpty ? raw(m) : high.reduce(0, +) / Double(high.count)
+        let words = high.isEmpty ? m.words : Self.passageLimitWords
+        let some = some.value(words: words), strong = strong.value(words: words)
         let step = raw < some ? 30 * (raw - some + 5) / 5
             : raw < strong ? 30 + 35 * (raw - some) / (strong - some) : 65 + 35 * (raw - strong) / 4
         return Int(min(100, max(0, step)).rounded(.down))

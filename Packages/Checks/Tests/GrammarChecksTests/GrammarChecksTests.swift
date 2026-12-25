@@ -607,6 +607,49 @@ func sub(_ text: String, _ r: NSRange) -> String { (text as NSString).substring(
         #expect(AIStyleSignals.analyse(Self.nonNative).reasons.isEmpty)
     }
 
+    @Test(arguments: [
+        "The bridge opened in 1932 :contentReference[oaicite:0]{index=0} and it still carries trains today.",
+        "The bridge opened in 1932 and it still carries trains today. citeturn0search0",
+        "The bridge opened in 1932 and it still carries trains today【4†source】.",
+        "The bridge opened in 1932, as the page at https://example.org/bridge?utm_source=chatgpt.com says.",
+        "[cite_start]The bridge opened in 1932 and it still carries trains today [cite: 3, 12].",
+    ])
+    func whatAChatToolLeavesInPastedTextIsProofAndIsNamed(_ text: String) {
+        let r = AIStyleSignals.analyse(text)
+        #expect(r.kinds.contains(.residue) && r.score >= AIRateScale.strongFrom)
+        #expect(r.reasons.first?.hasPrefix("a chat tool's mark") == true)
+        #expect(AIRateScale.blend(local: r, judge: 0, quoted: true) >= AIRateScale.strongFrom)
+    }
+
+    @Test(arguments: [
+        "Editors look for “oaicite” in articles that people paste from a chat window.",
+        "Editors look for \"turn0search0\" in articles that people paste from a chat window.",
+        "Editors look for `contentReference[oaicite:0]` in articles that people paste.",
+        "The bot answered \"As an AI language model, I cannot help\" and closed the window.",
+        "We tested ChatGPT as an AI language model for schools, and it did well in spelling.",
+        "It’s her turn to search – “don’t wait”, she said, and used a no\u{00A0}break space.",
+        "See https://example.org/?utm_source=newsletter for the dates of the next meeting.",
+    ])
+    func aQuotedOrDiscussedMarkIsNoProof(_ text: String) {
+        #expect(!AIStyleSignals.analyse(text).kinds.contains(.residue))
+    }
+
+    @Test func aLongTextIsRatedByItsPassages() throws {
+        #expect(AIStyleFeatures.passages(Self.human).isEmpty)
+        func words(_ text: String) -> Int { TextUnits.words(in: text).count }
+        let human = Array(repeating: Self.human, count: 1 + 700 / words(Self.human)).joined(separator: "\n")
+        let machine = Array(repeating: Self.machine, count: 1 + 700 / words(Self.machine)).joined(separator: "\n")
+        let passages = AIStyleFeatures.passages(human)
+        #expect(passages.count >= 3 && passages.allSatisfy { $0.words >= AIStyleFeatures.passageWords / 3 })
+        #expect(abs(passages.reduce(0) { $0 + $1.words } - (try #require(AIStyleFeatures.measure(human))).words) <= 3)
+        // One half written by a machine shows in the rate of the whole.
+        let model = try #require(AIStyleModel.bundled)
+        let mixed = human + "\n" + machine
+        let m = try #require(AIStyleFeatures.measure(mixed))
+        #expect(model.score(m, passages: AIStyleFeatures.passages(mixed)) > AIStyleSignals.analyse(human).score)
+        #expect(AIStyleSignals.analyse(machine).score >= AIRateScale.someFrom)
+    }
+
     @Test func aReasonIsNamedOnceAndLeavesRoomForTheNext() throws {
         let feature = AIStyleModel.Feature(weight: 1, mean: 0, sd: 1)
         let model = AIStyleModel(features: Dictionary(uniqueKeysWithValues: AIStyleFeatures.names.map { ($0, feature) }),

@@ -283,12 +283,27 @@ public enum AIStyleSignals {
                 "\(w)(great question|i hope this helps|hope this clarifies|happy to help|certainly!|absolutely!|"
                 + "of course!|let me know if you|feel free to (ask|reach out))(?![\\p{L}])"),
         Pattern("chatbot-residue", .residue, 4.0,
-                "\(w)(as an ai (language )?model|as an ai,|here'?s (a|an) (revised|improved|polished) version|here('?s| is) a (quick )?breakdown|"
+                "\(w)(as an ai( (language )?model| assistant)?,? (i|my)|here'?s (a|an) (revised|improved|polished) version|here('?s| is) a (quick )?breakdown|"
                 + "let me break this down|want me to (go deeper|expand))\(e)"),
         Pattern("cutoff-disclaimer", .residue, 4.0,
                 "\(w)(as of my (last )?(knowledge|training) (update|cutoff|cut-off)|i (don'?t|do not) have (real-time|access to "
                 + "real-time)|up to my last (update|training))\(e)"),
     ]
+
+    /// Marks that chat tools put into copied text and people don't type: citation tokens and the tag on links they open.
+    static let traceID = "chat-trace"
+    private static let traceRE = try! NSRegularExpression(
+        pattern: #"contentReference\[[^\]\s]*\](?:\{index=\d+\})?|\boaicite\b|(?:cite)?turn\d+(?:search|view|news|fetch|image|file)\d+|【\d+(?::\d+)?†[^】\n]{0,60}】|\[cite_start\]|\[cite: ?\d+(?:, ?\d+)*\]|\butm_source=(?:chatgpt\.com|openai|copilot\.com)\b"#)
+
+    /// Whether the match stands in quotation marks on its line: named or quoted, not left behind.
+    private static func isQuoted(_ range: NSRange, in ns: NSString) -> Bool {
+        let line = ns.lineRange(for: range)
+        let before = ns.substring(with: NSRange(location: line.location, length: range.location - line.location))
+        let after = ns.substring(with: NSRange(location: NSMaxRange(range), length: NSMaxRange(line) - NSMaxRange(range)))
+        if let open = before.lastIndex(of: "“"), !before[open...].contains("”"), after.contains("”") { return true }
+        if before.filter({ $0 == "\"" }).count % 2 == 1, after.contains("\"") { return true }
+        return "'‘".contains(before.last ?? " ") && "'’".contains(after.first ?? " ")
+    }
 
     /// A reply pasted whole: it opens like a chat answer and closes with the stock line. Either alone is ordinary.
     private static let chatOpenerRE = try! NSRegularExpression(
@@ -331,12 +346,12 @@ public enum AIStyleSignals {
 
     /// Replaces code blocks, inline code, and URLs with spaces of identical UTF-16 length so stylometry and
     /// pattern ranges stay accurate on technical/mixed documents.
-    private static func proseMasked(_ text: String) -> String {
+    private static func proseMasked(_ text: String, links: Bool = true) -> String {
         let blocks = CodeDetector.blocks(in: text)
         let ns = text as NSString
         let all = NSRange(location: 0, length: ns.length)
         var maskRanges = blocks
-        for re in maskRegexes {
+        for re in links ? maskRegexes : Array(maskRegexes.dropLast()) {
             maskRanges += re.matches(in: text, range: all).map(\.range)
         }
         guard !maskRanges.isEmpty else { return text }
@@ -395,6 +410,10 @@ public enum AIStyleSignals {
                 r.hits.append(Hit(pattern: p.id, range: range))
             }
         }
+        // A trace is often part of a link, which the prose leaves out.
+        let linked = proseMasked(text, links: false)
+        r.hits += traceRE.matches(in: linked, range: all).map { Hit(pattern: traceID, range: $0.range) }
+        r.hits.removeAll { weight(of: $0.pattern).kind == .residue && isQuoted($0.range, in: linked as NSString) }
         if let opener = chatOpenerRE.firstMatch(in: prose, range: all)?.range(at: 1),
            let closer = chatCloserRE.firstMatch(in: prose, range: all)?.range {
             r.hits.removeAll { $0.pattern == "assistant-courtesy"
@@ -442,8 +461,13 @@ public enum AIStyleSignals {
         // The patterns explain; the fitted model rates, being right far more often. Only chat leftovers speak for themselves.
         r.score = scored
         if let measured = r.measured, let model = AIStyleModel.bundled {
-            r.score = r.kinds.contains(.residue) ? max(scored, model.score(measured)) : model.score(measured)
+            let rated = model.score(measured, passages: AIStyleFeatures.passages(prose))
+            r.score = r.kinds.contains(.residue) ? max(scored, rated) : rated
             if r.score >= AIRateScale.someFrom { r.reasons = model.reasons(measured) }
+        }
+        if let trace = r.hits.first(where: { $0.pattern == traceID }) {
+            r.score = max(r.score, AIRateScale.strongFrom)
+            r.reasons.insert(String(localized: "a chat tool's mark (“\((text as NSString).substring(with: trace.range))”)"), at: 0)
         }
         r.score = AIRateScale.capped(r.score, words: r.words, residue: r.kinds.contains(.residue))
         r.kindScores = perKind
@@ -456,6 +480,7 @@ public enum AIStyleSignals {
         "em-dash": (.structural, 0.5),
         "rule-of-three": (.structural, 0.7),
         "bold-lead-list": (.structural, 0.7),
+        traceID: (.residue, 4.0),
     ]
 
     static func weight(of id: String) -> (kind: Kind, weight: Double) {
@@ -484,7 +509,7 @@ public enum AIStyleSignals {
         case "vague-head-noun": String(localized: "Generic template noun")
         case "placeholder": String(localized: "Template placeholder")
         case "assistant-courtesy": String(localized: "Assistant courtesy")
-        case "chatbot-residue": String(localized: "Chatbot leftover")
+        case traceID, "chatbot-residue": String(localized: "Chatbot leftover")
         case "cutoff-disclaimer": String(localized: "AI disclaimer")
         case "rule-of-three": String(localized: "Rule-of-three list")
         case "bold-lead-list": String(localized: "Bold-lead bullet template")

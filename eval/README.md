@@ -63,25 +63,29 @@ python3 eval/bench_remote.py ~/Downloads/grammar-bench-results/results
 
 ## AI rate
 
-Measured 2026-12-24 with `ai_style_fit.py`. AUROC: 0.5 is chance, 1 is perfect. “Before” is the model of 1.1.0 build 15, scored with its raw value where the app showed no rate (under 50 words). These texts were not fitted, except the 70 college essays inside `final`.
+Measured 2026-12-25 with the app's own code (`grammar-eval-checks --ai-features`); the share of texts marked “some” (from 30) / “strong” (from 65). The coefficients are those of 2026-12-24; the limits, the passages of long texts and the chat-tool marks are new. All four sets had been read before, so they show the trade, not an untouched test.
 
-| Words | `final` before | `final` now | `final2` before | `final2` now |
-|---|---|---|---|---|
-| under 25 | 0.508 | 0.624 | 0.488 | 0.633 |
-| 25–49 | 0.508 | 0.697 | 0.479 | 0.717 |
-| 50–99 | 0.540 | 0.736 | 0.489 | 0.786 |
-| 100–149 | 0.570 | 0.771 | 0.510 | 0.826 |
-| 150–299 | 0.613 | 0.796 | 0.546 | 0.859 |
-| 300 and more | 0.659 | 0.805 | 0.667 | 0.880 |
-| all | 0.547 | 0.729 | 0.522 | 0.782 |
-| AI found at 1% / 5% false alarms | 5% / 12% | 14% / 29% | 2% / 8% | 21% / 39% |
-| Human “some” / “strong” | 2.4% / 0.2% | 0.6% / 0.1% | 1.8% / 0.0% | 0.2% / 0.0% |
-| AI “some” / “strong” | 8.7% / 1.6% | 13.1% / 7.2% | 3.8% / 0.3% | 10.5% / 4.6% |
+| Set | Texts | Before | Now |
+|---|---|---|---|
+| `final` human | 11,274 | 0.6% / 0.1% | 6.8% / 1.1% |
+| `final` AI | 8,290 | 13.1% / 7.2% | 34.0% / 15.5% |
+| `final` humanized AI | 1,047 | 11.9% / 5.1% | 34.7% / 16.5% |
+| `final2` human | 10,665 | 0.2% / 0.0% | 3.1% / 0.2% |
+| `final2` AI | 8,933 | 10.5% / 4.6% | 35.4% / 16.0% |
+| `final3` human | 22,480 | 1.3% / 0.3% | 9.8% / 2.1% |
+| College application essays (115 essays) | 673 | 4.9% / 0.7% | 25.6% / 6.4% |
+| All human | 45,092 | 0.9% / 0.2% | 7.7% / 1.5% |
+| All AI | 17,223 | 11.8% / 5.9% | 34.7% / 15.7% |
 
-- **Round 2** (before the limits below) marked 32% of the US college application essays as “some” and 8% as “strong”: it knew polished first-person writing only from machines. Round 3 added the 70 essays, CC-licensed web pages and news to the fit, and raises the limits until no kind of human text passes 4.5% “some” or 0.8% “strong” in cross-validation. That costs detection: “some” fell from 22.6% to 13.1% of the AI texts in `final` and from 20.7% to 10.5% in `final2`; “strong” hardly changed. Both sets had been read before, so they only check for a loss.
-- **Application essays, not fitted:** 107 essays (625 pieces) from admissions pages of Johns Hopkins, Hamilton, Connecticut College and Tufts, archived before November 2022: “some” 3.7% (95% interval 2.1–5.7), “strong” 0.5% (0–1.1); round 2: 29.0% and 5.4%; build 15: 1.8% and 0%.
-- **`final3`** (22,480 human pieces), “some” / “strong”, round 2 → now: news analysis by academics (360info) 10.6 / 1.2 → 2.7 / 0.6; IvyPanda academic essays 5.8 / 0.5 → 1.4 / 0.3; Public Domain Review 4.9 / 0.5 → 1.1 / 0.2; Paul Graham 3.9 / 0.1 → 0.9 / 0.1; work emails (Enron) 1.9 / 0.1 → 0.3 / 0.0; personal web pages 2.6 / 0.2 → 0.5 / 0.1; letters 2.7 / 0.9 → 2.7 / 0.9 (111 pieces). By mistake it was scored once with the lower limits first; the choice was already made and didn't change. Its 84 `college-new` essays show 14.4 / 6.9, but that set names no authors or dates (2024), and rows 22–69 look generated (one template, “a testament to my perseverance”); the other rows show 4.7 / 1.9.
-- **Non-native writers:** EssayForum 0.2 / 0.0 (5,079 pieces), TOEFL 0.9 / 0.0 (325), Chinese learners 2.2 / 0.0 (93).
-- **Weak spots:** AI text edited to sound human (12% “some”), newer models in Reddit style (3% “some”), anything under 50 words.
-- **DeepSeek as a judge:** three prompts on 46 dev texts (AUROC 0.777 for the shipped one, 0.755 and 0.782 for new ones, local model 0.892), so the shipped prompt stayed and its share was set to 0.2. On 156 `final` texts with the round 2 model: local 0.746, DeepSeek alone 0.647, blend 0.749. The judge adds the reasons and rewrites, not accuracy.
+- **Limits:** the 95% and 99% quantiles of the 4,593 human dev pieces the model wasn't fitted on, mostly Reddit answers, so other kinds of writing pass them more often. Fitted pieces were left out of the choice: they measure too well (with them the unseen dev texts showed 7.4% “some”). Before, no kind of human text was allowed above 4.5% / 0.8%.
+- **AI found by length** (`final`, “some”): under 25 words 15%, 25–49 29%, 50–99 40%, 100–149 45%, 150–299 42%, 300 and more 36%.
+- **Human kinds above 10% “some” or 3% “strong”:** `college-new` 41.2 / 15.2 (376 pieces, partly generated, see below), application essays 25.6 / 6.4, `old_testset` 24.1 / 13.0 (54), computer science reports 21.9 / 4.0 (654), news analysis by academics 18.7 / 5.1 (2,745), biomedical 17.9 / 0 (39), Chinese learners 12.9 / 2.2 (93), IvyPanda essays 12.0 / 2.6 (5,636), Public Domain Review 11.2 / 2.3 (1,416), pre-2022 Wikipedia 10.6 / 1.2 (682), old literature 10.1 / 2.7 (1,556).
+- **Other non-native writers:** EssayForum 3.0 / 0.2 (5,079), TOEFL 7.7 / 0.9 (325), ELLIPSE 6.2 / 0 (128).
+- **Weak spots:** Grok 4.6 (5% “some”), Gemini 3.7 Flash (7–8%) and GPT-5.6 (13–17%) writing Reddit posts; anything under 25 words.
+- **Long texts:** a document of 600 words or more is rated by the higher half of its passages of about 200 words, held to the limits of 100 words. On 3,000 such documents of LLMTrace and DACTYL (never fitted, but used to choose this rule): human 0.2 / 0.1 → 4.6 / 0.4, AI 58.0 / 50.8 → 85.3 / 69.5; at 1% false alarms it finds 75% against 66% for the whole text at once. From 300 to 599 words passages gain nothing.
+- **`college-new`** names no authors or dates, and rows 22–69 look generated (one template, “a testament to my perseverance”).
+- **AUROC** of the model (unchanged): `final` 0.729, `final2` 0.782; under 25 words 0.62–0.63, 300 and more 0.81–0.88.
+- **Other detectors**, on a fixed sample of the same sets (1,725 human, 1,000 AI pieces; AUROC, AI found at 1% / 5% false alarms): Gradient (DeBERTa-v3-large, 1.7 GB) 0.849, 20 / 45; Vanguard (ModernBERT-large, 1.6 GB) 0.795, 22 / 42; tropa-mini 0.789, 16 / 39 (by the makers of the `wasit` set); this model 0.732, 11 / 26; Fakespot 0.703; desklib 0.653; rasbt ModernBERT 0.601; TMR 0.580; E5-small 0.515. Vanguard at 4 bits (189 MB) no longer gives its own scores (rank correlation 0.68). None ships: no neural model is loaded.
+- **Perplexity and Fast-DetectGPT curvature** (SmolLM2 135M and 360M, same sample): AUROC 0.55–0.60 alone, no clear gain beside Vanguard; at 5% false alarms overall the curvature marks 31% of the TOEFL texts (8 of 26).
+- **DeepSeek as a judge** (2026-12-24): three prompts on 46 dev texts (AUROC 0.777 for the shipped one, 0.755 and 0.782 for new ones, local model 0.892), so the shipped prompt stayed and its share was set to 0.2. On 156 `final` texts: local 0.746, DeepSeek alone 0.647, blend 0.749. The judge adds the reasons and rewrites, not accuracy.
 - Tried and dropped: boosted trees on the measurements alone (clearly worse), a larger share for DeepSeek.

@@ -103,7 +103,7 @@ The offline rules are JSON files in `~/Library/Application Support/Grammar/Skill
 
 The AI rate estimates how machine-written a text sounds. **It is not proof, and it can be wrong in both directions**, so don't use it to judge someone's work. Any English sentence gets a rate; under 150 words it is marked “Low confidence”, and under 50 words it says “strong” only when chat leftovers such as “As an AI language model” are in the text.
 
-It is set to rather miss AI text than accuse a person. On public texts kept out of the fitting, the local model marked about 1% of human texts as “some”, and 4% of college application essays, the hardest kind; it noticed about one in eight AI texts. The longer the text, the better it works. AI text edited to sound human, and some of the newest models, mostly pass. Details: [eval/README.md](eval/README.md).
+It is set to find AI text first. On public texts kept out of the fitting it notices about one in three AI texts, and marks about 8% of human texts as “some” and 1.5% as “strong”. Polished personal or academic writing is marked most often: about a quarter of college application essays. Marks that chat tools leave in pasted text, such as `oaicite` or `utm_source=chatgpt.com`, always count as strong.
 
 ## Settings
 

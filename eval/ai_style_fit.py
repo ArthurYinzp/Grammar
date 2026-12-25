@@ -6,9 +6,8 @@
 
 `pieces.jsonl` in the data folder comes from `ai_style_corpus.py`. Tokens and measurements come from the app's own code.
 The model is a ridge logistic regression over words, word pairs (log count / sqrt length) and `AIStyleFeatures`. The two
-limits are base + slope / sqrt(words): the 98% and 99.8% quantiles of human texts scored by models that had not seen their
-source, every kind of text counting by the square root of its size, and then raised until no kind of human text has more than
-4.5% “some” or 0.8% “strong”. Refit after a change to `AIStyleFeatures`.
+limits are base + slope / sqrt(words): the 95% and 99% quantiles of the human dev texts that are not fitted (4,593 pieces),
+the second from 50 words. Refit after a change to `AIStyleFeatures`.
 """
 import collections as c, json, multiprocessing as mp, os, subprocess, sys, zlib
 import numpy as np, scipy.sparse as sp
@@ -73,15 +72,13 @@ def tpr(h, a, f): return (a > np.sort(h)[::-1][int(f * len(h))]).mean()
 def job(a): tr, te = a; return score(DATA, te, fit(DATA, tr))
 
 
-def limit(s, n, kind, q, most, words=0):
-    """base and slope of the q quantile (weighted pinball loss), raised until no kind of human text has more than `most`."""
-    count = c.Counter(kind); w = np.array([count[k] ** -0.5 for k in kind]); w /= w.sum(); x = np.maximum(3, n) ** -0.5
-    loss = lambda p: (w * np.where(s > p[0] + p[1] * x, q * (s - p[0] - p[1] * x), (1 - q) * (p[0] + p[1] * x - s))).sum()
+def limit(s, n, q):
+    """base and slope of the q quantile (pinball loss) of human texts with the raw values `s` and `n` words."""
+    x = np.maximum(3, n) ** -0.5
+    loss = lambda p: np.where(s > p[0] + p[1] * x, q * (s - p[0] - p[1] * x), (1 - q) * (p[0] + p[1] * x - s)).mean()
     runs = (minimize(loss, p, method="Nelder-Mead", options=dict(maxiter=4000, xatol=1e-4, fatol=1e-9)) for p in ([1, 5], [2, 10], [0, 15]))
     a = min(runs, key=lambda r: r.fun).x
-    over, long = s - a[0] - a[1] * x, n >= words
-    up = max(np.quantile(over[long & (kind == k)], 1 - most) for k in count if (long & (kind == k)).sum() >= 150)
-    return dict(base=round(float(a[0] + max(0, up)), 4), slope=round(float(a[1]), 4))
+    return dict(base=round(float(a[0]), 2), slope=round(float(a[1]), 2))
 
 
 def refit(rows, F):
@@ -104,10 +101,10 @@ def refit(rows, F):
         whole = p.apply_async(fit, (DATA, train))
         for (_, e), o in zip(jobs, p.map(job, jobs, chunksize=1)): s[e] = o
         V, co, bias = whole.get()
-    H = y == 0; n = np.array([F[i]["measured"] for i in keep]); kind = np.array([("w:" if a == "wasit" else "") + b for a, b in zip(corpus[H], g[H])])
+    U = (y == 0) & ~isfit & ~own; n = np.array([F[i]["measured"] for i in keep]); long = U & (n >= 50)
     r = lambda x: round(float(x), 4); W = co[len(V):] * 0.1
     terms = {t: int(round(co[j] * 1000)) for t, j in V.items()}
-    model = dict(bias=r(bias), some=limit(s[H], n[H], kind, .98, .045), strong=limit(s[H], n[H], kind, .998, .008, 50), terms={t: v for t, v in terms.items() if v},
+    model = dict(bias=r(bias), some=limit(s[U], n[U], .95), strong=limit(s[long], n[long], .99), terms={t: v for t, v in terms.items() if v},
                  features={k: dict(weight=r(W[i]), mean=r(mu[i]), sd=r(sd[i])) for i, k in enumerate(NAMES)})
     with open(MODEL, "w") as f:
         f.write(json.dumps(model, ensure_ascii=False, separators=(",", ":"), sort_keys=True).replace('"terms":{', '"terms":{\n') + "\n")
